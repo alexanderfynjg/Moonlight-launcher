@@ -2584,6 +2584,9 @@ public final class MinecraftInstaller {
         File fab12111 = new File(dstRoot, "minevex/fabric-api-0.141.6+1.21.11.jar");
         File resolv = new File(dstRoot, "resolv.conf");
         if (stamp.isFile()
+                && assetSizeMatches(ctx.getAssets(), "components/minevex/minevex-client-mod-26.3.jar", mod263)
+                && assetSizeMatches(ctx.getAssets(), "components/minevex/minevex-client-mod-1.21.11.jar", mod12111)
+                && assetSizeMatches(ctx.getAssets(), "components/minevex/minevex-client-mod-1.21.1.jar", mod1211)
                 && lwjglJar.isFile() && lwjglJar.length() > 100_000L
                 && mod263.isFile() && mod263.length() > 10_000L
                 && mod12111.isFile() && mod12111.length() > 100_000L
@@ -2609,6 +2612,19 @@ public final class MinecraftInstaller {
             writeString(resolv, "nameserver 1.1.1.1\nnameserver 8.8.8.8\n");
         }
         try { writeString(stamp, LauncherStore.APP_VERSION); } catch (Throwable ignored) {}
+    }
+
+    /** True when the extracted jar has the same byte size as the one bundled in the APK (same-version rebuilds must refresh stale jars). */
+    private static boolean assetSizeMatches(AssetManager am, String assetPath, File extracted) {
+        try (InputStream in = am.open(assetPath)) {
+            long n = 0;
+            byte[] buf = new byte[65536];
+            int r;
+            while ((r = in.read(buf)) != -1) n += r;
+            return extracted.isFile() && n == extracted.length();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static void copySingleAssetQuietly(AssetManager am, String assetPath, File dstFile, boolean overwrite) {

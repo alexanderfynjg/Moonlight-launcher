@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.74` | [Minevex-Client-1.0.74-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.74) | 8.61 MB | `0f8aa73292e3a004772e234d396c46ea29e31faee4a27fa4108d72ea82725d60` |
-| Android 7.0–16 (ARM64) | `v2.2.124` | [Minevex-Launcher-2.2.124-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.124) | 24.05 MB | `65bb42c132492bdae64fd0b190e9ee6c0273e81f912723108dda887ac1341559` |
+| Windows 10/11 (x64) | `v1.0.74` | [Minevex-Client-1.0.74-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.74) | 8.61 MB | `b16226edc5952c1af9522260ba037fd7ee6ca6299190b328395e31bc1d82fbac` |
+| Android 7.0–16 (ARM64) | `v2.2.124` | [Minevex-Launcher-2.2.124-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.124) | 24.04 MB | `3839f9c8586245922a657e6db6394bd25ef50b691215d43e13e633aa1403006e` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
