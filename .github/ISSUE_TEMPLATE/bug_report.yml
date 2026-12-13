@@ -1,0 +1,34 @@
+﻿name: Bug report
+description: Report a crash, rendering issue, or unexpected launcher behavior
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows (PC Client)
+        - Android (Mobile APK)
+        - Fabric Core Mod (In-Game)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Launcher & Minecraft version
+      placeholder: "e.g. Mobile v2.2.124 / MC 1.21.1"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Tell us how to trigger the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or crash report
+      description: Paste a Minevex debug log link or crash stack trace (never include auth tokens).
+      render: text

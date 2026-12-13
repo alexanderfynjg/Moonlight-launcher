@@ -1,0 +1,39 @@
+﻿name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  pc-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pc-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci || npm install
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  validate-manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Fabric mod descriptors and AndroidManifest.xml
+        run: |
+          python3 -c '
+          import json, glob, xml.etree.ElementTree as ET
+          for p in glob.glob("fabric-mods/**/fabric.mod.json", recursive=True):
+              with open(p, encoding="utf-8") as f:
+                  data = json.load(f)
+              assert data.get("id") == "minevex-client", p
+              print("OK", p, data.get("version"))
+          ET.parse("android-launcher/AndroidManifest.xml")
+          print("OK android-launcher/AndroidManifest.xml")
+          '

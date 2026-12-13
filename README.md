@@ -1,29 +1,119 @@
-﻿# Minevex Launcher & Client (Open Source)
+﻿<div align="center">
+  <img src="docs/logo.png" alt="Minevex Client" width="84" />
+  <h1>Minevex Launcher</h1>
+  <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
-Official open-source repository for **Minevex Client (Windows PC)**, **Minevex Launcher (Android ARM64)**, and the **Minevex Client Fabric Core Mods** for Minecraft **1.21.1**, **1.21.11**, and **26.3**.
+  <p>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.74"><img src="https://img.shields.io/badge/Windows-v1.0.74-8B5CF6?style=flat-square" alt="Windows v1.0.74" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.124"><img src="https://img.shields.io/badge/Android-v2.2.124-22C55E?style=flat-square" alt="Android v2.2.124" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
+    <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
+    <a href="https://discord.gg/p8wYptHnX5"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
+  </p>
 
-- **Website:** [https://minevex.site/client/download](https://minevex.site/client/download)
-- **Android APK:** [https://minevex.site/client/mobile](https://minevex.site/client/mobile)
-- **GitHub Releases:** [https://github.com/kervvsacer-eng/minevex-launcher/releases](https://github.com/kervvsacer-eng/minevex-launcher/releases)
-- **Discord:** [https://discord.gg/p8wYptHnX5](https://discord.gg/p8wYptHnX5)
+  <img src="docs/screenshots/home.jpg" alt="Minevex Launcher Home Screen" width="860" />
+</div>
+
+---
+
+## Overview
+
+Minevex Launcher is a native Minecraft Java launcher targeting **Windows (x64)** and **Android (ARM64-v8a)** with a shared matte-obsidian interface, isolated per-version Fabric profiles (**1.21.1**, **1.21.11**, and **26.3**), and bundled client-side Fabric core mods.
+
+This repository contains the complete client and mod source code so players can inspect authentication handling, mod syncing, native launch paths, and update verification directly.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/versions.jpg" alt="Versions Manager" /><br />
+      <sub><strong>Versions</strong> — Isolated 1.21.11, 26.3, and 1.21.1 Fabric profiles</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/mods.jpg" alt="Modrinth Mod Browser" /><br />
+      <sub><strong>Mods</strong> — Modrinth browser, installed manager, and stack sync</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/skins.jpg" alt="3D Skin Editor" /><br />
+      <sub><strong>3D Skin Editor</strong> — Interactive 360° preview with 64x64 outer layers</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/accounts.jpg" alt="Account Switcher" /><br />
+      <sub><strong>Accounts</strong> — Microsoft, Ely.by, and Offline profile management</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/imports.jpg" alt="Unified Import Hub" /><br />
+      <sub><strong>Import Hub</strong> — One-click import for mods, worlds, shaders, textures, and schematics</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/quick-controls.jpg" alt="Mobile Quick Controls" /><br />
+      <sub><strong>Mobile Controls</strong> — Customizable touch layouts, HUD studio, and physical keyboard/mouse support</sub>
+    </td>
+  </tr>
+</table>
+
+## Downloads
+
+Official signed builds are published on both [GitHub Releases](https://github.com/kervvsacer-eng/minevex-launcher/releases) and [minevex.site](https://minevex.site/client/download).
+
+| Platform | Version | Artifact | Size | SHA-256 |
+| --- | --- | --- | --- | --- |
+| Windows 10/11 (x64) | `v1.0.74` | [Minevex-Client-1.0.74-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.74) | 8.39 MB | `d7a26601a8ae1bdf5b7756e0ae65965a87a44ee89d55bf9a1c7ed6e2f85f598f` |
+| Android 7.0–16 (ARM64) | `v2.2.124` | [Minevex-Launcher-2.2.124-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.124) | 26.57 MB | `86d926d6eebf51b02e2e70bc3c14c7309650135b4d51d579cdc41cb4c72637dc` |
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
 ## Repository Layout
 
-| Directory | Description |
-| --- | --- |
-| `pc-client/` | Native Windows desktop launcher built with **Rust + Tauri + React + TypeScript** |
-| `android-launcher/` | Standalone Android ARM64 launcher built with **Java + Android SDK** |
-| `fabric-mods/mod-fabric-1.21.1/` | Minevex Client Core Fabric Mod for **Minecraft 1.21.1** |
-| `fabric-mods/mod-fabric-1.21.11/` | Minevex Client Core Fabric Mod for **Minecraft 1.21.11** |
-| `fabric-mods/mod-fabric-26.3/` | Minevex Client Core Fabric Mod for **Minecraft 26.3** |
+`	ext
+.
+├── pc-client/                 # Windows desktop launcher (Rust + Tauri + React + TypeScript)
+├── android-launcher/          # Android ARM64 launcher (Java + Android SDK)
+├── fabric-mods/
+│   ├── mod-fabric-1.21.1/     # Minevex Client Core for Minecraft 1.21.1
+│   ├── mod-fabric-1.21.11/    # Minevex Client Core for Minecraft 1.21.11
+│   └── mod-fabric-26.3/       # Minevex Client Core for Minecraft 26.3
+├── docs/screenshots/          # Interface previews
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── SECURITY.md
+`
 
-## Latest Official Releases
+## Building from Source
 
-- **Windows PC (1.0.74)**: [Download from GitHub Releases](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.74) · SHA-256: `d7a26601a8ae1bdf5b7756e0ae65965a87a44ee89d55bf9a1c7ed6e2f85f598f`
-- **Android APK (2.2.124)**: [Download from GitHub Releases](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.124) · SHA-256: `86d926d6eebf51b02e2e70bc3c14c7309650135b4d51d579cdc41cb4c72637dc`
+### Windows PC Client (pc-client/)
+Requires **Node.js 20+** and **Rust (stable)**.
 
-See [CHANGELOG.md](./CHANGELOG.md) for full release notes and [SECURITY.md](./SECURITY.md) for checksum verification instructions.
+`ash
+cd pc-client
+npm install
+npm run tauri build
+`
 
-## Disclaimer
+### Fabric Core Mods (abric-mods/)
+Requires **JDK 21** (for 1.21.1 and 1.21.11) or **JDK 25** (for 26.3).
 
-Minevex is an independent community project. **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+`ash
+cd fabric-mods/mod-fabric-1.21.11
+gradle build --no-daemon
+`
+
+### Android Launcher (ndroid-launcher/)
+Requires **JDK 21**, **Android SDK (API 34 + build-tools 34.0.0)**, and a local signing keystore configured via environment variables (MINEVEX_KEYSTORE_PATH and MINEVEX_KEYSTORE_PASS).
+
+`powershell
+$env:MINEVEX_KEYSTORE_PATH = "path\to\release.jks"
+$env:MINEVEX_KEYSTORE_PASS = "your-keystore-password"
+.\android-launcher\build-apk.ps1
+`
+
+## Legal
+
+Minevex is an independent open-source project released under the [MIT License](LICENSE).
+
+**NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
