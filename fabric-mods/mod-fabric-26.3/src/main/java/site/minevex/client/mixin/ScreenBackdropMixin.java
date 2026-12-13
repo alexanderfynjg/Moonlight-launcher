@@ -4,7 +4,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -148,6 +152,20 @@ public abstract class ScreenBackdropMixin {
                     MinevexUiDraw.drawGlassCard(ctx, minX - padX, cardY, (maxX - minX) + padX * 2, cardH);
                 }
             }
+        }
+    }
+
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void minevex$keyboardArrowScroll(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if (event == null) return;
+        int k = event.key();
+        double delta = (k == 265) ? 2.5 : (k == 264) ? -2.5 : (k == 266) ? 7.0 : (k == 267) ? -7.0 : 0.0;
+        if (delta == 0.0) return;
+        Screen self = (Screen) (Object) this;
+        if (self instanceof ChatScreen) return;
+        if (self.getFocused() instanceof EditBox) return;
+        if (self.mouseScrolled(this.width / 2.0, this.height / 2.0, 0.0, delta)) {
+            cir.setReturnValue(true);
         }
     }
 }

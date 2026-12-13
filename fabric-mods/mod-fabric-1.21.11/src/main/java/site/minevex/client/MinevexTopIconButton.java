@@ -54,33 +54,16 @@ public final class MinevexTopIconButton extends ButtonWidget {
         int w = this.getWidth();
         int h = this.getHeight();
 
-        int bgTop = MinevexUiDraw.lerpColor(0xE816161B, 0xF523232B, hoverAnim);
-        int bgBot = MinevexUiDraw.lerpColor(0xE8101014, 0xF51A1A21, hoverAnim);
-        int accentBorder = switch (kind) {
-            case FOLDER -> 0xFFA1A1AA;
-            case COSMETICS -> 0xFFF43F5E;
-            case SETTINGS -> 0xFF8B5CF6;
-            case HUD -> 0xFFA78BFA;
-        };
-        int border = MinevexUiDraw.lerpColor(0xFF27272A, accentBorder, hoverAnim);
-
-        MinevexUiDraw.drawRoundedRect(ctx, x, y + 1, w, h, 0x48000000);
-        MinevexUiDraw.drawRoundedRect(ctx, x, y, w, h, bgBot);
-        ctx.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgTop, bgBot);
-        if (hoverAnim > 0.02f) {
-            int topSheen = (Math.round(52 * hoverAnim) << 24) | (accentBorder & 0xFFFFFF);
-            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, topSheen);
-        }
-        MinevexUiDraw.drawRoundedOutline(ctx, x, y, w, h, border);
+        // Sleek dark rounded-square utility button with monochrome icons (Cape emblem, NOT hanger!)
+        MinevexUiDraw.drawNineSlice(ctx, hoverAnim > 0.05f ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN, x, y, w, h);
 
         int lift = hoverAnim > 0.55f ? -1 : 0;
-        int atlasIdx = switch (kind) {
-            case FOLDER -> MinevexUiDraw.ICON_FOLDER;
-            case COSMETICS -> MinevexUiDraw.ICON_COSMETICS_BLOCKED;
-            case SETTINGS -> MinevexUiDraw.ICON_SLIDERS;
-            case HUD -> MinevexUiDraw.ICON_HUD;
-        };
-        MinevexUiDraw.drawSmoothAtlasIcon(ctx, atlasIdx, x + 3, y + 3 + lift, 14);
+        switch (kind) {
+            case FOLDER -> MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_FOLDER, x + 4, y + 4 + lift, 12);
+            case COSMETICS -> MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_COSMETICS, x + 4, y + 4 + lift, 12);
+            case SETTINGS -> MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_SLIDERS, x + 4, y + 4 + lift, 12);
+            case HUD -> MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_HUD, x + 4, y + 4 + lift, 12);
+        }
     }
 
     /** Renders the small smooth-animated hover pill underneath this icon when hovered. */
@@ -88,37 +71,21 @@ public final class MinevexTopIconButton extends ButtonWidget {
         if (tr == null || hoverLabel == null || hoverLabel.isEmpty() || hoverAnim <= 0.02f) {
             return;
         }
-        // Smooth cubic ease-out for crisp micro-animation
         float inv = 1.0f - hoverAnim;
         float ease = 1.0f - inv * inv * inv;
-        int alphaBg = Math.max(10, Math.min(238, Math.round(236 * ease)));
-        int alphaBorder = Math.max(12, Math.min(255, Math.round(240 * ease)));
         int alphaText = Math.max(20, Math.min(255, Math.round(255 * ease)));
 
         int tw = tr.getWidth(hoverLabel);
-        int pillW = tw + 10;
-        int pillH = 14;
-        int slideY = Math.round((1.0f - ease) * -3.5f);
-        int py = this.getY() + this.getHeight() + 4 + slideY;
+        int pillW = tw + 12;
+        int pillH = 16;
+        int slideY = Math.round((1.0f - ease) * -3.0f);
+        int py = this.getY() + this.getHeight() + 5 + slideY;
         int px = this.getX() + (this.getWidth() - pillW) / 2;
         px = Math.max(6, Math.min(screenW - pillW - 6, px));
 
-        int accentRgb = switch (kind) {
-            case FOLDER -> 0xFBBF24;
-            case COSMETICS -> 0xC084FC;
-            case SETTINGS -> 0x38BDF8;
-            case HUD -> 0x34D399;
-        };
-
-        int bgCol = (alphaBg << 24) | 0x0B1120;
-        int borderCol = (alphaBorder << 24) | accentRgb;
         int textCol = (alphaText << 24) | 0xF8FAFC;
-        int shadowCol = (Math.round(80 * ease) << 24);
-
-        MinevexUiDraw.drawRoundedRect(ctx, px, py + 1, pillW, pillH, shadowCol);
-        MinevexUiDraw.drawRoundedRect(ctx, px, py, pillW, pillH, bgCol);
-        MinevexUiDraw.drawRoundedOutline(ctx, px, py, pillW, pillH, borderCol);
-        ctx.drawTextWithShadow(tr, hoverLabel, px + 5, py + 3, textCol);
+        MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_TOP_PILL, px, py, pillW, pillH);
+        ctx.drawTextWithShadow(tr, hoverLabel, px + 6, py + 4, textCol);
     }
 
     /** Renders hover tooltips for every MinevexTopIconButton in the given screen on top of all UI. */

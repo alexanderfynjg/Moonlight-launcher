@@ -66,7 +66,7 @@ public abstract class GameMenuScreenMixin extends Screen {
         );
         this.minevex$cosmeticsBtn = new MinevexTopIconButton(
                 rightEdge - 68, 7,
-                MinevexTopIconButton.IconKind.COSMETICS, "Cosmetics Store (Coming Soon)",
+                MinevexTopIconButton.IconKind.COSMETICS, "Minevex Cosmetics",
                 btn -> {
                     if (this.client != null) {
                         this.client.setScreen(new MinevexCosmeticsScreen(MinevexClientMod.CONFIG, this));
@@ -125,20 +125,20 @@ public abstract class GameMenuScreenMixin extends Screen {
             }
         }
 
-        // Right-aligned matte-obsidian pause panel (keeps blurred gameplay visible on the left!)
-        int btnW = Math.min(182, Math.max(150, this.width / 3));
+        // 100% Original Minevex Centered Solid Matte Pause Hub + External FPS/RAM Side Card
+        int btnW = Math.min(204, Math.max(172, this.width - 56));
         int padX = 14;
         int panelW = btnW + padX * 2;
-        int panelX = this.width >= 380 ? (this.width - panelW - 18) : ((this.width - panelW) / 2);
+        int panelX = (this.width - panelW) / 2;
 
-        // Pair secondary buttons 2-per-row when needed so all buttons fit cleanly on compact/mobile heights
-        int headerH = 42;
-        int rowStep = 23;
-        boolean pairMiddle = middleBtns.size() > 4 || (this.height < 290 && middleBtns.size() > 2);
+        int headerH = 30;
+        int btnH = this.height >= 260 ? 22 : 20;
+        int rowStep = btnH + 4;
+        boolean pairMiddle = middleBtns.size() >= 2;
         int middleRows = pairMiddle ? ((middleBtns.size() + 1) / 2) : middleBtns.size();
         int totalRows = (backBtn != null ? 1 : 0) + middleRows + (disconnectBtn != null ? 1 : 0);
         int panelH = headerH + totalRows * rowStep + (disconnectBtn != null ? 8 : 0) + 12;
-        int panelY = Math.max(40, (this.height - panelH) / 2 + 12);
+        int panelY = Math.max(36, (this.height - panelH) / 2 + 4);
 
         int bx = panelX + padX;
         int curY = panelY + headerH;
@@ -146,24 +146,28 @@ public abstract class GameMenuScreenMixin extends Screen {
         if (backBtn != null) {
             backBtn.setPosition(bx, curY);
             backBtn.setWidth(btnW);
+            backBtn.setHeight(btnH + 1);
             curY += rowStep + 2;
         }
 
         if (pairMiddle) {
-            int halfW = (btnW - 4) / 2;
+            int halfW = (btnW - 6) / 2;
             for (int i = 0; i < middleBtns.size(); i++) {
                 PressableWidget mw = middleBtns.get(i);
                 boolean isLastOdd = (i == middleBtns.size() - 1) && (middleBtns.size() % 2 == 1);
                 if (isLastOdd) {
                     mw.setPosition(bx, curY);
                     mw.setWidth(btnW);
+                    mw.setHeight(btnH);
                     curY += rowStep;
                 } else if (i % 2 == 0) {
                     mw.setPosition(bx, curY);
                     mw.setWidth(halfW);
+                    mw.setHeight(btnH);
                 } else {
-                    mw.setPosition(bx + halfW + 4, curY);
-                    mw.setWidth(btnW - halfW - 4);
+                    mw.setPosition(bx + halfW + 6, curY);
+                    mw.setWidth(btnW - halfW - 6);
+                    mw.setHeight(btnH);
                     curY += rowStep;
                 }
             }
@@ -171,6 +175,7 @@ public abstract class GameMenuScreenMixin extends Screen {
             for (PressableWidget mw : middleBtns) {
                 mw.setPosition(bx, curY);
                 mw.setWidth(btnW);
+                mw.setHeight(btnH);
                 curY += rowStep;
             }
         }
@@ -179,13 +184,14 @@ public abstract class GameMenuScreenMixin extends Screen {
             curY += 6;
             disconnectBtn.setPosition(bx, curY);
             disconnectBtn.setWidth(btnW);
+            disconnectBtn.setHeight(btnH + 1);
             curY += rowStep;
         }
 
         this.minevex$panelX = panelX;
         this.minevex$panelY = panelY;
         this.minevex$panelW = panelW;
-        this.minevex$panelH = Math.max(panelH, (curY - panelY) + 10);
+        this.minevex$panelH = Math.max(panelH, (curY - panelY) + 12);
     }
 
     @Inject(method = "render", at = @At("TAIL"))
@@ -200,76 +206,34 @@ public abstract class GameMenuScreenMixin extends Screen {
         }
         this.minevex$alignPauseButtonsOnce();
 
-        // Subtle atmospheric veil so live blurred world stays cleanly visible on the left
-        ctx.fillGradient(0, 0, this.width, this.height, 0x4409090B, 0x8C09090B);
+        // Transparent subtle midnight-blue wash over live in-game world (keeps world clearly visible!)
+        ctx.fillGradient(0, 0, this.width, this.height, 0x3E0B1D40, 0x62081532);
 
-        String playerName = (this.client != null && this.client.getSession() != null)
-                ? this.client.getSession().getUsername() : "Player";
-        MinevexUiDraw.drawTopBar(ctx, this.textRenderer, this.width, playerName, 112);
-
-        // Right-aligned Matte-Obsidian Pause Panel
+        // SOLID matte obsidian Pause Card (NOT transparent!)
         if (this.minevex$panelW > 0 && this.minevex$panelH > 0) {
             MinevexUiDraw.drawGlassCard(ctx, this.minevex$panelX, this.minevex$panelY, this.minevex$panelW, this.minevex$panelH);
 
             if (this.textRenderer != null) {
-                int hx = this.minevex$panelX + 14;
-                int hy = this.minevex$panelY + 10;
-                String sessionTitle = "Singleplayer World";
-                String sessionSub = "Local Session";
-                if (this.client != null && !this.client.isInSingleplayer()) {
-                    ServerInfo info = this.client.getCurrentServerEntry();
-                    if (info != null) {
-                        sessionTitle = (info.name != null && !info.name.isEmpty()) ? info.name : "Multiplayer Server";
-                        sessionSub = (info.address != null && !info.address.isEmpty()) ? info.address : "Connected";
-                    } else {
-                        sessionTitle = "Multiplayer Server";
-                        sessionSub = "Connected";
-                    }
+                ctx.drawCenteredTextWithShadow(this.textRenderer, "Game Paused",
+                        this.minevex$panelX + this.minevex$panelW / 2, this.minevex$panelY + 11, 0xFFFAFAFA);
+
+                // Outside right side of card: solid dark telemetry card with FPS icon & RAM icon!
+                int sideW = 84;
+                int sideX = this.minevex$panelX + this.minevex$panelW + 8;
+                int sideY = this.minevex$panelY + 6;
+                if (sideX + sideW <= this.width - 8) {
+                    MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_CARD, sideX, sideY, sideW, 38);
+                    int fps = this.client != null ? this.client.getCurrentFps() : 0;
+                    Runtime rt = Runtime.getRuntime();
+                    long usedMb = Math.max(0L, (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L));
+                    long maxMb = Math.max(1L, rt.maxMemory() / (1024L * 1024L));
+                    int ramPct = (int) Math.min(100L, (usedMb * 100L) / maxMb);
+                    MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_FPS, sideX + 7, sideY + 6, 10);
+                    ctx.drawTextWithShadow(this.textRenderer, fps + " FPS", sideX + 21, sideY + 7, 0xFFFAFAFA);
+                    MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_RAM, sideX + 7, sideY + 21, 10);
+                    ctx.drawTextWithShadow(this.textRenderer, "RAM " + ramPct + "%", sideX + 21, sideY + 22, 0xFFA1A1AA);
                 }
-                int maxTitleW = this.minevex$panelW - 28;
-                if (this.textRenderer.getWidth(sessionTitle) > maxTitleW) {
-                    while (sessionTitle.length() > 2 && this.textRenderer.getWidth(sessionTitle + "..") > maxTitleW) {
-                        sessionTitle = sessionTitle.substring(0, sessionTitle.length() - 1);
-                    }
-                    sessionTitle = sessionTitle + "..";
-                }
-                if (this.textRenderer.getWidth(sessionSub) > maxTitleW - 10) {
-                    while (sessionSub.length() > 2 && this.textRenderer.getWidth(sessionSub + "..") > maxTitleW - 10) {
-                        sessionSub = sessionSub.substring(0, sessionSub.length() - 1);
-                    }
-                    sessionSub = sessionSub + "..";
-                }
-                ctx.drawTextWithShadow(this.textRenderer, sessionTitle, hx, hy, 0xFFFAFAFA);
-                ctx.fill(hx, hy + 14, hx + 4, hy + 18, 0xFF22C55E);
-                ctx.drawTextWithShadow(this.textRenderer, sessionSub, hx + 8, hy + 12, 0xFFA1A1AA);
             }
-        }
-
-        // Bottom-left Live Status Mini-Cards (FPS/RAM + Active Player Profile) when space allows
-        if (this.width >= 400 && this.textRenderer != null) {
-            int cardW = 156;
-            int cardX = 14;
-
-            // Card 1: Performance Telemetry (FPS + JVM RAM)
-            int perfY = this.height - 76;
-            MinevexUiDraw.drawRoundedRect(ctx, cardX, perfY, cardW, 30, 0xDD111115);
-            MinevexUiDraw.drawRoundedOutline(ctx, cardX, perfY, cardW, 30, 0xFF27272A);
-            int fps = this.client != null ? this.client.getCurrentFps() : 0;
-            Runtime rt = Runtime.getRuntime();
-            long usedMb = Math.max(0L, (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L));
-            long maxMb = Math.max(1L, rt.maxMemory() / (1024L * 1024L));
-            int ramPct = (int) Math.min(100L, (usedMb * 100L) / maxMb);
-            MinevexUiDraw.drawSmoothAtlasIcon(ctx, 1, cardX + 7, perfY + 7, 16);
-            ctx.drawTextWithShadow(this.textRenderer, fps + " FPS", cardX + 28, perfY + 6, 0xFFFAFAFA);
-            ctx.drawTextWithShadow(this.textRenderer, "RAM " + ramPct + "% · " + usedMb + "MB", cardX + 28, perfY + 17, 0xFFA1A1AA);
-
-            // Card 2: Active Player Profile Card
-            int profY = this.height - 42;
-            MinevexUiDraw.drawRoundedRect(ctx, cardX, profY, cardW, 30, 0xDD111115);
-            MinevexUiDraw.drawRoundedOutline(ctx, cardX, profY, cardW, 30, 0xFF27272A);
-            MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_MINEVEX_V, cardX + 7, profY + 7, 16);
-            ctx.drawTextWithShadow(this.textRenderer, playerName, cardX + 28, profY + 6, 0xFFFAFAFA);
-            ctx.drawTextWithShadow(this.textRenderer, "Minevex Client", cardX + 28, profY + 17, 0xFFA78BFA);
         }
     }
 }

@@ -44,6 +44,26 @@ public final class MinevexSkinAndCosmetics {
 
     private static final Map<String, Identifier> CAPE_CACHE = new HashMap<>();
 
+    public static Identifier getShowcaseSkinTextureId(String fallbackUsername) {
+        getCustomSkinId();
+        if (loadedSkinId != null) return loadedSkinId;
+        if (fallbackUsername != null && !fallbackUsername.isBlank()) {
+            String clean = fallbackUsername.trim().replaceAll("[^a-zA-Z0-9_]", "");
+            if (!clean.isEmpty()) {
+                String target = "name:" + clean.toLowerCase(Locale.ROOT);
+                if (!target.equals(pendingSkinName) && !target.equals(activeSkinName)) {
+                    pendingSkinName = target;
+                    SKIN_POOL.submit(() -> fetchAndRegisterSkin(target, clean));
+                }
+            }
+        }
+        return Identifier.of("minecraft", "textures/entity/player/wide/steve.png");
+    }
+
+    public static Identifier getEquippedCapeTextureId() {
+        return getEquippedCapeId();
+    }
+
     private MinevexSkinAndCosmetics() {}
 
     /** Returns an Identifier override for the local player's custom skin name, or null if none. */
@@ -112,12 +132,23 @@ public final class MinevexSkinAndCosmetics {
     }
 
     private static void fetchAndRegisterSkin(String target, String playerName) {
+        Path cacheDir = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache");
+        Path cacheFile = cacheDir.resolve(playerName.toLowerCase(Locale.ROOT) + ".png");
+        try {
+            if (Files.isRegularFile(cacheFile) && Files.size(cacheFile) > 64L) {
+                try (InputStream in = Files.newInputStream(cacheFile)) {
+                    NativeImage cachedImg = NativeImage.read(in);
+                    registerSkinAsset(target, playerName, cachedImg);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
         try {
             String url = "https://mc-heads.net/skin/" + URLEncoder.encode(playerName, StandardCharsets.UTF_8);
             HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.36");
+            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.74");
             if (conn.getResponseCode() != 200) return;
             byte[] pngBytes;
             try (InputStream in = conn.getInputStream()) {
@@ -126,6 +157,10 @@ public final class MinevexSkinAndCosmetics {
                 conn.disconnect();
             }
             if (pngBytes.length < 64) return;
+            try {
+                Files.createDirectories(cacheDir);
+                Files.write(cacheFile, pngBytes);
+            } catch (Throwable ignored) {}
             NativeImage img = NativeImage.read(new ByteArrayInputStream(pngBytes));
             registerSkinAsset(target, playerName, img);
         } catch (Throwable ignored) {

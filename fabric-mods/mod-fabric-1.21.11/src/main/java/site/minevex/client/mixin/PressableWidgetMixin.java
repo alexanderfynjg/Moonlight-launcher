@@ -56,6 +56,7 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
         String raw = this.getMessage() != null ? this.getMessage().getString().toLowerCase() : "";
         boolean isPrimary = raw.contains("minevexsmp")
                 || raw.contains("back to game")
+                || raw.contains("customize look")
                 || raw.equals("join server")
                 || raw.equals("switch")
                 || raw.contains("save & close");
@@ -67,45 +68,32 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
         boolean isToggleOn = raw.endsWith(": on") || raw.endsWith(" on") || raw.contains("enabled");
         boolean isToggleOff = raw.endsWith(": off") || raw.endsWith(" off") || raw.contains("disabled");
 
-        int bgTop;
-        int bgBot;
-        int border;
+        int tileIdx;
         if (!this.active) {
-            bgTop = 0xAA121216;
-            bgBot = 0xAA0C0C10;
-            border = 0xFF27272A;
+            tileIdx = MinevexUiDraw.CHROME_BTN_MUTED;
         } else if (isPrimary) {
-            bgTop = MinevexUiDraw.lerpColor(0xF58B5CF6, 0xFF9F7AEA, this.minevex$hoverAnim);
-            bgBot = MinevexUiDraw.lerpColor(0xF57C3AED, 0xFF8B5CF6, this.minevex$hoverAnim);
-            border = MinevexUiDraw.lerpColor(0xFFA78BFA, 0xFFDDD6FE, this.minevex$hoverAnim);
+            tileIdx = hovered ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY;
         } else if (isDanger) {
-            bgTop = MinevexUiDraw.lerpColor(0xE61D1216, 0xF53B1421, this.minevex$hoverAnim);
-            bgBot = MinevexUiDraw.lerpColor(0xE6140D11, 0xF5290E18, this.minevex$hoverAnim);
-            border = MinevexUiDraw.lerpColor(0xFF4C1D2D, 0xFFF43F5E, this.minevex$hoverAnim);
+            tileIdx = hovered ? MinevexUiDraw.CHROME_BTN_DANGER_HOVER : MinevexUiDraw.CHROME_BTN_DANGER;
         } else if (isToggleOn) {
-            bgTop = MinevexUiDraw.lerpColor(0xE61E1830, 0xF5292042, this.minevex$hoverAnim);
-            bgBot = MinevexUiDraw.lerpColor(0xE6161224, 0xF51F1834, this.minevex$hoverAnim);
-            border = MinevexUiDraw.lerpColor(0xFF7C3AED, 0xFFA78BFA, this.minevex$hoverAnim);
+            tileIdx = MinevexUiDraw.CHROME_CARD_ACTIVE;
         } else {
-            bgTop = MinevexUiDraw.lerpColor(0xE618181D, 0xF524242C, this.minevex$hoverAnim);
-            bgBot = MinevexUiDraw.lerpColor(0xE6121216, 0xF51B1B22, this.minevex$hoverAnim);
-            border = MinevexUiDraw.lerpColor(0xFF2E2E36, 0xFF8B5CF6, this.minevex$hoverAnim);
+            tileIdx = hovered ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN;
         }
 
-        // Soft drop shadow + matte rounded body
-        MinevexUiDraw.drawRoundedRect(ctx, x, y + 1, w, h, 0x44000000);
-        MinevexUiDraw.drawRoundedRect(ctx, x, y, w, h, bgBot);
-        ctx.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgTop, bgBot);
-        if (this.active) {
-            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, isPrimary ? 0x3DFFFFFF : 0x16FFFFFF);
-        }
-        MinevexUiDraw.drawRoundedOutline(ctx, x, y, w, h, border);
+        MinevexUiDraw.drawNineSlice(ctx, tileIdx, x, y, w, h);
 
-        // Animated violet hover accent indicator on left edge for standard buttons
-        if (this.active && !isPrimary && !isDanger && this.minevex$hoverAnim > 0.05f && w > 32) {
-            int barAlpha = Math.round(255 * this.minevex$hoverAnim) << 24;
-            int accent = 0x008B5CF6 | barAlpha;
-            ctx.fill(x + 1, y + 3, x + 3, y + h - 3, accent);
+        // Gray monochrome vector icon beside the button label (Singleplayer, Multiplayer, Mods, Options, Quit, etc.)
+        if (w >= 64 && mc != null && mc.textRenderer != null && this.getMessage() != null) {
+            int btnIcon = MinevexUiDraw.btnIconForLabel(raw);
+            if (btnIcon >= 0) {
+                int tw = mc.textRenderer.getWidth(this.getMessage());
+                int iconSize = 10;
+                int iconX = Math.max(x + 7, x + (w - tw) / 2 - iconSize - 5);
+                if (iconX + iconSize + 2 < x + (w - tw) / 2 + 2) {
+                    MinevexUiDraw.drawBtnIcon(ctx, btnIcon, iconX, y + (h - iconSize) / 2, iconSize);
+                }
+            }
         }
 
         // Status dot for ON/OFF toggle buttons

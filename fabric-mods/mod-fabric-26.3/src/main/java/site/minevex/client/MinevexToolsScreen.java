@@ -2,6 +2,7 @@ package site.minevex.client;
 
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -82,6 +83,8 @@ public class MinevexToolsScreen extends Screen {
     private float folderHoverAnim = 0.0f;
     private float cosHoverAnim = 0.0f;
     private long lastHoverNs = 0L;
+    private EditBox searchField;
+    private String searchQuery = "";
 
     private static class ToolCard {
         final String key;
@@ -122,6 +125,26 @@ public class MinevexToolsScreen extends Screen {
         this.parent = parent;
     }
 
+    @Override
+    protected void init() {
+        super.init();
+        int panelW = getPanelW();
+        int panelX = (this.width - panelW) / 2;
+        int panelY = getPanelY();
+        int searchW = Math.min(168, Math.max(96, panelW - 310));
+        int searchX = panelX + panelW - 14 - searchW;
+        int searchY = panelY + 38;
+        this.searchField = new EditBox(this.font, searchX + 18, searchY + 5, Math.max(40, searchW - 32), 12, Component.literal("Search mods"));
+        this.searchField.setBordered(false);
+        this.searchField.setMaxLength(32);
+        this.searchField.setValue(this.searchQuery);
+        this.searchField.setResponder(val -> {
+            this.searchQuery = val == null ? "" : val;
+            this.scroll = 0;
+        });
+        this.addWidget(this.searchField);
+    }
+
     private int getPanelW() {
         return Math.min(548, this.width - 24);
     }
@@ -151,10 +174,16 @@ public class MinevexToolsScreen extends Screen {
     private List<String[]> filteredDefs() {
         List<String[]> out = new ArrayList<>();
         String tab = TABS[activeTab];
+        String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase();
         for (String[] def : DEFS) {
-            if ("All".equals(tab) || tab.equals(def[2])) {
-                out.add(def);
+            if (!"All".equals(tab) && !tab.equals(def[2])) continue;
+            if (!q.isEmpty()) {
+                boolean match = def[1].toLowerCase().contains(q)
+                        || def[0].toLowerCase().contains(q)
+                        || def[2].toLowerCase().contains(q);
+                if (!match) continue;
             }
+            out.add(def);
         }
         return out;
     }
@@ -367,52 +396,66 @@ public class MinevexToolsScreen extends Screen {
         folderHoverAnim += ((dirHov ? 1.0f : 0.0f) - folderHoverAnim) * Math.min(1.0f, dt * 15.0f);
         if (Math.abs((dirHov ? 1.0f : 0.0f) - folderHoverAnim) < 0.008f) folderHoverAnim = dirHov ? 1.0f : 0.0f;
 
-        MinevexUiDraw.drawRoundedRect(ctx, dirX, dirY, iconSize, iconSize, MinevexUiDraw.lerpColor(0xE0141418, 0xF5222228, folderHoverAnim));
-        MinevexUiDraw.drawRoundedOutline(ctx, dirX, dirY, iconSize, iconSize, MinevexUiDraw.lerpColor(0xFF27272A, 0xFFFBBF24, folderHoverAnim));
-        MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_FOLDER, dirX + 4, dirY + 4 + (folderHoverAnim > 0.55f ? -1 : 0), 12);
+        MinevexUiDraw.drawNineSlice(ctx, dirHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN, dirX, dirY, iconSize, iconSize);
+        MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_FOLDER, dirX + 4, dirY + 4 + (folderHoverAnim > 0.55f ? -1 : 0), 12);
 
-        MinevexUiDraw.drawRoundedRect(ctx, cosX, cosY, iconSize, iconSize, MinevexUiDraw.lerpColor(0xE0141418, 0xF5222228, cosHoverAnim));
-        MinevexUiDraw.drawRoundedOutline(ctx, cosX, cosY, iconSize, iconSize, MinevexUiDraw.lerpColor(0xFF27272A, 0xFF8B5CF6, cosHoverAnim));
-        MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_COSMETICS_BLOCKED, cosX + 4, cosY + 4 + (cosHoverAnim > 0.55f ? -1 : 0), 12);
+        MinevexUiDraw.drawNineSlice(ctx, cosHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN, cosX, cosY, iconSize, iconSize);
+        MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_COSMETICS, cosX + 4, cosY + 4 + (cosHoverAnim > 0.55f ? -1 : 0), 12);
 
-        // Category Filter Tabs (matte gray/black + Minevex purple active pill)
+        // Category Filter Tabs
         int tabY = panelY + 38;
         int tabX = panelX + 14;
         for (int i = 0; i < TABS.length; i++) {
-            int tw = Math.max(46, this.font.width(TABS[i]) + 18);
+            int tw = Math.max(42, this.font.width(TABS[i]) + 14);
             boolean sel = i == activeTab;
             boolean hov = mouseX >= tabX && mouseX <= tabX + tw && mouseY >= tabY && mouseY <= tabY + 18;
-            MinevexUiDraw.drawRoundedRect(ctx, tabX, tabY, tw, 18, sel ? 0xFF8B5CF6 : (hov ? 0xFF222228 : 0xFF141418));
-            MinevexUiDraw.drawRoundedOutline(ctx, tabX, tabY, tw, 18, sel ? 0xFFC4B5FD : 0xFF27272A);
+            MinevexUiDraw.drawNineSlice(ctx, sel ? MinevexUiDraw.CHROME_BTN_PRIMARY : (hov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN), tabX, tabY, tw, 18);
             ctx.centeredText(this.font, TABS[i], tabX + tw / 2, tabY + 5, sel ? 0xFFFFFFFF : 0xFFA1A1AA);
-            tabX += tw + 5;
+            tabX += tw + 4;
         }
 
-        // Clipped 4-Column Square/Portrait Box Card Grid (Top-center smooth icon, centered title, bottom Sliders + Purple ENABLE / Gray DISABLE)
+        // Right-aligned live Search Bar
+        int searchW = Math.max(84, (panelX + panelW - 14) - tabX - 4);
+        int searchX = panelX + panelW - 14 - searchW;
+        int searchY = tabY;
+        boolean searchFocused = this.searchField != null && this.searchField.isFocused();
+        MinevexUiDraw.drawNineSlice(ctx, searchFocused ? MinevexUiDraw.CHROME_CARD_ACTIVE : MinevexUiDraw.CHROME_BTN_MUTED, searchX, searchY, searchW, 18);
+        MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_SEARCH, searchX + 5, searchY + 4, 10);
+        if (this.searchField != null) {
+            this.searchField.setX(searchX + 18);
+            this.searchField.setY(searchY + 5);
+            this.searchField.setWidth(Math.max(36, searchW - 32));
+            this.searchField.extractRenderState(ctx, mouseX, mouseY, delta);
+            if (this.searchQuery.isEmpty() && !searchFocused) {
+                ctx.text(this.font, "Search mods...", searchX + 18, searchY + 5, 0xFF71717A);
+            } else if (!this.searchQuery.isEmpty()) {
+                ctx.text(this.font, "x", searchX + searchW - 11, searchY + 5, 0xFFA1A1AA);
+            }
+        }
+
+        // Clipped 4-Column Sleek Rounded-Box Card Grid
         int top = getCardAreaTop();
         int bottom = getCardAreaBottom();
         ctx.enableScissor(panelX + 10, top, panelX + panelW - 18, bottom);
-        for (ToolCard c : computeCards(panelX)) {
+        List<ToolCard> cards = computeCards(panelX);
+        if (cards.isEmpty()) {
+            ctx.centeredText(this.font, "No mods match \"" + searchQuery + "\"", panelX + panelW / 2, top + 40, 0xFFA1A1AA);
+        }
+        for (ToolCard c : cards) {
             if (c.y + c.h < top || c.y > bottom) continue;
             boolean enabled = isEnabled(c.key);
             boolean inView = mouseY >= top && mouseY <= bottom;
             boolean hov = inView && c.hit(mouseX, mouseY);
             boolean gearHov = inView && c.hitGear(mouseX, mouseY);
 
-            // Matte-obsidian box card
-            MinevexUiDraw.drawRoundedRect(ctx, c.x, c.y, c.w, c.h, hov ? 0xFF1A1A20 : 0xFF121216);
-            MinevexUiDraw.drawRoundedOutline(ctx, c.x, c.y, c.w, c.h, enabled ? 0x998B5CF6 : hov ? 0xFF3F3F46 : 0xFF27272A);
-            if (enabled) {
-                ctx.fill(c.x + 2, c.y, c.x + c.w - 2, c.y + 2, 0xFF8B5CF6);
-            }
+            int cardTile = enabled ? MinevexUiDraw.CHROME_CARD_ACTIVE : (hov ? MinevexUiDraw.CHROME_CARD_HOVER : MinevexUiDraw.CHROME_CARD);
+            MinevexUiDraw.drawNineSlice(ctx, cardTile, c.x, c.y, c.w, c.h);
 
-            // Top-Center smooth anti-aliased custom icon (non-pixelated 64x64 vector atlas!)
             int icSize = 24;
             int icX = c.x + (c.w - icSize) / 2;
             int icY = c.y + 9;
             MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.iconIndexForTool(c.key), icX, icY, icSize);
 
-            // Centered mod name directly beneath the icon
             String label = c.title;
             int maxW = c.w - 10;
             if (this.font.width(label) > maxW) {
@@ -423,18 +466,13 @@ public class MinevexToolsScreen extends Screen {
             }
             ctx.centeredText(this.font, label, c.x + c.w / 2, c.y + 39, enabled ? 0xFFFAFAFA : 0xFFD4D4D8);
 
-            // Bottom-left 3-Line Sliders Settings button (NOT a circle gear!)
-            MinevexUiDraw.drawRoundedRect(ctx, c.gearX, c.gearY, c.gearW, c.gearH, gearHov ? 0xFF27272F : 0xFF18181D);
-            MinevexUiDraw.drawRoundedOutline(ctx, c.gearX, c.gearY, c.gearW, c.gearH, gearHov ? 0xFF8B5CF6 : 0xFF2E2E36);
+            MinevexUiDraw.drawNineSlice(ctx, gearHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN, c.gearX, c.gearY, c.gearW, c.gearH);
             MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_SLIDERS, c.gearX + 3, c.gearY + 2, 12);
 
-            // Bottom-right ENABLE (Minevex Purple) / DISABLE (dark box with gray text) toggle button
-            int pillBg = enabled ? 0xFF1A1A20 : 0xFF8B5CF6;
-            int pillBorder = enabled ? 0xFF3F3F46 : 0xFFC4B5FD;
+            int pillTile = enabled ? MinevexUiDraw.CHROME_BTN_MUTED : (hov && !gearHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY);
             int pillTxt = enabled ? 0xFFA1A1AA : 0xFFFFFFFF;
-            MinevexUiDraw.drawRoundedRect(ctx, c.togX, c.togY, c.togW, c.togH, pillBg);
-            MinevexUiDraw.drawRoundedOutline(ctx, c.togX, c.togY, c.togW, c.togH, pillBorder);
-            ctx.centeredText(this.font, enabled ? "DISABLE" : "ENABLE",
+            MinevexUiDraw.drawNineSlice(ctx, pillTile, c.togX, c.togY, c.togW, c.togH);
+            ctx.centeredText(this.font, enabled ? "Disable" : "Enable",
                     c.togX + c.togW / 2, c.togY + 4, pillTxt);
         }
         ctx.disableScissor();
@@ -465,7 +503,7 @@ public class MinevexToolsScreen extends Screen {
             drawMiniHoverPill(ctx, dirX + 10, dirY + 24, "Open Profile Folder", 0xA1A1AA, folderHoverAnim);
         }
         if (cosHoverAnim > 0.02f) {
-            drawMiniHoverPill(ctx, cosX + 10, cosY + 24, "Cosmetics Store (Coming Soon)", 0xF43F5E, cosHoverAnim);
+            drawMiniHoverPill(ctx, cosX + 10, cosY + 24, "Minevex Cosmetics", 0xA78BFA, cosHoverAnim);
         }
     }
 
@@ -874,9 +912,10 @@ public class MinevexToolsScreen extends Screen {
 
     private void drawActionBtn(GuiGraphicsExtractor ctx, int x, int y, int w, int h, String label, int mx, int my, int baseBg, int fg) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
-        int bg = hov ? (baseBg == 0xFF7C3AED ? 0xFF8B5CF6 : 0xFF232F4A) : baseBg;
-        MinevexUiDraw.drawRoundedRect(ctx, x, y, w, h, bg);
-        MinevexUiDraw.drawRoundedOutline(ctx, x, y, w, h, hov ? 0xAA8B5CF6 : 0x33FFFFFF);
+        boolean primary = baseBg == 0xFF8B5CF6 || baseBg == 0xFF7C3AED;
+        int tile = primary ? (hov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
+                : (hov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN);
+        MinevexUiDraw.drawNineSlice(ctx, tile, x, y, w, h);
         ctx.centeredText(this.font, label, x + w / 2, y + 6, fg);
     }
 
@@ -921,17 +960,37 @@ public class MinevexToolsScreen extends Screen {
             return true;
         }
 
-        // Category Filter Tabs
+        // Category Filter Tabs + Search Bar hit testing
         int tabY = panelY + 38;
         int tabX = panelX + 14;
         for (int i = 0; i < TABS.length; i++) {
-            int tw = Math.max(46, this.font.width(TABS[i]) + 18);
+            int tw = Math.max(42, this.font.width(TABS[i]) + 14);
             if (mx >= tabX && mx <= tabX + tw && my >= tabY && my <= tabY + 18) {
                 activeTab = i;
                 scroll = 0;
+                if (this.searchField != null) this.searchField.setFocused(false);
+                this.setFocused(null);
                 return true;
             }
-            tabX += tw + 5;
+            tabX += tw + 4;
+        }
+
+        int searchW = Math.max(84, (panelX + panelW - 14) - tabX - 4);
+        int searchX = panelX + panelW - 14 - searchW;
+        if (mx >= searchX && mx <= searchX + searchW && my >= tabY && my <= tabY + 18) {
+            if (!this.searchQuery.isEmpty() && mx >= searchX + searchW - 16) {
+                this.searchQuery = "";
+                if (this.searchField != null) this.searchField.setValue("");
+                this.scroll = 0;
+            }
+            if (this.searchField != null) {
+                this.setFocused(this.searchField);
+                this.searchField.setFocused(true);
+            }
+            return true;
+        } else if (this.searchField != null && this.searchField.isFocused()) {
+            this.searchField.setFocused(false);
+            this.setFocused(null);
         }
 
         // Scrollbar click/drag

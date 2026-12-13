@@ -13,7 +13,6 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -23,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import site.minevex.client.MinevexClientMod;
 import site.minevex.client.MinevexCosmeticsScreen;
 import site.minevex.client.MinevexHudScreen;
+import site.minevex.client.MinevexSkinAndCosmetics;
 import site.minevex.client.MinevexToolsScreen;
 import site.minevex.client.MinevexTopIconButton;
 import site.minevex.client.MinevexUiDraw;
@@ -30,12 +30,9 @@ import site.minevex.client.MinevexUiDraw;
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenMixin extends Screen {
     @Unique
-    private static final Identifier MINEVEX_TITLE_BG = Identifier.fromNamespaceAndPath("minevex-client", "textures/gui/title_bg.png");
-
-    @Unique
     private Button minevex$joinBtn;
     @Unique
-    private Button minevex$webBtn;
+    private Button minevex$customizeBtn;
     @Unique
     private MinevexTopIconButton minevex$folderBtn;
     @Unique
@@ -46,6 +43,16 @@ public abstract class TitleScreenMixin extends Screen {
     private MinevexTopIconButton minevex$hudBtn;
     @Unique
     private boolean minevex$aligned = false;
+    @Unique
+    private int minevex$brandX = 24;
+    @Unique
+    private int minevex$brandY = 48;
+    @Unique
+    private int minevex$showcaseCx = 0;
+    @Unique
+    private int minevex$showcaseFeetY = 0;
+    @Unique
+    private int minevex$showcaseScale = 3;
 
     @Shadow
     private SplashRenderer splash;
@@ -58,14 +65,10 @@ public abstract class TitleScreenMixin extends Screen {
     private void minevex$addTitleActions(CallbackInfo ci) {
         this.minevex$aligned = false;
         this.minevex$joinBtn = null;
-        this.minevex$webBtn = null;
+        this.minevex$customizeBtn = null;
 
         if (MinevexClientMod.CONFIG.customTitleScreen) {
             this.splash = null;
-            int cx = this.width / 2;
-            int leftX = cx - 100;
-            int initY = Math.min(this.height / 4 + 48, Math.max(92, this.height - 150));
-
             this.minevex$joinBtn = Button.builder(
                     Component.literal("Join MinevexSMP"),
                     btn -> {
@@ -74,21 +77,24 @@ public abstract class TitleScreenMixin extends Screen {
                             ConnectScreen.startConnecting(this, this.minecraft, ServerAddress.parseString("mc.minevex.site"), info, false, null);
                         }
                     }
-            ).bounds(leftX, initY, 118, 20).build();
+            ).bounds(24, 150, 178, 25).build();
             this.addRenderableWidget(this.minevex$joinBtn);
 
-            this.minevex$webBtn = Button.builder(
-                    Component.literal("minevex.site"),
-                    btn -> com.mojang.blaze3d.Blaze3D.openUri(java.net.URI.create("https://minevex.site"))
-            ).bounds(leftX + 122, initY, 78, 20).build();
-            this.addRenderableWidget(this.minevex$webBtn);
+            this.minevex$customizeBtn = Button.builder(
+                    Component.literal("Customize Look"),
+                    btn -> {
+                        if (this.minecraft != null) {
+                            this.minecraft.gui.setScreen(new MinevexCosmeticsScreen(MinevexClientMod.CONFIG, this));
+                        }
+                    }
+            ).bounds(this.width - 140, this.height - 80, 114, 22).build();
+            this.addRenderableWidget(this.minevex$customizeBtn);
         }
 
-        // Compact icon-only top-right action bar with smooth animated hover labels
         int rightEdge = this.width - 10;
         this.minevex$hudBtn = new MinevexTopIconButton(
-                rightEdge - 20, 7,
-                MinevexTopIconButton.IconKind.HUD, "Open HUD Editor",
+                rightEdge - 20, 8,
+                MinevexTopIconButton.IconKind.HUD, "HUD Editor",
                 btn -> {
                     if (this.minecraft != null) {
                         this.minecraft.gui.setScreen(new MinevexHudScreen(MinevexClientMod.CONFIG, this));
@@ -96,7 +102,7 @@ public abstract class TitleScreenMixin extends Screen {
                 }
         );
         this.minevex$settingsBtn = new MinevexTopIconButton(
-                rightEdge - 44, 7,
+                rightEdge - 44, 8,
                 MinevexTopIconButton.IconKind.SETTINGS, "Minevex Mod Menu",
                 btn -> {
                     if (this.minecraft != null) {
@@ -105,8 +111,8 @@ public abstract class TitleScreenMixin extends Screen {
                 }
         );
         this.minevex$cosmeticsBtn = new MinevexTopIconButton(
-                rightEdge - 68, 7,
-                MinevexTopIconButton.IconKind.COSMETICS, "Cosmetics Store (Coming Soon)",
+                rightEdge - 68, 8,
+                MinevexTopIconButton.IconKind.COSMETICS, "Minevex Cosmetics",
                 btn -> {
                     if (this.minecraft != null) {
                         this.minecraft.gui.setScreen(new MinevexCosmeticsScreen(MinevexClientMod.CONFIG, this));
@@ -114,8 +120,8 @@ public abstract class TitleScreenMixin extends Screen {
                 }
         );
         this.minevex$folderBtn = new MinevexTopIconButton(
-                rightEdge - 92, 7,
-                MinevexTopIconButton.IconKind.FOLDER, "Open Profile Folder",
+                rightEdge - 92, 8,
+                MinevexTopIconButton.IconKind.FOLDER, "Profile Folder",
                 btn -> MinevexTopIconButton.openProfileDirectory(this.minecraft)
         );
         this.addRenderableWidget(this.minevex$folderBtn);
@@ -130,10 +136,10 @@ public abstract class TitleScreenMixin extends Screen {
         this.minevex$aligned = true;
 
         int rightEdge = this.width - 10;
-        if (this.minevex$folderBtn != null) this.minevex$folderBtn.setPosition(rightEdge - 92, 7);
-        if (this.minevex$cosmeticsBtn != null) this.minevex$cosmeticsBtn.setPosition(rightEdge - 68, 7);
-        if (this.minevex$settingsBtn != null) this.minevex$settingsBtn.setPosition(rightEdge - 44, 7);
-        if (this.minevex$hudBtn != null) this.minevex$hudBtn.setPosition(rightEdge - 20, 7);
+        if (this.minevex$folderBtn != null) this.minevex$folderBtn.setPosition(rightEdge - 92, 8);
+        if (this.minevex$cosmeticsBtn != null) this.minevex$cosmeticsBtn.setPosition(rightEdge - 68, 8);
+        if (this.minevex$settingsBtn != null) this.minevex$settingsBtn.setPosition(rightEdge - 44, 8);
+        if (this.minevex$hudBtn != null) this.minevex$hudBtn.setPosition(rightEdge - 20, 8);
 
         if (!MinevexClientMod.CONFIG.customTitleScreen) {
             return;
@@ -149,10 +155,11 @@ public abstract class TitleScreenMixin extends Screen {
         AbstractButton accessBtn = null;
         java.util.List<AbstractButton> extraIconBtns = new java.util.ArrayList<>();
 
-        int cx = this.width / 2;
         for (GuiEventListener el : this.children()) {
             if (!(el instanceof AbstractButton cw)) continue;
-            if (cw == this.minevex$joinBtn || cw == this.minevex$webBtn || cw == this.minevex$folderBtn || cw == this.minevex$hudBtn || cw == this.minevex$settingsBtn || cw == this.minevex$cosmeticsBtn) continue;
+            if (cw == this.minevex$joinBtn || cw == this.minevex$customizeBtn
+                    || cw == this.minevex$folderBtn || cw == this.minevex$hudBtn
+                    || cw == this.minevex$settingsBtn || cw == this.minevex$cosmeticsBtn) continue;
             String msg = cw.getMessage() != null ? cw.getMessage().getString().toLowerCase() : "";
             if (msg.contains("realms")) {
                 realmsBtn = cw;
@@ -176,76 +183,113 @@ public abstract class TitleScreenMixin extends Screen {
                 cw.visible = false;
                 cw.active = false;
             } else if (cw.getWidth() <= 32 || msg.contains("friend")) {
-                // Dock third-party mod icon buttons (e.g. Friends / WorldHost / ReplayMod) cleanly out of the card!
                 extraIconBtns.add(cw);
             }
         }
 
-        int leftX = cx - 100;
-        int totalRows = 3 + ((realmsBtn != null || modsBtn != null) ? 1 : 0);
-        int totalH = totalRows * 24 + 4 + 20;
-        int baseY = Math.max(58, Math.min((this.height - totalH) / 2 + 6, this.height - totalH - 28));
+        boolean wide = this.width >= 380;
+        int mainW = wide ? Math.min(180, Math.max(152, this.width / 3)) : Math.min(196, this.width - 32);
+        int gap = 6;
+        int halfW = (mainW - gap) / 2;
+        int leftX = wide ? Math.max(22, this.width / 16) : ((this.width - mainW) / 2);
+        int btnH = this.height >= 260 ? 24 : 21;
+        int rowStep = btnH + 5;
 
-        // Dock extra mod icon buttons cleanly outside the right edge of the matte card
-        int extraBaseY = baseY + totalRows * 24 + 4;
-        for (int i = 0; i < extraIconBtns.size(); i++) {
-            AbstractButton eb = extraIconBtns.get(i);
-            eb.setPosition(cx + 114, Math.max(40, extraBaseY - i * 24));
-        }
+        int rows = 2 + ((realmsBtn != null || modsBtn != null) ? 1 : 0) + 1 + 1;
+        int stackH = rows * rowStep;
+        int baseY = Math.max(58, (this.height - stackH) / 2 + 8);
+        this.minevex$brandX = leftX;
+        this.minevex$brandY = Math.max(24, baseY - 26);
 
-        if (this.minevex$joinBtn != null) {
-            this.minevex$joinBtn.setPosition(leftX, baseY);
-            this.minevex$joinBtn.setWidth(118);
-        }
-        if (this.minevex$webBtn != null) {
-            this.minevex$webBtn.setPosition(leftX + 122, baseY);
-            this.minevex$webBtn.setWidth(78);
-        }
-
-        int nextY = baseY + 24;
+        int curY = baseY;
         if (singleBtn != null) {
-            singleBtn.setPosition(leftX, nextY);
-            singleBtn.setWidth(200);
-            nextY += 24;
+            singleBtn.setPosition(leftX, curY);
+            singleBtn.setWidth(mainW);
+            singleBtn.setHeight(btnH);
+            curY += rowStep;
         }
         if (multiBtn != null) {
-            multiBtn.setPosition(leftX, nextY);
-            multiBtn.setWidth(200);
-            nextY += 24;
+            multiBtn.setPosition(leftX, curY);
+            multiBtn.setWidth(mainW);
+            multiBtn.setHeight(btnH);
+            curY += rowStep;
         }
         if (realmsBtn != null && modsBtn != null) {
-            realmsBtn.setPosition(leftX, nextY);
-            realmsBtn.setWidth(98);
-            modsBtn.setPosition(leftX + 102, nextY);
-            modsBtn.setWidth(98);
-            nextY += 24;
+            realmsBtn.setPosition(leftX, curY);
+            realmsBtn.setWidth(halfW);
+            realmsBtn.setHeight(btnH);
+            modsBtn.setPosition(leftX + halfW + gap, curY);
+            modsBtn.setWidth(mainW - halfW - gap);
+            modsBtn.setHeight(btnH);
+            curY += rowStep;
         } else if (realmsBtn != null) {
-            realmsBtn.setPosition(leftX, nextY);
-            realmsBtn.setWidth(200);
-            nextY += 24;
+            realmsBtn.setPosition(leftX, curY);
+            realmsBtn.setWidth(mainW);
+            realmsBtn.setHeight(btnH);
+            curY += rowStep;
         } else if (modsBtn != null) {
-            modsBtn.setPosition(leftX, nextY);
-            modsBtn.setWidth(200);
-            nextY += 24;
+            modsBtn.setPosition(leftX, curY);
+            modsBtn.setWidth(mainW);
+            modsBtn.setHeight(btnH);
+            curY += rowStep;
+        }
+        if (this.minevex$joinBtn != null) {
+            this.minevex$joinBtn.setPosition(leftX, curY);
+            this.minevex$joinBtn.setWidth(mainW);
+            this.minevex$joinBtn.setHeight(btnH);
+            curY += rowStep + 3;
+        }
+        if (optionsBtn != null && quitBtn != null) {
+            optionsBtn.setPosition(leftX, curY);
+            optionsBtn.setWidth(halfW);
+            optionsBtn.setHeight(btnH - 2);
+            quitBtn.setPosition(leftX + halfW + gap, curY);
+            quitBtn.setWidth(mainW - halfW - gap);
+            quitBtn.setHeight(btnH - 2);
+        } else if (optionsBtn != null) {
+            optionsBtn.setPosition(leftX, curY);
+            optionsBtn.setWidth(mainW);
+            optionsBtn.setHeight(btnH - 2);
+        } else if (quitBtn != null) {
+            quitBtn.setPosition(leftX, curY);
+            quitBtn.setWidth(mainW);
+            quitBtn.setHeight(btnH - 2);
         }
 
-        // Fit [Lang(20)] [Options(74)] [Quit(74)] [Access(20)] = 200px cleanly INSIDE the glass card!
-        int footerY = nextY + 4;
+        if (wide) {
+            int rightStart = leftX + mainW + 24;
+            this.minevex$showcaseCx = rightStart + (this.width - rightStart - 18) / 2;
+            this.minevex$showcaseScale = this.height >= 310 ? 3 : 2;
+            int charH = 32 * this.minevex$showcaseScale;
+            this.minevex$showcaseFeetY = Math.min(this.height - 62, (this.height + charH) / 2 - 4);
+            if (this.minevex$customizeBtn != null) {
+                int cw = 114;
+                this.minevex$customizeBtn.visible = true;
+                this.minevex$customizeBtn.active = true;
+                this.minevex$customizeBtn.setPosition(this.minevex$showcaseCx - cw / 2, this.minevex$showcaseFeetY + 12);
+                this.minevex$customizeBtn.setWidth(cw);
+                this.minevex$customizeBtn.setHeight(21);
+            }
+        } else if (this.minevex$customizeBtn != null) {
+            this.minevex$customizeBtn.visible = false;
+            this.minevex$customizeBtn.active = false;
+        }
+
         if (langBtn != null) {
-            langBtn.setPosition(leftX, footerY);
+            langBtn.setPosition(rightEdge - 116, 8);
             langBtn.setWidth(20);
-        }
-        if (optionsBtn != null) {
-            optionsBtn.setPosition(leftX + 24, footerY);
-            optionsBtn.setWidth(74);
-        }
-        if (quitBtn != null) {
-            quitBtn.setPosition(leftX + 102, footerY);
-            quitBtn.setWidth(74);
+            langBtn.setHeight(20);
         }
         if (accessBtn != null) {
-            accessBtn.setPosition(leftX + 180, footerY);
+            accessBtn.setPosition(rightEdge - 140, 8);
             accessBtn.setWidth(20);
+            accessBtn.setHeight(20);
+        }
+
+        int cornerY = this.height - 34;
+        for (int i = 0; i < extraIconBtns.size(); i++) {
+            AbstractButton eb = extraIconBtns.get(i);
+            eb.setPosition(10 + i * 24, cornerY);
         }
     }
 
@@ -254,36 +298,50 @@ public abstract class TitleScreenMixin extends Screen {
         this.minevex$alignButtonsOnce();
 
         if (MinevexClientMod.CONFIG.minevexBackground) {
-            MinevexUiDraw.drawAnimatedPanoramaBackground(ctx, this.width, this.height, 0x5E09090B, 0xBC09090B);
-        }
-
-        if (MinevexClientMod.CONFIG.minevexGuiTheme) {
-            String playerName = (this.minecraft != null && this.minecraft.getUser() != null)
-                    ? this.minecraft.getUser().getName() : "minevex.site";
-            MinevexUiDraw.drawTopBar(ctx, this.font, this.width, playerName, 112);
+            MinevexUiDraw.drawAnimatedPanoramaBackground(ctx, this.width, this.height, 0x4E09090B, 0xA809090B);
         }
 
         if (MinevexClientMod.CONFIG.customTitleScreen && MinevexClientMod.CONFIG.minevexGuiTheme) {
-            int minX = Integer.MAX_VALUE;
-            int minY = Integer.MAX_VALUE;
-            int maxX = Integer.MIN_VALUE;
-            int maxY = Integer.MIN_VALUE;
-            for (GuiEventListener el : this.children()) {
-                if (el instanceof AbstractButton cw && cw.visible && cw.getY() >= 40) {
-                    int center = cw.getX() + cw.getWidth() / 2;
-                    if (Math.abs(center - this.width / 2) <= 130) {
-                        minX = Math.min(minX, cw.getX());
-                        minY = Math.min(minY, cw.getY());
-                        maxX = Math.max(maxX, cw.getX() + cw.getWidth());
-                        maxY = Math.max(maxY, cw.getY() + cw.getHeight());
-                    }
+            ctx.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    MinevexUiDraw.TOPBAR_BRAND,
+                    this.minevex$brandX, this.minevex$brandY,
+                    0.0f, 0.0f,
+                    152, 19,
+                    512, 64,
+                    512, 64
+            );
+
+            if (this.width >= 380 && this.minevex$showcaseCx > 0) {
+                String playerName = (this.minecraft != null && this.minecraft.getUser() != null)
+                        ? this.minecraft.getUser().getName() : "Player";
+                String tag = MinevexClientMod.CONFIG.equippedTag;
+                String display = playerName;
+                if (tag != null && !tag.isEmpty() && !"none".equals(tag)) {
+                    String badge = switch (tag) {
+                        case "tag_pvp" -> "§a[PvP] §f";
+                        case "tag_og" -> "§6[OG] §f";
+                        default -> "§d[Minevex] §f";
+                    };
+                    display = badge + playerName;
                 }
-            }
-            if (minX < maxX && minY < maxY) {
-                int padX = 16;
-                int padTop = 14;
-                int padBot = 14;
-                MinevexUiDraw.drawGlassCard(ctx, minX - padX, minY - padTop, (maxX - minX) + padX * 2, (maxY - minY) + padTop + padBot);
+                int charH = 32 * this.minevex$showcaseScale;
+                int nameY = this.minevex$showcaseFeetY - charH - 16;
+                if (this.font != null) {
+                    ctx.centeredText(this.font, display, this.minevex$showcaseCx, nameY, 0xFFFAFAFA);
+                }
+
+                Identifier skinTex = MinevexSkinAndCosmetics.getShowcaseSkinTextureId(playerName);
+                Identifier capeTex = MinevexSkinAndCosmetics.getEquippedCapeTextureId();
+                MinevexUiDraw.drawPlayerShowcase(
+                        ctx,
+                        this.minevex$showcaseCx,
+                        this.minevex$showcaseFeetY,
+                        this.minevex$showcaseScale,
+                        skinTex,
+                        capeTex,
+                        MinevexClientMod.CONFIG.equippedAura
+                );
             }
         }
     }

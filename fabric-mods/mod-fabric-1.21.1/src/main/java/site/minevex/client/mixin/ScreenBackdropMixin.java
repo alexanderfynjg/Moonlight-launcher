@@ -3,7 +3,10 @@ package site.minevex.client.mixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -147,6 +150,18 @@ public abstract class ScreenBackdropMixin {
                     MinevexUiDraw.drawGlassCard(ctx, minX - padX, cardY, (maxX - minX) + padX * 2, cardH);
                 }
             }
+        }
+    }
+
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void minevex$keyboardArrowScroll(int keyCode, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
+        double delta = (keyCode == 265) ? 2.5 : (keyCode == 264) ? -2.5 : (keyCode == 266) ? 7.0 : (keyCode == 267) ? -7.0 : 0.0;
+        if (delta == 0.0) return;
+        Screen self = (Screen) (Object) this;
+        if (self instanceof ChatScreen) return;
+        if (self.getFocused() instanceof TextFieldWidget) return;
+        if (self.mouseScrolled(this.width / 2.0, this.height / 2.0, 0.0, delta)) {
+            cir.setReturnValue(true);
         }
     }
 }

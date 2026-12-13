@@ -3,8 +3,8 @@ $ErrorActionPreference = "Stop"
 $modRoot = $PSScriptRoot
 $mcRoot  = "C:\Users\Administrator\AppData\Roaming\.minevex-client"
 $mcJar   = Join-Path $mcRoot "versions\26.3\26.3.jar"
-$mmJar   = Join-Path $mcRoot "profiles\pvp-26-3\mods\modmenu-21.0.2.jar"
-$fapiJar = Join-Path $mcRoot "profiles\pvp-26-3\mods\fabric-api-0.168.0+26.3.jar"
+$mmJar   = (Get-ChildItem (Join-Path $mcRoot "profiles\pvp-26-3\mods") -Filter "modmenu*.jar" | Select-Object -First 1 -ExpandProperty FullName)
+$fapiJar = (Get-ChildItem (Join-Path $mcRoot "profiles\pvp-26-3\mods") -Filter "fabric-api*26.3*.jar" | Select-Object -First 1 -ExpandProperty FullName)
 $libsDir = Join-Path $mcRoot "libraries"
 $j25Bin  = "C:\Program Files\Microsoft\jdk-25.0.4.101-hotspot\bin"
 $javac   = Join-Path $j25Bin "javac.exe"
@@ -42,8 +42,20 @@ Get-ChildItem $libsDir -Recurse -Filter "*.jar" | Where-Object { $_.Name -notlik
 $cp = ($cpJars -join ";")
 
 $javaFiles = @(Get-ChildItem (Join-Path $modRoot "src\main\java") -Recurse -Filter "*.java" | Select-Object -ExpandProperty FullName)
+$argFile = Join-Path $buildDir "javac.args"
+$argsLines = New-Object System.Collections.Generic.List[string]
+$argsLines.Add("--release")
+$argsLines.Add("25")
+$argsLines.Add("-encoding")
+$argsLines.Add("UTF-8")
+$argsLines.Add("-cp")
+$argsLines.Add('"' + $cp.Replace('\', '/') + '"')
+$argsLines.Add("-d")
+$argsLines.Add('"' + $clsDir.Replace('\', '/') + '"')
+foreach ($jf in $javaFiles) { $argsLines.Add('"' + $jf.Replace('\', '/') + '"') }
+[System.IO.File]::WriteAllLines($argFile, $argsLines, (New-Object System.Text.UTF8Encoding($false)))
 Write-Output "[1/3] Compiling Minevex Client Core 26.3 ($($javaFiles.Count) files, JDK 25)..."
-& $javac --release 25 -encoding UTF-8 -cp $cp -d $clsDir $javaFiles
+& $javac "@$argFile"
 if ($LASTEXITCODE -ne 0) { throw "javac mod-fabric-26.3 failed" }
 
 Write-Output "[2/3] Copying resources & packaging minevex-client-mod-1.0.0+26.3.jar..."

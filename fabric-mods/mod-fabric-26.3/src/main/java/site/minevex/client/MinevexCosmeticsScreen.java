@@ -6,21 +6,22 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * Minevex Client Cosmetics Wardrobe (matte obsidian & purple box-card design).
- * Displays Cosmetics Store preview cards (Coming Soon) and manages visibility settings.
+ * Minevex Client Cosmetics Wardrobe (MC 26.3):
+ * - Free Capes, Auras, and Tags are unlocked and equippable with real rendered artwork.
+ * - Dedicated Paid Cosmetics Store tab displays upcoming premium items with a Coming Soon badge.
  */
 public class MinevexCosmeticsScreen extends Screen {
-    private static final String[] CATEGORIES = new String[]{"Capes", "Auras", "Tags"};
+    private static final String[] CATEGORIES = new String[]{"Capes", "Auras", "Tags", "Store"};
 
     private static final String[][][] ITEMS = new String[][][]{
-            // Capes
+            // 0: Capes (FREE)
             {
                     {"obsidian_cape", "Obsidian Cape", "Deep dark gradient with violet trim", "0xFF8B5CF6"},
                     {"nebula_cape", "Nebula Cape", "Cosmic violet & cyan starlight weave", "0xFFA78BFA"},
                     {"cyber_cape", "Cyber Cyan Cape", "High-contrast neon cyan PvP cape", "0xFF38BDF8"},
                     {"emerald_cape", "MinevexSMP Cape", "Signature MinevexSMP emerald crest", "0xFF34D399"},
             },
-            // Auras (emissive glowing ribbons, halos & side particles)
+            // 1: Auras (FREE)
             {
                     {"amethyst_halo", "Amethyst Cosmic", "Glowing violet-cyan ribbons & halo", "0xFFC084FC"},
                     {"dragon_void", "Void Dragon", "Swirling purple-magenta dragon helix", "0xFFA855F7"},
@@ -29,11 +30,20 @@ public class MinevexCosmeticsScreen extends Screen {
                     {"thunder_pulse", "Electric Storm", "Crackling neon lightning arcs", "0xFF0EA5E9"},
                     {"sakura_bloom", "Sakura Starlight", "Ethereal pink blossom halo", "0xFFF472B6"},
             },
-            // Tags
+            // 2: Tags (FREE)
             {
                     {"tag_mvx", "[MINEVEX]", "Classic violet client badge", "0xFFA78BFA"},
                     {"tag_pvp", "[PVP]", "Competitive emerald PvP badge", "0xFF34D399"},
                     {"tag_og", "[OG]", "Founder gold badge", "0xFFFBBF24"},
+            },
+            // 3: Paid Cosmetics Store (COMING SOON)
+            {
+                    {"paid_wings", "Celestial Wings", "Animated prismatic wings", "0xFFF43F5E"},
+                    {"paid_cloak", "Phantom Cloak", "Shadow-ember animated cloak", "0xFFF43F5E"},
+                    {"paid_crown", "Void Crown", "Floating obsidian royal crown", "0xFFF43F5E"},
+                    {"paid_katana", "Aurora Katana", "Back-mounted glowing blade", "0xFFF43F5E"},
+                    {"paid_halo", "Eclipse Halo", "Dual-ring eclipse aura", "0xFFF43F5E"},
+                    {"paid_emblem", "Founder Emblem", "Exclusive supporter crest", "0xFFF43F5E"},
             }
     };
 
@@ -42,10 +52,11 @@ public class MinevexCosmeticsScreen extends Screen {
     private int activeCat = 0;
     private double scrollOffset = 0.0;
     private boolean draggingList = false;
+    private boolean didDragMove = false;
     private double dragStartY = 0.0;
     private double dragStartScroll = 0.0;
 
-    private static final int CARD_H = 74;
+    private static final int CARD_H = 82;
     private static final int CARD_GAP = 6;
 
     public MinevexCosmeticsScreen(MinevexHudConfig config, Screen parent) {
@@ -57,10 +68,12 @@ public class MinevexCosmeticsScreen extends Screen {
     private String getEquipped(int cat) {
         if (cat == 0) return config.equippedCape;
         if (cat == 1) return config.equippedAura;
-        return config.equippedTag;
+        if (cat == 2) return config.equippedTag;
+        return "none";
     }
 
     private void setEquipped(int cat, String id) {
+        if (cat < 0 || cat > 2) return;
         String cur = getEquipped(cat);
         String next = id.equals(cur) ? "none" : id;
         if (cat == 0) config.equippedCape = next;
@@ -74,54 +87,60 @@ public class MinevexCosmeticsScreen extends Screen {
         MinevexUiDraw.drawMenuBackground(ctx, this.width, this.height, config.minevexBackground);
         MinevexUiDraw.drawTopBar(ctx, this.font, this.width, "Minevex Wardrobe", 160);
 
-        int panelW = Math.min(540, this.width - 28);
+        int panelW = Math.min(548, this.width - 28);
         int panelH = Math.min(340, this.height - 70);
         int panelX = (this.width - panelW) / 2;
         int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
+        boolean isStore = activeCat == 3;
 
         MinevexUiDraw.drawGlassCard(ctx, panelX, panelY, panelW, panelH);
 
-        // Header + Coming Soon badge + category tabs
         ctx.text(this.font, "§fMinevex Cosmetics", panelX + 14, panelY + 11, 0xFFFAFAFA);
-        ctx.text(this.font, "§7Store cosmetics are coming soon", panelX + 14, panelY + 23, 0xFFA1A1AA);
+        ctx.text(this.font,
+                isStore ? "§7Paid Store cosmetics - launching soon" : "§7Free wardrobe unlocked - click any item to equip",
+                panelX + 14, panelY + 23, 0xFFA1A1AA);
 
-        int badgeW = 114;
+        int badgeW = 104;
         int badgeX = panelX + panelW - badgeW - 14;
         int badgeY = panelY + 12;
-        MinevexUiDraw.drawRoundedRect(ctx, badgeX, badgeY, badgeW, 18, 0xFF1F1216);
-        MinevexUiDraw.drawRoundedOutline(ctx, badgeX, badgeY, badgeW, 18, 0xFFF43F5E);
-        MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_BLOCK_BADGE, badgeX + 5, badgeY + 3, 12);
-        ctx.text(this.font, "COMING SOON", badgeX + 21, badgeY + 5, 0xFFFDA4AF);
+        MinevexUiDraw.drawNineSlice(ctx, isStore ? MinevexUiDraw.CHROME_BTN_PRIMARY : MinevexUiDraw.CHROME_BTN, badgeX, badgeY, badgeW, 18);
+        MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_BLOCK_BADGE, badgeX + 6, badgeY + 4, 10);
+        ctx.text(this.font, "Store Soon", badgeX + 20, badgeY + 5, isStore ? 0xFFFFFFFF : 0xFFA1A1AA);
 
         int tabY = panelY + 42;
         int tabX = panelX + 14;
         for (int i = 0; i < CATEGORIES.length; i++) {
-            int tw = 70;
+            int tw = (i == 3) ? 72 : 64;
             boolean sel = i == activeCat;
             boolean hov = mouseX >= tabX && mouseX <= tabX + tw && mouseY >= tabY && mouseY <= tabY + 18;
-            MinevexUiDraw.drawRoundedRect(ctx, tabX, tabY, tw, 18, sel ? 0xFF8B5CF6 : (hov ? 0xFF222228 : 0xFF141418));
-            MinevexUiDraw.drawRoundedOutline(ctx, tabX, tabY, tw, 18, sel ? 0xFFC4B5FD : 0xFF27272A);
-            ctx.centeredText(this.font, CATEGORIES[i], tabX + tw / 2, tabY + 5, sel ? 0xFFFFFFFF : 0xFFA1A1AA);
-            tabX += tw + 6;
+            int tile = sel ? MinevexUiDraw.CHROME_BTN_PRIMARY
+                    : (hov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN);
+            MinevexUiDraw.drawNineSlice(ctx, tile, tabX, tabY, tw, 18);
+            if (i == 3) {
+                MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_BLOCK_BADGE, tabX + 6, tabY + 4, 10);
+                ctx.text(this.font, CATEGORIES[i], tabX + 20, tabY + 5, sel ? 0xFFFFFFFF : 0xFFA1A1AA);
+            } else {
+                ctx.centeredText(this.font, CATEGORIES[i], tabX + tw / 2, tabY + 5, sel ? 0xFFFFFFFF : 0xFFA1A1AA);
+            }
+            tabX += tw + 5;
         }
 
-        // Left: 3-Column Square Box-Card Grid | Right: Store Coming Soon & Visibility Settings
         int contentY = tabY + 26;
         int contentH = panelH - 104;
-        int rightW = 160;
+        int rightW = 162;
         int listX = panelX + 14;
         int leftW = panelW - rightW - 36;
 
         String[][] list = ITEMS[activeCat];
+        String eq = getEquipped(activeCat);
         int cols = leftW >= 290 ? 3 : 2;
         int rows = (list.length + cols - 1) / cols;
         int totalH = rows * CARD_H + Math.max(0, rows - 1) * CARD_GAP;
         int maxScroll = Math.max(0, totalH - contentH);
         scrollOffset = Math.max(0.0, Math.min(maxScroll, scrollOffset));
-        int scrollBarW = maxScroll > 0 ? 5 : 0;
-        int usableW = leftW - (maxScroll > 0 ? 9 : 0);
+        int scrollBarW = maxScroll > 0 ? 4 : 0;
+        int usableW = leftW - (maxScroll > 0 ? 8 : 0);
         int cardW = (usableW - CARD_GAP * (cols - 1)) / cols;
-        int catIcon = activeCat == 0 ? MinevexUiDraw.ICON_CAPE : (activeCat == 1 ? MinevexUiDraw.ICON_AURA : MinevexUiDraw.ICON_TAG);
 
         ctx.enableScissor(listX, contentY, listX + leftW, contentY + contentH);
         for (int i = 0; i < list.length; i++) {
@@ -131,21 +150,22 @@ public class MinevexCosmeticsScreen extends Screen {
             int cy = contentY - (int) Math.round(scrollOffset) + row * (CARD_H + CARD_GAP);
             if (cy + CARD_H < contentY || cy > contentY + contentH) continue;
 
+            String id = list[i][0];
             String name = list[i][1];
-            int accent = (int) Long.parseLong(list[i][3].substring(2), 16);
+            boolean equipped = !isStore && id.equals(eq);
             boolean hov = mouseX >= cx && mouseX <= cx + cardW
                     && mouseY >= Math.max(contentY, cy) && mouseY <= Math.min(contentY + contentH, cy + CARD_H);
 
-            MinevexUiDraw.drawRoundedRect(ctx, cx, cy, cardW, CARD_H, hov ? 0xFF1A1A20 : 0xFF121216);
-            MinevexUiDraw.drawRoundedOutline(ctx, cx, cy, cardW, CARD_H, hov ? 0xFF3F3F46 : 0xFF27272A);
-            ctx.fill(cx + 2, cy, cx + cardW - 2, cy + 2, accent);
+            int cardTile = equipped ? MinevexUiDraw.CHROME_CARD_ACTIVE : (hov ? MinevexUiDraw.CHROME_CARD_HOVER : MinevexUiDraw.CHROME_CARD);
+            MinevexUiDraw.drawNineSlice(ctx, cardTile, cx, cy, cardW, CARD_H);
 
-            // Top-center smooth cosmetic icon + top-right circle-block badge
-            int icSize = 22;
-            MinevexUiDraw.drawSmoothAtlasIcon(ctx, catIcon, cx + (cardW - icSize) / 2, cy + 8, icSize);
-            MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_BLOCK_BADGE, cx + cardW - 15, cy + 5, 11);
+            int artSize = 34;
+            MinevexUiDraw.drawCosmeticArt(ctx, MinevexUiDraw.cosmeticArtIndexFor(id), cx + (cardW - artSize) / 2, cy + 5, artSize);
 
-            // Centered item name
+            if (isStore) {
+                MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_BLOCK_BADGE, cx + cardW - 15, cy + 5, 10);
+            }
+
             String lbl = name;
             int maxW = cardW - 10;
             if (this.font.width(lbl) > maxW) {
@@ -154,77 +174,82 @@ public class MinevexCosmeticsScreen extends Screen {
                 }
                 lbl = lbl + "..";
             }
-            ctx.centeredText(this.font, lbl, cx + cardW / 2, cy + 35, 0xFFE4E4E7);
+            ctx.centeredText(this.font, lbl, cx + cardW / 2, cy + 43, equipped ? 0xFFFAFAFA : 0xFFE4E4E7);
 
-            // Bottom locked Coming Soon pill
             int bx = cx + 6;
             int bw = cardW - 12;
             int by = cy + CARD_H - 21;
-            MinevexUiDraw.drawRoundedRect(ctx, bx, by, bw, 15, 0xFF18181D);
-            MinevexUiDraw.drawRoundedOutline(ctx, bx, by, bw, 15, 0xFF2E2E36);
-            ctx.centeredText(this.font, "LOCKED", bx + bw / 2, by + 4, 0xFF71717A);
+            if (isStore) {
+                MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_BTN_MUTED, bx, by, bw, 15);
+                ctx.centeredText(this.font, "Coming Soon", bx + bw / 2, by + 4, 0xFFA1A1AA);
+            } else {
+                int pillTile = equipped ? MinevexUiDraw.CHROME_BTN_MUTED
+                        : (hov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY);
+                MinevexUiDraw.drawNineSlice(ctx, pillTile, bx, by, bw, 15);
+                ctx.centeredText(this.font, equipped ? "Equipped" : "Equip",
+                        bx + bw / 2, by + 4, equipped ? 0xFFA1A1AA : 0xFFFFFFFF);
+            }
         }
         ctx.disableScissor();
 
-        // Sleek scrollbar track + thumb when grid overflows viewport
         if (maxScroll > 0) {
             int trackX = listX + leftW - scrollBarW;
-            MinevexUiDraw.drawRoundedRect(ctx, trackX, contentY, scrollBarW, contentH, 0xFF18181D);
+            ctx.fill(trackX, contentY, trackX + scrollBarW, contentY + contentH, 0xFF18181D);
             int thumbH = Math.max(24, (int) Math.round((double) contentH * contentH / Math.max(1, totalH)));
             int thumbY = contentY + (int) Math.round((scrollOffset / maxScroll) * (contentH - thumbH));
-            MinevexUiDraw.drawRoundedRect(ctx, trackX, thumbY, scrollBarW, thumbH, 0xFF8B5CF6);
+            ctx.fill(trackX, thumbY, trackX + scrollBarW, thumbY + thumbH, 0xFF8B5CF6);
         }
 
-        // Right Store Info & Visibility Settings Card
         int rx = panelX + 14 + leftW + 10;
-        MinevexUiDraw.drawRoundedRect(ctx, rx, contentY, rightW, contentH, 0xFF0E0E12);
-        MinevexUiDraw.drawRoundedOutline(ctx, rx, contentY, rightW, contentH, 0xFF27272A);
-        MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_COSMETICS_BLOCKED, rx + (rightW - 26) / 2, contentY + 12, 26);
-        ctx.centeredText(this.font, "Cosmetics Store", rx + rightW / 2, contentY + 44, 0xFFFAFAFA);
-        ctx.centeredText(this.font, "Coming Soon", rx + rightW / 2, contentY + 57, 0xFFF43F5E);
-        ctx.centeredText(this.font, "minevex.site/store", rx + rightW / 2, contentY + 74, 0xFF71717A);
+        MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_CARD, rx, contentY, rightW, contentH);
 
         String playerName = (this.minecraft != null && this.minecraft.getUser() != null)
                 ? this.minecraft.getUser().getName() : "Player";
-        ctx.centeredText(this.font, playerName, rx + rightW / 2, contentY + 94, 0xFFA78BFA);
+        ctx.centeredText(this.font, "Equipped Look", rx + rightW / 2, contentY + 10, 0xFFFAFAFA);
+        ctx.centeredText(this.font, playerName, rx + rightW / 2, contentY + 22, 0xFFA78BFA);
 
-        // Show Other Players' Cosmetics toggle button inside right card
+        int lx = rx + 10;
+        ctx.text(this.font, "Cape:", lx, contentY + 40, 0xFF71717A);
+        ctx.text(this.font, formatId(config.equippedCape), lx + 34, contentY + 40, 0xFFE4E4E7);
+        ctx.text(this.font, "Aura:", lx, contentY + 54, 0xFF71717A);
+        ctx.text(this.font, formatId(config.equippedAura), lx + 34, contentY + 54, 0xFFE4E4E7);
+        ctx.text(this.font, "Tag:", lx, contentY + 68, 0xFF71717A);
+        ctx.text(this.font, formatId(config.equippedTag), lx + 34, contentY + 68, 0xFFE4E4E7);
+
         int ux = rx + 10;
         int uw = rightW - 20;
         int ty = contentY + contentH - 54;
         boolean tOn = config.showOtherPlayersCosmetics;
         boolean tHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= ty && mouseY <= ty + 20;
-        MinevexUiDraw.drawRoundedRect(ctx, ux, ty, uw, 20, tOn ? (tHov ? 0xFF9F7AEA : 0xFF8B5CF6) : (tHov ? 0xFF222228 : 0xFF18181D));
-        MinevexUiDraw.drawRoundedOutline(ctx, ux, ty, uw, 20, tOn ? 0xFFC4B5FD : 0xFF3F3F46);
-        ctx.centeredText(this.font, tOn ? "Others' Cosmetics: ON" : "Others' Cosmetics: OFF", ux + uw / 2, ty + 6, tOn ? 0xFFFFFFFF : 0xFFA1A1AA);
+        MinevexUiDraw.drawNineSlice(ctx, tOn ? (tHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
+                : (tHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN_MUTED), ux, ty, uw, 20);
+        ctx.centeredText(this.font, tOn ? "Others' Cosmetics: On" : "Others' Cosmetics: Off",
+                ux + uw / 2, ty + 6, tOn ? 0xFFFFFFFF : 0xFFA1A1AA);
 
-        // Clear Cosmetics button inside right card
         int uy = contentY + contentH - 28;
         boolean uHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= uy && mouseY <= uy + 20;
-        MinevexUiDraw.drawRoundedRect(ctx, ux, uy, uw, 20, uHov ? 0xFF2A141A : 0xFF16161B);
-        MinevexUiDraw.drawRoundedOutline(ctx, ux, uy, uw, 20, uHov ? 0xFFF43F5E : 0xFF2E2E36);
-        ctx.centeredText(this.font, "Unequip All", ux + uw / 2, uy + 6, 0xFFA1A1AA);
+        MinevexUiDraw.drawNineSlice(ctx, uHov ? MinevexUiDraw.CHROME_BTN_DANGER_HOVER : MinevexUiDraw.CHROME_BTN_DANGER, ux, uy, uw, 20);
+        ctx.centeredText(this.font, "Unequip All", ux + uw / 2, uy + 6, uHov ? 0xFFFDA4AF : 0xFFA1A1AA);
 
-        // Bottom Done button
         int backW = 110;
         int backX = panelX + panelW - backW - 14;
         int backY = panelY + panelH - 28;
         boolean bHov = mouseX >= backX && mouseX <= backX + backW && mouseY >= backY && mouseY <= backY + 20;
-        MinevexUiDraw.drawRoundedRect(ctx, backX, backY, backW, 20, bHov ? 0xFF9F7AEA : 0xFF8B5CF6);
-        MinevexUiDraw.drawRoundedOutline(ctx, backX, backY, backW, 20, 0xFFC4B5FD);
+        MinevexUiDraw.drawNineSlice(ctx, bHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY, backX, backY, backW, 20);
         ctx.centeredText(this.font, "Done", backX + backW / 2, backY + 6, 0xFFFFFFFF);
     }
 
     private static String formatId(String id) {
         if (id == null || id.isEmpty() || "none".equals(id)) return "None";
-        return id.replace('_', ' ');
+        String clean = id.replace('_', ' ');
+        return clean.length() > 14 ? clean.substring(0, 12) + ".." : clean;
     }
 
     private int getMaxScroll() {
-        int panelW = Math.min(540, this.width - 28);
+        int panelW = Math.min(548, this.width - 28);
         int panelH = Math.min(340, this.height - 70);
         int contentH = panelH - 104;
-        int leftW = panelW - 160 - 36;
+        int leftW = panelW - 162 - 36;
         int cols = leftW >= 290 ? 3 : 2;
         String[][] list = ITEMS[activeCat];
         int rows = (list.length + cols - 1) / cols;
@@ -248,39 +273,46 @@ public class MinevexCosmeticsScreen extends Screen {
         double mx = click.x();
         double my = click.y();
 
-        int panelW = Math.min(540, this.width - 28);
+        int panelW = Math.min(548, this.width - 28);
         int panelH = Math.min(340, this.height - 70);
         int panelX = (this.width - panelW) / 2;
         int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
 
-        // Category tabs
+        int badgeW = 104;
+        int badgeX = panelX + panelW - badgeW - 14;
+        int badgeY = panelY + 12;
+        if (mx >= badgeX && mx <= badgeX + badgeW && my >= badgeY && my <= badgeY + 18) {
+            activeCat = 3;
+            scrollOffset = 0.0;
+            return true;
+        }
+
         int tabY = panelY + 42;
         int tabX = panelX + 14;
         for (int i = 0; i < CATEGORIES.length; i++) {
-            int tw = 70;
+            int tw = (i == 3) ? 72 : 64;
             if (mx >= tabX && mx <= tabX + tw && my >= tabY && my <= tabY + 18) {
                 activeCat = i;
                 scrollOffset = 0.0;
                 return true;
             }
-            tabX += tw + 6;
+            tabX += tw + 5;
         }
 
         int contentY = tabY + 26;
         int contentH = panelH - 104;
-        int rightW = 160;
+        int rightW = 162;
         int listX = panelX + 14;
         int leftW = panelW - rightW - 36;
 
-        // Scrollable grid area (preview only until Cosmetics Store launches)
         if (mx >= listX && mx <= listX + leftW && my >= contentY && my <= contentY + contentH) {
             draggingList = true;
+            didDragMove = false;
             dragStartY = my;
             dragStartScroll = scrollOffset;
             return true;
         }
 
-        // Show Other Players' Cosmetics toggle
         int rx = panelX + 14 + leftW + 10;
         int ux = rx + 10;
         int uw = rightW - 20;
@@ -291,7 +323,6 @@ public class MinevexCosmeticsScreen extends Screen {
             return true;
         }
 
-        // Unequip All
         int uy = contentY + contentH - 28;
         if (mx >= ux && mx <= ux + uw && my >= uy && my <= uy + 20) {
             config.equippedCape = "none";
@@ -301,7 +332,6 @@ public class MinevexCosmeticsScreen extends Screen {
             return true;
         }
 
-        // Done button
         int backW = 110;
         int backX = panelX + panelW - backW - 14;
         int backY = panelY + panelH - 28;
@@ -315,9 +345,10 @@ public class MinevexCosmeticsScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         if (draggingList && click.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
-            int maxScroll = getMaxScroll();
             double dy = click.y() - dragStartY;
-            if (maxScroll > 0) {
+            if (Math.abs(dy) > 4.0) didDragMove = true;
+            int maxScroll = getMaxScroll();
+            if (maxScroll > 0 && didDragMove) {
                 scrollOffset = Math.max(0.0, Math.min(maxScroll, dragStartScroll - dy));
             }
             return true;
@@ -329,6 +360,35 @@ public class MinevexCosmeticsScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent click) {
         if (draggingList && click.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             draggingList = false;
+            if (!didDragMove && activeCat >= 0 && activeCat <= 2) {
+                double mx = click.x();
+                double my = click.y();
+                int panelW = Math.min(548, this.width - 28);
+                int panelH = Math.min(340, this.height - 70);
+                int panelX = (this.width - panelW) / 2;
+                int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
+                int contentY = panelY + 68;
+                int contentH = panelH - 104;
+                int leftW = panelW - 162 - 36;
+                int listX = panelX + 14;
+                int cols = leftW >= 290 ? 3 : 2;
+                int maxScroll = getMaxScroll();
+                int usableW = leftW - (maxScroll > 0 ? 8 : 0);
+                int cardW = (usableW - CARD_GAP * (cols - 1)) / cols;
+                String[][] list = ITEMS[activeCat];
+                if (my >= contentY && my <= contentY + contentH) {
+                    for (int i = 0; i < list.length; i++) {
+                        int col = i % cols;
+                        int row = i / cols;
+                        int cx = listX + col * (cardW + CARD_GAP);
+                        int cy = contentY - (int) Math.round(scrollOffset) + row * (CARD_H + CARD_GAP);
+                        if (mx >= cx && mx <= cx + cardW && my >= cy && my <= cy + CARD_H) {
+                            setEquipped(activeCat, list[i][0]);
+                            break;
+                        }
+                    }
+                }
+            }
             return true;
         }
         return super.mouseReleased(click);

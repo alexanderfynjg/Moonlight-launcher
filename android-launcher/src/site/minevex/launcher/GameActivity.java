@@ -2052,7 +2052,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         View focused = getCurrentFocus();
         boolean softKbActive = (focused != null && focused == directKeyboardInput)
                 || (focused instanceof EditText && focused != directKeyboardInput);
-        boolean isHardwareDevice = event.getDeviceId() > 0 && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0;
+        boolean isHardwareDevice = (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                && (event.getDeviceId() >= 0 || (event.getSource() & android.view.InputDevice.SOURCE_KEYBOARD) != 0);
         if (softKbActive && !isHardwareDevice) {
             return super.dispatchKeyEvent(event);
         }
@@ -2161,6 +2162,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             case KeyEvent.KEYCODE_SYSRQ: return 283;
             case KeyEvent.KEYCODE_BREAK: return 284;
             case KeyEvent.KEYCODE_SHIFT_LEFT: return LwjglGlfwKeycode.GLFW_KEY_LEFT_SHIFT;
+            case KeyEvent.KEYCODE_SHIFT_RIGHT: return LwjglGlfwKeycode.GLFW_KEY_RIGHT_SHIFT;
             case KeyEvent.KEYCODE_CTRL_LEFT: return LwjglGlfwKeycode.GLFW_KEY_LEFT_CONTROL;
             case KeyEvent.KEYCODE_CTRL_RIGHT: return 345;
             case KeyEvent.KEYCODE_ALT_LEFT: return LwjglGlfwKeycode.GLFW_KEY_LEFT_ALT;

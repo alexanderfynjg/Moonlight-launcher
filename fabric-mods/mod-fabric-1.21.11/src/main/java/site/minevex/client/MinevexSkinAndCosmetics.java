@@ -40,10 +40,35 @@ public final class MinevexSkinAndCosmetics {
     private static volatile String activeSkinName = "";
     private static volatile String pendingSkinName = "";
     private static volatile AssetInfo.TextureAsset loadedSkinAsset = null;
+    private static volatile Identifier loadedSkinTextureId = null;
     private static volatile long profileSkinModified = Long.MIN_VALUE;
     private static volatile String profileSkinName = "";
 
     private static final Map<String, AssetInfo.TextureAsset> CAPE_CACHE = new HashMap<>();
+    private static final Map<String, Identifier> CAPE_ID_CACHE = new HashMap<>();
+
+    public static Identifier getShowcaseSkinTextureId(String fallbackUsername) {
+        getCustomSkinAsset();
+        if (loadedSkinTextureId != null) return loadedSkinTextureId;
+        if (fallbackUsername != null && !fallbackUsername.isBlank()) {
+            String clean = fallbackUsername.trim().replaceAll("[^a-zA-Z0-9_]", "");
+            if (!clean.isEmpty()) {
+                String target = "name:" + clean.toLowerCase(Locale.ROOT);
+                if (!target.equals(pendingSkinName) && !target.equals(activeSkinName)) {
+                    pendingSkinName = target;
+                    SKIN_POOL.submit(() -> fetchAndRegisterSkin(target, clean));
+                }
+            }
+        }
+        return Identifier.of("minecraft", "textures/entity/player/wide/steve.png");
+    }
+
+    public static Identifier getEquippedCapeTextureId() {
+        String id = MinevexClientMod.CONFIG.equippedCape;
+        if (id == null || id.isEmpty() || "none".equals(id)) return null;
+        getCapeAssetById(id);
+        return CAPE_ID_CACHE.get(id);
+    }
 
     private MinevexSkinAndCosmetics() {}
 
@@ -113,12 +138,24 @@ public final class MinevexSkinAndCosmetics {
     }
 
     private static void fetchAndRegisterSkin(String target, String playerName) {
+        Path cacheDir = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache");
+        Path cacheFile = cacheDir.resolve(playerName.toLowerCase(Locale.ROOT) + ".png");
+        // Try local offline disk cache first so skins render immediately even without internet
+        try {
+            if (Files.isRegularFile(cacheFile) && Files.size(cacheFile) > 64L) {
+                try (InputStream in = Files.newInputStream(cacheFile)) {
+                    NativeImage cachedImg = NativeImage.read(in);
+                    registerSkinAsset(target, playerName, cachedImg);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
         try {
             String url = "https://mc-heads.net/skin/" + URLEncoder.encode(playerName, StandardCharsets.UTF_8);
             HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.36");
+            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.74");
             if (conn.getResponseCode() != 200) return;
             byte[] pngBytes;
             try (InputStream in = conn.getInputStream()) {
@@ -127,6 +164,10 @@ public final class MinevexSkinAndCosmetics {
                 conn.disconnect();
             }
             if (pngBytes.length < 64) return;
+            try {
+                Files.createDirectories(cacheDir);
+                Files.write(cacheFile, pngBytes);
+            } catch (Throwable ignored) {}
             NativeImage img = NativeImage.read(new ByteArrayInputStream(pngBytes));
             registerSkinAsset(target, playerName, img);
         } catch (Throwable ignored) {
@@ -160,6 +201,7 @@ public final class MinevexSkinAndCosmetics {
                 Identifier id = Identifier.of("minevex-client", "dynamic/skin_" + Integer.toHexString(target.hashCode()));
                 NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "minevex_skin_" + label, img);
                 mc.getTextureManager().registerTexture(id, tex);
+                loadedSkinTextureId = id;
                 loadedSkinAsset = new AssetInfo.TextureAssetInfo(id, id);
                 activeSkinName = target;
             } catch (Throwable ignored) {
@@ -224,6 +266,7 @@ public final class MinevexSkinAndCosmetics {
             mc.getTextureManager().registerTexture(texId, tex);
             AssetInfo.TextureAsset asset = new AssetInfo.TextureAssetInfo(texId, texId);
             CAPE_CACHE.put(id, asset);
+            CAPE_ID_CACHE.put(id, texId);
             return asset;
         } catch (Throwable ignored) {
             return null;
