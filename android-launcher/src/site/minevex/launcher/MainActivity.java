@@ -5788,14 +5788,16 @@ public final class MainActivity extends Activity {
         final File mDir = new File(store.getProfileDir(ap), "mods");
         final List<ModPreflight.Issue> issues = ModPreflight.scan(mDir, ap.mcVersion, ap.loader);
         if (modsAutoCompatBadge != null) {
+            modsAutoCompatBadge.setBackground(null);
+            View pillParent = modsAutoCompatBadge.getParent() instanceof View ? (View) modsAutoCompatBadge.getParent() : null;
             if (issues.isEmpty()) {
-                modsAutoCompatBadge.setText("Auto-Check: Clean");
-                modsAutoCompatBadge.setTextColor(0xFF34D399);
-                modsAutoCompatBadge.setBackground(UiKit.rounded(this, 0xFF0A241E, 0xFF10B981, 6));
+                modsAutoCompatBadge.setText("Clean");
+                modsAutoCompatBadge.setTextColor(0xFFBBF7D0);
+                if (pillParent != null) pillParent.setBackground(UiKit.rounded(this, 0x5514532D, 0x554ADE80, 10));
             } else {
-                modsAutoCompatBadge.setText("Auto-Check: " + issues.size() + " Issue" + (issues.size() == 1 ? "" : "s"));
+                modsAutoCompatBadge.setText(issues.size() + " Issue" + (issues.size() == 1 ? "" : "s"));
                 modsAutoCompatBadge.setTextColor(0xFFFDA4AF);
-                modsAutoCompatBadge.setBackground(UiKit.rounded(this, 0xFF2A1219, 0xFFFB7185, 6));
+                if (pillParent != null) pillParent.setBackground(UiKit.rounded(this, 0x554C0519, 0x66FB7185, 10));
             }
         }
         if (showPopupIfIssues && !issues.isEmpty()) {

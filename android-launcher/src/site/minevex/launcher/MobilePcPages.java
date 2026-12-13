@@ -626,7 +626,7 @@ final class MobilePcPages {
         // 26 Real On-Screen HUD Modules (ALL start OFF on fresh install so players opt in without lag)
         list.add(new HudModItem("fps", "FPS Counter", "hud", false, 3f, 5f, "#A855F7", true));
         list.add(new HudModItem("cps", "CPS Counter", "hud", false, 3f, 15f, "#34D399", true));
-        list.add(new HudModItem("server", "Server & Ping", "hud", false, 63f, 5f, "#A855F7", true));
+        list.add(new HudModItem("server", "Server & Ping", "hud", false, 63f, 5f, "#FFFFFF", true));
         list.add(new HudModItem("health-indicator", "Health Indicator", "hud", false, 35f, 70f, "#34D399", true));
         list.add(new HudModItem("coords", "Coordinates", "hud", false, 3f, 25f, "#38BDF8", true));
         list.add(new HudModItem("nether-coords", "Nether Coords", "hud", false, 3f, 34f, "#FB7185", true));

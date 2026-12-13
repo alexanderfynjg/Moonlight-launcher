@@ -1,7 +1,10 @@
 package site.minevex.client.mixin;
 
 import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import org.lwjgl.glfw.GLFW;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.SplashTextRenderer;
@@ -53,6 +56,14 @@ public abstract class TitleScreenMixin extends Screen {
     private int minevex$showcaseFeetY = 0;
     @Unique
     private int minevex$showcaseScale = 3;
+    @Unique
+    private float minevex$skinYaw = 0.0f;
+    @Unique
+    private boolean minevex$draggingSkin = false;
+    @Unique
+    private double minevex$lastDragX = 0.0;
+    @Unique
+    private long minevex$lastFrameNs = 0L;
 
     @Shadow
     private SplashTextRenderer splashText;
@@ -163,6 +174,7 @@ public abstract class TitleScreenMixin extends Screen {
             String msg = cw.getMessage() != null ? cw.getMessage().getString().toLowerCase() : "";
             if (msg.contains("realms")) {
                 realmsBtn = cw;
+                cw.setMessage(Text.literal("Realms"));
                 cw.visible = true;
                 cw.active = true;
             } else if (msg.contains("singleplayer")) {
@@ -336,6 +348,24 @@ public abstract class TitleScreenMixin extends Screen {
                     ctx.drawCenteredTextWithShadow(this.textRenderer, display, this.minevex$showcaseCx, nameY, 0xFFFAFAFA);
                 }
 
+                long nowNs = System.nanoTime();
+                float dt = this.minevex$lastFrameNs == 0L ? 0.016f : Math.min(0.05f, (nowNs - this.minevex$lastFrameNs) / 1_000_000_000.0f);
+                this.minevex$lastFrameNs = nowNs;
+                if (this.minevex$draggingSkin) {
+                    long win = GLFW.glfwGetCurrentContext();
+                    boolean held = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+                    if (!held) {
+                        this.minevex$draggingSkin = false;
+                    } else {
+                        this.minevex$skinYaw += (float) ((mouseX - this.minevex$lastDragX) * 1.85);
+                        this.minevex$lastDragX = mouseX;
+                    }
+                } else if (Math.abs(this.minevex$skinYaw) > 0.25f) {
+                    this.minevex$skinYaw += (0.0f - this.minevex$skinYaw) * Math.min(1.0f, dt * 8.5f);
+                } else {
+                    this.minevex$skinYaw = 0.0f;
+                }
+
                 Identifier skinTex = MinevexSkinAndCosmetics.getShowcaseSkinTextureId(playerName);
                 Identifier capeTex = MinevexSkinAndCosmetics.getEquippedCapeTextureId();
                 MinevexUiDraw.drawPlayerShowcase(
@@ -345,8 +375,28 @@ public abstract class TitleScreenMixin extends Screen {
                         this.minevex$showcaseScale,
                         skinTex,
                         capeTex,
-                        MinevexClientMod.CONFIG.equippedAura
+                        MinevexClientMod.CONFIG.equippedAura,
+                        this.minevex$skinYaw
                 );
+            }
+        }
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
+    private void minevex$onSkinDragStart(Click click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+        if (click != null && click.button() == 0
+                && MinevexClientMod.CONFIG.customTitleScreen
+                && MinevexClientMod.CONFIG.minevexGuiTheme
+                && this.width >= 380 && this.minevex$showcaseCx > 0) {
+            int charH = 32 * this.minevex$showcaseScale;
+            int halfHitW = Math.max(36, 12 * this.minevex$showcaseScale);
+            double mx = click.x();
+            double my = click.y();
+            if (mx >= this.minevex$showcaseCx - halfHitW && mx <= this.minevex$showcaseCx + halfHitW
+                    && my >= this.minevex$showcaseFeetY - charH - 10 && my <= this.minevex$showcaseFeetY + 6) {
+                this.minevex$draggingSkin = true;
+                this.minevex$lastDragX = mx;
+                cir.setReturnValue(true);
             }
         }
     }

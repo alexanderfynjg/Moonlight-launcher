@@ -17,8 +17,8 @@ import {
   Settings,
   Shirt,
   Sliders,
-  Sparkles,
   Square,
+  Store,
   Terminal,
   Trash2,
   UserPlus,
@@ -503,7 +503,7 @@ export default function LauncherLayout({
                 aria-label="Cosmetics Store Coming Soon"
                 className="relative grid h-7 w-7 place-items-center rounded-full text-[#A1A1AA] transition hover:bg-white/[0.08] hover:text-white"
               >
-                <Sparkles size={13} />
+                <Store size={13} />
                 <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-[#09090B] text-rose-400">
                   <Ban size={10} strokeWidth={2.6} />
                 </span>

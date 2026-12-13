@@ -49,7 +49,7 @@ export const POPULAR_MC_VERSIONS = ['26.3', '1.21.11', '1.21.1']
 export const DEFAULT_HUD_MODULES: HudModuleConfig[] = [
   { id: 'fps', label: 'FPS Counter', category: 'hud', enabled: false, x: 2, y: 3, scale: 1.0, opacity: 0.85, color: '#A855F7', bgColor: '#0B1020' },
   { id: 'cps', label: 'CPS Counter', category: 'hud', enabled: false, x: 2, y: 10, scale: 1.0, opacity: 0.85, color: '#34D399', bgColor: '#0B1020' },
-  { id: 'server', label: 'Server & Ping', category: 'hud', enabled: false, x: 2, y: 17, scale: 0.95, opacity: 0.85, color: '#A855F7', bgColor: '#0B1020' },
+  { id: 'server', label: 'Server & Ping', category: 'hud', enabled: false, x: 2, y: 17, scale: 0.95, opacity: 0.85, color: '#FFFFFF', bgColor: '#0B1020' },
   { id: 'health-indicator', label: 'Health Indicator', category: 'hud', enabled: false, x: 38, y: 74, scale: 1.0, opacity: 0.85, color: '#34D399', bgColor: '#0B1020' },
   { id: 'keystrokes', label: 'Keystrokes', category: 'hud', enabled: false, x: 84, y: 3, scale: 1.0, opacity: 0.82, color: '#8B5CF6', bgColor: '#0B1020' },
   { id: 'coords', label: 'Coordinates', category: 'hud', enabled: false, x: 2, y: 24, scale: 0.95, opacity: 0.82, color: '#38BDF8', bgColor: '#0B1020' },

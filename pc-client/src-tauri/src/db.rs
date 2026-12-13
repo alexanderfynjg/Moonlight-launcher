@@ -114,7 +114,7 @@ pub fn default_hud_json() -> serde_json::Value {
             { "id": "fps", "label": "FPS Counter", "category": "hud", "enabled": false, "x": 2, "y": 3, "scale": 1.0, "opacity": 0.85, "color": "#F8FAFC", "bgColor": "#0B1020" },
             { "id": "cps", "label": "CPS Counter", "category": "hud", "enabled": false, "x": 2, "y": 10, "scale": 1.0, "opacity": 0.85, "color": "#F8FAFC", "bgColor": "#0B1020" },
             { "id": "keystrokes", "label": "Keystrokes", "category": "hud", "enabled": false, "x": 84, "y": 3, "scale": 1.0, "opacity": 0.82, "color": "#8B5CF6", "bgColor": "#0B1020" },
-            { "id": "server", "label": "Server & Ping", "category": "hud", "enabled": false, "x": 2, "y": 17, "scale": 0.95, "opacity": 0.85, "color": "#38BDF8", "bgColor": "#0B1020" },
+            { "id": "server", "label": "Server & Ping", "category": "hud", "enabled": false, "x": 2, "y": 17, "scale": 0.95, "opacity": 0.85, "color": "#FFFFFF", "bgColor": "#0B1020" },
             { "id": "coords", "label": "Coordinates", "category": "hud", "enabled": false, "x": 2, "y": 24, "scale": 0.95, "opacity": 0.82, "color": "#F8FAFC", "bgColor": "#0B1020" },
             { "id": "armor", "label": "Armor & Durability", "category": "hud", "enabled": false, "x": 84, "y": 74, "scale": 1.0, "opacity": 0.85, "color": "#F8FAFC", "bgColor": "#0B1020" },
             { "id": "inventory", "label": "Inventory Viewer", "category": "hud", "enabled": false, "x": 2, "y": 52, "scale": 1.0, "opacity": 0.88, "color": "#A855F7", "bgColor": "#0B1020" },

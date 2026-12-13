@@ -88,9 +88,9 @@ public class MinevexCosmeticsScreen extends Screen {
         MinevexUiDraw.drawTopBar(ctx, this.textRenderer, this.width, "Minevex Wardrobe", 160);
 
         int panelW = Math.min(548, this.width - 28);
-        int panelH = Math.min(340, this.height - 70);
+        int panelH = Math.min(340, Math.max(220, this.height - 46));
         int panelX = (this.width - panelW) / 2;
-        int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
+        int panelY = Math.max(30, (this.height - panelH) / 2 + 4);
         boolean isStore = activeCat == 3;
 
         MinevexUiDraw.drawGlassCard(ctx, panelX, panelY, panelW, panelH);
@@ -129,8 +129,8 @@ public class MinevexCosmeticsScreen extends Screen {
         }
 
         // Left: 3-Column Real-Artwork Card Grid | Right: Equipped Look & Settings Card
-        int contentY = tabY + 26;
-        int contentH = panelH - 104;
+        int contentY = tabY + 24;
+        int contentH = Math.max(114, panelH - 96);
         int rightW = 162;
         int listX = panelX + 14;
         int leftW = panelW - rightW - 36;
@@ -213,32 +213,32 @@ public class MinevexCosmeticsScreen extends Screen {
 
         String playerName = (this.client != null && this.client.getSession() != null)
                 ? this.client.getSession().getUsername() : "Player";
-        ctx.drawCenteredTextWithShadow(this.textRenderer, "Equipped Look", rx + rightW / 2, contentY + 10, 0xFFFAFAFA);
-        ctx.drawCenteredTextWithShadow(this.textRenderer, playerName, rx + rightW / 2, contentY + 22, 0xFFA78BFA);
+        ctx.drawCenteredTextWithShadow(this.textRenderer, "Equipped Look", rx + rightW / 2, contentY + 7, 0xFFFAFAFA);
+        ctx.drawCenteredTextWithShadow(this.textRenderer, playerName, rx + rightW / 2, contentY + 18, 0xFFA78BFA);
 
         int lx = rx + 10;
-        ctx.drawTextWithShadow(this.textRenderer, "Cape:", lx, contentY + 40, 0xFF71717A);
-        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedCape), lx + 34, contentY + 40, 0xFFE4E4E7);
-        ctx.drawTextWithShadow(this.textRenderer, "Aura:", lx, contentY + 54, 0xFF71717A);
-        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedAura), lx + 34, contentY + 54, 0xFFE4E4E7);
-        ctx.drawTextWithShadow(this.textRenderer, "Tag:", lx, contentY + 68, 0xFF71717A);
-        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedTag), lx + 34, contentY + 68, 0xFFE4E4E7);
+        ctx.drawTextWithShadow(this.textRenderer, "Cape:", lx, contentY + 32, 0xFF71717A);
+        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedCape), lx + 34, contentY + 32, 0xFFE4E4E7);
+        ctx.drawTextWithShadow(this.textRenderer, "Aura:", lx, contentY + 43, 0xFF71717A);
+        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedAura), lx + 34, contentY + 43, 0xFFE4E4E7);
+        ctx.drawTextWithShadow(this.textRenderer, "Tag:", lx, contentY + 54, 0xFF71717A);
+        ctx.drawTextWithShadow(this.textRenderer, formatId(config.equippedTag), lx + 34, contentY + 54, 0xFFE4E4E7);
 
-        // Others' Cosmetics toggle button
+        // Others' Cosmetics toggle button (clamped cleanly below Tag so it never overlaps!)
         int ux = rx + 10;
         int uw = rightW - 20;
-        int ty = contentY + contentH - 54;
+        int ty = Math.max(contentY + 67, contentY + contentH - 46);
         boolean tOn = config.showOtherPlayersCosmetics;
-        boolean tHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= ty && mouseY <= ty + 20;
+        boolean tHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= ty && mouseY <= ty + 19;
         MinevexUiDraw.drawNineSlice(ctx, tOn ? (tHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
-                : (tHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN_MUTED), ux, ty, uw, 20);
+                : (tHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN_MUTED), ux, ty, uw, 19);
         ctx.drawCenteredTextWithShadow(this.textRenderer, tOn ? "Others' Cosmetics: On" : "Others' Cosmetics: Off",
                 ux + uw / 2, ty + 6, tOn ? 0xFFFFFFFF : 0xFFA1A1AA);
 
         // Unequip All button
-        int uy = contentY + contentH - 28;
-        boolean uHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= uy && mouseY <= uy + 20;
-        MinevexUiDraw.drawNineSlice(ctx, uHov ? MinevexUiDraw.CHROME_BTN_DANGER_HOVER : MinevexUiDraw.CHROME_BTN_DANGER, ux, uy, uw, 20);
+        int uy = ty + 22;
+        boolean uHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= uy && mouseY <= uy + 19;
+        MinevexUiDraw.drawNineSlice(ctx, uHov ? MinevexUiDraw.CHROME_BTN_DANGER_HOVER : MinevexUiDraw.CHROME_BTN_DANGER, ux, uy, uw, 19);
         ctx.drawCenteredTextWithShadow(this.textRenderer, "Unequip All", ux + uw / 2, uy + 6, uHov ? 0xFFFDA4AF : 0xFFA1A1AA);
 
         // Bottom Done button
@@ -258,8 +258,8 @@ public class MinevexCosmeticsScreen extends Screen {
 
     private int getMaxScroll() {
         int panelW = Math.min(548, this.width - 28);
-        int panelH = Math.min(340, this.height - 70);
-        int contentH = panelH - 104;
+        int panelH = Math.min(340, Math.max(220, this.height - 46));
+        int contentH = Math.max(114, panelH - 96);
         int leftW = panelW - 162 - 36;
         int cols = leftW >= 290 ? 3 : 2;
         String[][] list = ITEMS[activeCat];
@@ -285,9 +285,9 @@ public class MinevexCosmeticsScreen extends Screen {
         double my = click.y();
 
         int panelW = Math.min(548, this.width - 28);
-        int panelH = Math.min(340, this.height - 70);
+        int panelH = Math.min(340, Math.max(220, this.height - 46));
         int panelX = (this.width - panelW) / 2;
-        int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
+        int panelY = Math.max(30, (this.height - panelH) / 2 + 4);
 
         // Top-right Paid Store badge switches to Store tab
         int badgeW = 104;
@@ -312,8 +312,8 @@ public class MinevexCosmeticsScreen extends Screen {
             tabX += tw + 5;
         }
 
-        int contentY = tabY + 26;
-        int contentH = panelH - 104;
+        int contentY = tabY + 24;
+        int contentH = Math.max(114, panelH - 96);
         int rightW = 162;
         int listX = panelX + 14;
         int leftW = panelW - rightW - 36;
@@ -331,16 +331,16 @@ public class MinevexCosmeticsScreen extends Screen {
         int rx = panelX + 14 + leftW + 10;
         int ux = rx + 10;
         int uw = rightW - 20;
-        int ty = contentY + contentH - 54;
-        if (mx >= ux && mx <= ux + uw && my >= ty && my <= ty + 20) {
+        int ty = Math.max(contentY + 67, contentY + contentH - 46);
+        if (mx >= ux && mx <= ux + uw && my >= ty && my <= ty + 19) {
             config.showOtherPlayersCosmetics = !config.showOtherPlayersCosmetics;
             config.save();
             return true;
         }
 
         // Unequip All
-        int uy = contentY + contentH - 28;
-        if (mx >= ux && mx <= ux + uw && my >= uy && my <= uy + 20) {
+        int uy = ty + 22;
+        if (mx >= ux && mx <= ux + uw && my >= uy && my <= uy + 19) {
             config.equippedCape = "none";
             config.equippedAura = "none";
             config.equippedTag = "none";
@@ -384,8 +384,8 @@ public class MinevexCosmeticsScreen extends Screen {
                 int panelH = Math.min(340, this.height - 70);
                 int panelX = (this.width - panelW) / 2;
                 int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
-                int contentY = panelY + 68;
-                int contentH = panelH - 104;
+                int contentY = panelY + 66;
+                int contentH = Math.max(114, panelH - 96);
                 int leftW = panelW - 162 - 36;
                 int listX = panelX + 14;
                 int cols = leftW >= 290 ? 3 : 2;

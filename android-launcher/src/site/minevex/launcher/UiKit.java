@@ -602,17 +602,21 @@ public final class UiKit {
                 rect.set(ox + 12.8f * u, oy + 15 * u, ox + 21.5f * u, oy + 22.5f * u);
                 c.drawArc(rect, 270, 85, false, paint);
             } else if ("cosmetics_blocked".equals(iconName)) {
-                // Sparkle/Cosmetics star + crisp rose circle-slash (⊘) Coming Soon overlay (matches PC & In-Game!)
-                path.moveTo(ox + 10.5f * u, oy + 3.2f * u);
-                path.lineTo(ox + 12.2f * u, oy + 8.4f * u);
-                path.lineTo(ox + 17.4f * u, oy + 10.1f * u);
-                path.lineTo(ox + 12.2f * u, oy + 11.8f * u);
-                path.lineTo(ox + 10.5f * u, oy + 17.0f * u);
-                path.lineTo(ox + 8.8f * u, oy + 11.8f * u);
-                path.lineTo(ox + 3.6f * u, oy + 10.1f * u);
-                path.lineTo(ox + 8.8f * u, oy + 8.4f * u);
+                // Crisp Lucide Store (shop storefront) icon + rose circle-slash (⊘) Coming Soon overlay (matches PC!)
+                // Storefront awning roof
+                path.moveTo(ox + 3.2f * u, oy + 9.2f * u);
+                path.lineTo(ox + 5.0f * u, oy + 4.2f * u);
+                path.lineTo(ox + 17.8f * u, oy + 4.2f * u);
+                path.lineTo(ox + 19.6f * u, oy + 9.2f * u);
                 path.close();
                 c.drawPath(path, paint);
+                // Storefront walls & base
+                c.drawLine(ox + 4.8f * u, oy + 9.5f * u, ox + 4.8f * u, oy + 19.2f * u, paint);
+                c.drawLine(ox + 18.0f * u, oy + 9.5f * u, ox + 18.0f * u, oy + 14.0f * u, paint);
+                c.drawLine(ox + 3.6f * u, oy + 19.2f * u, ox + 13.5f * u, oy + 19.2f * u, paint);
+                // Shop doorway
+                rect.set(ox + 8.6f * u, oy + 13.2f * u, ox + 13.0f * u, oy + 19.2f * u);
+                c.drawRect(rect, paint);
                 // Solid dark badge backing + crisp rose circle-block (⊘) in bottom-right corner
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFF09090B);

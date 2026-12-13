@@ -1,9 +1,12 @@
 package site.minevex.client;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -26,18 +29,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Upgraded In-Game Account Switcher:
- * - Lists saved launcher profiles (PC & Mobile) with IGN, Skin Head avatar, and account type (Microsoft, Ely.by, Offline).
- * - Supports instant profile switching AND in-game Offline or Ely.by sign-in.
+ * In-Game Account Switcher hooked directly to PC (minevex-client-db.json) & Mobile (minevex_launcher_state.json).
+ * Displays each saved account with Skin Head avatar, IGN, Account Type, Use button, and Delete button.
  */
 public class MinevexAccountScreen extends Screen {
+    private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Identifier STEVE_SKIN = Identifier.of("minecraft", "textures/entity/player/wide/steve.png");
     private static final Map<String, Identifier> HEAD_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> HEAD_LOADING = new ConcurrentHashMap<>();
 
@@ -50,6 +57,8 @@ public class MinevexAccountScreen extends Screen {
     private int statusColor = 0xFFA1A1AA;
     private final List<SavedAccount> savedAccounts = new ArrayList<>();
     private final Map<String, String> savedTokens = new HashMap<>();
+    private final List<Path> loadedDbPaths = new ArrayList<>();
+    private Path loadedTokensPath = null;
 
     private static final class SavedAccount {
         final String id;
@@ -74,12 +83,17 @@ public class MinevexAccountScreen extends Screen {
     private void loadSavedLauncherAccounts() {
         savedAccounts.clear();
         savedTokens.clear();
-        // 1. PC Launcher DB (%APPDATA%/minevex-client/minevex-db.json + ms_tokens.json)
+        loadedDbPaths.clear();
+        loadedTokensPath = null;
+        Set<String> seenKeys = new HashSet<>();
+
         try {
             String appData = System.getenv("APPDATA");
             if (appData != null && !appData.isEmpty()) {
-                Path tokPath = Path.of(appData, "minevex-client", "ms_tokens.json");
-                if (Files.exists(tokPath)) {
+                Path pcDir = Path.of(appData, "minevex-client");
+                Path tokPath = pcDir.resolve("ms_tokens.json");
+                if (Files.isRegularFile(tokPath)) {
+                    loadedTokensPath = tokPath;
                     JsonObject tokRoot = JsonParser.parseString(Files.readString(tokPath, StandardCharsets.UTF_8)).getAsJsonObject();
                     for (Map.Entry<String, JsonElement> e : tokRoot.entrySet()) {
                         if (e.getValue().isJsonObject()) {
@@ -90,54 +104,113 @@ public class MinevexAccountScreen extends Screen {
                         }
                     }
                 }
-                Path dbPath = Path.of(appData, "minevex-client", "minevex-db.json");
-                if (Files.exists(dbPath)) {
-                    parseAccountsArray(JsonParser.parseString(Files.readString(dbPath, StandardCharsets.UTF_8)).getAsJsonObject());
+                for (String name : new String[] { "minevex-client-db.json", "minevex-db.json" }) {
+                    Path dbPath = pcDir.resolve(name);
+                    if (Files.isRegularFile(dbPath)) {
+                        loadedDbPaths.add(dbPath);
+                        parseAccountsArray(JsonParser.parseString(Files.readString(dbPath, StandardCharsets.UTF_8)).getAsJsonObject(), seenKeys);
+                    }
                 }
             }
         } catch (Exception ignored) {}
 
-        // 2. Mobile Launcher State (minevex_launcher_state.json in parent files dir)
-        if (savedAccounts.isEmpty()) {
+        try {
+            LinkedHashSet<Path> mobileCandidates = new LinkedHashSet<>();
             try {
-                Path home = Path.of(System.getProperty("user.home", "."));
-                Path[] candidates = new Path[] {
-                    home.resolve("minevex_launcher_state.json"),
-                    home.getParent() != null ? home.getParent().resolve("minevex_launcher_state.json") : home,
-                    home.getParent() != null && home.getParent().getParent() != null
-                        ? home.getParent().getParent().resolve("minevex_launcher_state.json") : home,
-                };
-                for (Path cand : candidates) {
-                    if (cand != null && Files.isRegularFile(cand)) {
-                        parseAccountsArray(JsonParser.parseString(Files.readString(cand, StandardCharsets.UTF_8)).getAsJsonObject());
-                        if (!savedAccounts.isEmpty()) break;
-                    }
+                Path gd = FabricLoader.getInstance().getGameDir();
+                for (int up = 0; up <= 4 && gd != null; up++) {
+                    mobileCandidates.add(gd.resolve("minevex_launcher_state.json"));
+                    mobileCandidates.add(gd.resolve(".minecraft").resolve("minevex_launcher_state.json"));
+                    gd = gd.getParent();
                 }
-            } catch (Exception ignored) {}
-        }
+            } catch (Throwable ignored) {}
+            mobileCandidates.add(Path.of("/storage/emulated/0/Android/data/site.minevex.launcher/files/.minecraft/minevex_launcher_state.json"));
+            mobileCandidates.add(Path.of("/data/user/0/site.minevex.launcher/files/minevex_launcher_state.json"));
+            mobileCandidates.add(Path.of("/storage/emulated/0/Android/data/site.minevex.launcher/files/minevex_launcher_state.json"));
+            Path home = Path.of(System.getProperty("user.home", "."));
+            for (int up = 0; up <= 3 && home != null; up++) {
+                mobileCandidates.add(home.resolve("minevex_launcher_state.json"));
+                home = home.getParent();
+            }
+            for (Path cand : mobileCandidates) {
+                try {
+                    if (cand != null && Files.isRegularFile(cand)) {
+                        if (!loadedDbPaths.contains(cand)) loadedDbPaths.add(cand);
+                        parseAccountsArray(JsonParser.parseString(Files.readString(cand, StandardCharsets.UTF_8)).getAsJsonObject(), seenKeys);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
 
         for (SavedAccount a : savedAccounts) {
             prefetchSkinHead(a.username);
         }
     }
 
-    private void parseAccountsArray(JsonObject root) {
+    private void parseAccountsArray(JsonObject root, Set<String> seenKeys) {
         if (root == null || !root.has("accounts") || !root.get("accounts").isJsonArray()) return;
         JsonArray arr = root.getAsJsonArray("accounts");
         for (JsonElement el : arr) {
             if (!el.isJsonObject()) continue;
             JsonObject obj = el.getAsJsonObject();
-            String id = obj.has("id") ? obj.get("id").getAsString() : "";
-            String name = obj.has("username") ? obj.get("username").getAsString() : "";
-            String uuid = obj.has("uuid") ? obj.get("uuid").getAsString() : "";
-            String type = obj.has("type") ? obj.get("type").getAsString() : "offline";
-            if (obj.has("accessToken") && !id.isEmpty()) {
+            String id = obj.has("id") && !obj.get("id").isJsonNull() ? obj.get("id").getAsString() : "";
+            String name = obj.has("username") && !obj.get("username").isJsonNull() ? obj.get("username").getAsString() : "";
+            String uuid = obj.has("uuid") && !obj.get("uuid").isJsonNull() ? obj.get("uuid").getAsString() : "";
+            String type = obj.has("type") && !obj.get("type").isJsonNull() ? obj.get("type").getAsString() : "offline";
+            if (obj.has("accessToken") && !obj.get("accessToken").isJsonNull() && !id.isEmpty()) {
                 savedTokens.put(id, obj.get("accessToken").getAsString());
             }
             if (!name.isBlank()) {
-                savedAccounts.add(new SavedAccount(id, name.trim(), uuid, type));
+                String dedup = (!id.isEmpty() ? id : name.trim().toLowerCase());
+                if (seenKeys.add(dedup)) {
+                    savedAccounts.add(new SavedAccount(id, name.trim(), uuid, type));
+                }
             }
         }
+    }
+
+    private void deleteSavedAccount(SavedAccount target) {
+        if (target == null) return;
+        savedAccounts.removeIf(a ->
+                (!target.id.isEmpty() && target.id.equals(a.id))
+                        || a.username.equalsIgnoreCase(target.username));
+
+        for (Path dbPath : loadedDbPaths) {
+            try {
+                if (!Files.isRegularFile(dbPath)) continue;
+                JsonObject root = JsonParser.parseString(Files.readString(dbPath, StandardCharsets.UTF_8)).getAsJsonObject();
+                if (!root.has("accounts") || !root.get("accounts").isJsonArray()) continue;
+                JsonArray oldArr = root.getAsJsonArray("accounts");
+                JsonArray nextArr = new JsonArray();
+                for (JsonElement el : oldArr) {
+                    if (!el.isJsonObject()) {
+                        nextArr.add(el);
+                        continue;
+                    }
+                    JsonObject obj = el.getAsJsonObject();
+                    String id = obj.has("id") && !obj.get("id").isJsonNull() ? obj.get("id").getAsString() : "";
+                    String uname = obj.has("username") && !obj.get("username").isJsonNull() ? obj.get("username").getAsString() : "";
+                    boolean match = (!target.id.isEmpty() && target.id.equals(id)) || target.username.equalsIgnoreCase(uname);
+                    if (!match) nextArr.add(obj);
+                }
+                root.add("accounts", nextArr);
+                Files.writeString(dbPath, PRETTY_GSON.toJson(root), StandardCharsets.UTF_8);
+            } catch (Exception ignored) {}
+        }
+
+        if (loadedTokensPath != null && !target.id.isEmpty() && Files.isRegularFile(loadedTokensPath)) {
+            try {
+                JsonObject tokRoot = JsonParser.parseString(Files.readString(loadedTokensPath, StandardCharsets.UTF_8)).getAsJsonObject();
+                if (tokRoot.has(target.id)) {
+                    tokRoot.remove(target.id);
+                    Files.writeString(loadedTokensPath, PRETTY_GSON.toJson(tokRoot), StandardCharsets.UTF_8);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        statusMessage = "Deleted account " + target.username;
+        statusColor = 0xFFFB7185;
+        init();
     }
 
     private static void prefetchSkinHead(String username) {
@@ -146,7 +219,44 @@ public class MinevexAccountScreen extends Screen {
         if (HEAD_CACHE.containsKey(key) || HEAD_LOADING.putIfAbsent(key, Boolean.TRUE) != null) return;
         Thread t = new Thread(() -> {
             try {
-                String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(username, StandardCharsets.UTF_8) + "/16";
+                String safeKey = key.replaceAll("[^a-z0-9_]", "_");
+                try {
+                    Path localSkin = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache").resolve(safeKey + ".png");
+                    if (Files.isRegularFile(localSkin)) {
+                        try (InputStream in = Files.newInputStream(localSkin)) {
+                            NativeImage full = NativeImage.read(in);
+                            if (full != null && full.getWidth() >= 64 && full.getHeight() >= 32) {
+                                NativeImage head = new NativeImage(16, 16, true);
+                                for (int y = 0; y < 8; y++) {
+                                    for (int x = 0; x < 8; x++) {
+                                        int base = full.getColor(8 + x, 8 + y);
+                                        int hat = full.getColor(40 + x, 8 + y);
+                                        int col = ((hat >>> 24) & 0xFF) > 128 ? hat : base;
+                                        head.setColor(x * 2, y * 2, col);
+                                        head.setColor(x * 2 + 1, y * 2, col);
+                                        head.setColor(x * 2, y * 2 + 1, col);
+                                        head.setColor(x * 2 + 1, y * 2 + 1, col);
+                                    }
+                                }
+                                full.close();
+                                MinecraftClient mc = MinecraftClient.getInstance();
+                                if (mc != null) {
+                                    mc.execute(() -> {
+                                        try {
+                                            Identifier id = Identifier.of("minevex-client", "dynamic/head_" + safeKey);
+                                            mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(head));
+                                            HEAD_CACHE.put(key, id);
+                                        } catch (Throwable ignored) {}
+                                    });
+                                    return;
+                                }
+                            }
+                            if (full != null) full.close();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
+                String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(username, StandardCharsets.UTF_8) + "/32";
                 HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
                 conn.setConnectTimeout(3500);
                 conn.setReadTimeout(3500);
@@ -158,7 +268,7 @@ public class MinevexAccountScreen extends Screen {
                         if (mc != null && img != null) {
                             mc.execute(() -> {
                                 try {
-                                    Identifier id = Identifier.of("minevex-client", "dynamic/head_" + key.replaceAll("[^a-z0-9_]", "_"));
+                                    Identifier id = Identifier.of("minevex-client", "dynamic/head_" + safeKey);
                                     mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(img));
                                     HEAD_CACHE.put(key, id);
                                 } catch (Throwable ignored) {}
@@ -259,13 +369,12 @@ public class MinevexAccountScreen extends Screen {
     @Override
     protected void init() {
         this.clearChildren();
-        int cardW = Math.min(368, this.width - 32);
+        int cardW = Math.min(392, this.width - 28);
         int cardX = (this.width - cardW) / 2;
         int visibleSaved = Math.min(5, savedAccounts.size());
-        int cardH = "profiles".equals(mode) ? Math.max(166, 98 + visibleSaved * 26) : 172;
-        int cardY = Math.max(38, (this.height - cardH) / 2);
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31) : 172;
+        int cardY = Math.max(36, (this.height - cardH) / 2);
 
-        // Mode Tabs: [Profiles] [Offline] [Ely.by]
         int tabY = cardY + 38;
         int tabW = (cardW - 40) / 3;
         this.addDrawableChild(ButtonWidget.builder(
@@ -281,19 +390,32 @@ public class MinevexAccountScreen extends Screen {
                 b -> { mode = "elyby"; init(); }
         ).dimensions(cardX + 24 + tabW * 2, tabY, tabW, 18).build());
 
-        int bodyY = tabY + 26;
+        int bodyY = tabY + 25;
         if ("profiles".equals(mode)) {
             String currentName = (this.client != null && this.client.getSession() != null)
                     ? this.client.getSession().getUsername() : "";
+            int rowX = cardX + 16;
+            int rowW = cardW - 32;
+            int delW = 48;
+            int useW = 46;
             for (int i = 0; i < visibleSaved; i++) {
                 SavedAccount acc = savedAccounts.get(i);
                 boolean isCurrent = acc.username.equalsIgnoreCase(currentName);
-                String typeTag = "microsoft".equals(acc.type) ? "Microsoft" : ("elyby".equals(acc.type) ? "Ely.by" : "Offline");
-                String label = "      " + acc.username + "  [" + typeTag + "]" + (isCurrent ? "  ✓" : "");
-                this.addDrawableChild(ButtonWidget.builder(
-                        Text.literal(label),
+                int rowY = bodyY + i * 31;
+                int delX = rowX + rowW - delW - 5;
+                int useX = delX - useW - 5;
+
+                ButtonWidget useBtn = ButtonWidget.builder(
+                        Text.literal(isCurrent ? "Active" : "Use"),
                         btn -> applyAccountSwitch(acc.username, acc.uuid, savedTokens.get(acc.id))
-                ).dimensions(cardX + 16, bodyY + i * 26, cardW - 32, 22).build());
+                ).dimensions(useX, rowY + 5, useW, 18).build();
+                useBtn.active = !isCurrent;
+                this.addDrawableChild(useBtn);
+
+                this.addDrawableChild(ButtonWidget.builder(
+                        Text.literal("Delete"),
+                        btn -> deleteSavedAccount(acc)
+                ).dimensions(delX, rowY + 5, delW, 18).build());
             }
         } else if ("offline".equals(mode)) {
             int btnW = 78;
@@ -335,39 +457,47 @@ public class MinevexAccountScreen extends Screen {
                 ? this.client.getSession().getUsername() : "Player";
         MinevexUiDraw.drawTopBar(ctx, this.textRenderer, this.width, "Active: " + cur);
 
-        int cardW = Math.min(368, this.width - 32);
+        int cardW = Math.min(392, this.width - 28);
         int cardX = (this.width - cardW) / 2;
         int visibleSaved = Math.min(5, savedAccounts.size());
-        int cardH = "profiles".equals(mode) ? Math.max(166, 98 + visibleSaved * 26) : 172;
-        int cardY = Math.max(38, (this.height - cardH) / 2);
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31) : 172;
+        int cardY = Math.max(36, (this.height - cardH) / 2);
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
         ctx.drawTextWithShadow(this.textRenderer, "Switch Account", cardX + 16, cardY + 12, 0xFFFAFAFA);
         ctx.drawTextWithShadow(this.textRenderer, "Current: " + cur + " · Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA);
 
-        super.render(ctx, mouseX, mouseY, delta);
-
-        // Draw 16x16 Skin Head icons on top of each profile row button!
         if ("profiles".equals(mode)) {
-            int bodyY = cardY + 64;
+            int bodyY = cardY + 63;
+            int rowX = cardX + 16;
+            int rowW = cardW - 32;
             if (visibleSaved == 0) {
-                ctx.drawCenteredTextWithShadow(this.textRenderer, "No saved profiles found. Use Offline or Ely.by tab.", this.width / 2, bodyY + 18, 0xFFA1A1AA);
+                ctx.drawCenteredTextWithShadow(this.textRenderer, "No saved profiles found. Use Offline or Ely.by tab.", this.width / 2, bodyY + 22, 0xFFA1A1AA);
             }
             for (int i = 0; i < visibleSaved; i++) {
                 SavedAccount acc = savedAccounts.get(i);
-                int hx = cardX + 20;
-                int hy = bodyY + i * 26 + 3;
+                int rowY = bodyY + i * 31;
+                MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_CARD, rowX, rowY, rowW, 28);
+
+                int hx = rowX + 6;
+                int hy = rowY + 5;
                 Identifier headTex = HEAD_CACHE.get(acc.username.toLowerCase());
                 if (headTex != null) {
-                    ctx.drawTexture(headTex, hx, hy, 0f, 0f, 16, 16, 16, 16);
+                    ctx.drawTexture(headTex, hx, hy, 18, 18, 0f, 0f, 18, 18, 18, 18);
                 } else {
-                    int accent = "microsoft".equals(acc.type) ? 0xFF22C55E : ("elyby".equals(acc.type) ? 0xFF10B981 : 0xFF8B5CF6);
-                    ctx.fill(hx, hy, hx + 16, hy + 16, accent);
-                    ctx.fill(hx + 3, hy + 5, hx + 6, hy + 8, 0xFF09090B);
-                    ctx.fill(hx + 10, hy + 5, hx + 13, hy + 8, 0xFF09090B);
+                    ctx.drawTexture(STEVE_SKIN, hx, hy, 18, 18, 8f, 8f, 8, 8, 64, 64);
+                    ctx.drawTexture(STEVE_SKIN, hx, hy, 18, 18, 40f, 8f, 8, 8, 64, 64);
                 }
+
+                String typeLabel = "microsoft".equals(acc.type) ? "Microsoft" : ("elyby".equals(acc.type) ? "Ely.by" : "Offline");
+                int maxNameW = Math.max(60, rowW - 140);
+                String dispName = this.textRenderer.trimToWidth(acc.username, maxNameW);
+                ctx.drawTextWithShadow(this.textRenderer, dispName, rowX + 30, rowY + 5, 0xFFFAFAFA);
+                ctx.drawTextWithShadow(this.textRenderer, typeLabel, rowX + 30, rowY + 15, 0xFF94A3B8);
             }
         }
+
+        super.render(ctx, mouseX, mouseY, delta);
 
         if (!statusMessage.isEmpty()) {
             ctx.drawCenteredTextWithShadow(this.textRenderer, statusMessage, this.width / 2, cardY + cardH + 8, statusColor);

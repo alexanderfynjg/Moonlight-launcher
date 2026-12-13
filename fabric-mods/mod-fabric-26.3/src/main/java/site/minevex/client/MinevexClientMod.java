@@ -1275,7 +1275,7 @@ public class MinevexClientMod implements ClientModInitializer {
         ctx.fill(17, 13, 20, 17, 0xFF34D399);
         ctx.fill(13, 17, 17, 20, 0xFFECFDF5);
 
-        ctx.text(client.font, line1, 29, 5, styledText(0xFFF8FAFC));
+        ctx.text(client.font, line1, 29, 5, styledColor(0xFFFFFFFF));
         ctx.text(client.font, line2, 29, 16, styledColor(pingCol));
     }
 
