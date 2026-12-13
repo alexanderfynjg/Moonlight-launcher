@@ -1535,16 +1535,19 @@ public final class MainActivity extends Activity {
         });
         modsBrowseBar.addView(modsSearchInput, new LinearLayout.LayoutParams(0, UiKit.dp(this, 30), 1f));
 
-        TextView searchBtn = makeCompactButton("Go", true);
+        FrameLayout searchBtn = new FrameLayout(this);
         searchBtn.setBackground(UiKit.rounded(this, 0xFF7C3AED, 0, 8));
-        searchBtn.setPadding(UiKit.dp(this, 9), UiKit.dp(this, 4), UiKit.dp(this, 9), UiKit.dp(this, 4));
+        UiKit.VectorIconView searchIc = new UiKit.VectorIconView(this, "search", 0xFFFFFFFF);
+        FrameLayout.LayoutParams siLp = new FrameLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14), Gravity.CENTER);
+        searchBtn.addView(searchIc, siLp);
+        searchBtn.setContentDescription("Search");
         searchBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (modsMode == MODS_INSTALLED) switchModsMode(MODS_BROWSE);
                 else runModSearch(null);
             }
         });
-        modsBrowseBar.addView(searchBtn);
+        modsBrowseBar.addView(searchBtn, new LinearLayout.LayoutParams(UiKit.dp(this, 30), UiKit.dp(this, 26)));
         LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(0, UiKit.dp(this, 34), 1f);
         bbLp.rightMargin = UiKit.dp(this, 7);
         toolbar.addView(modsBrowseBar, bbLp);
@@ -6362,6 +6365,7 @@ public final class MainActivity extends Activity {
             if (i % 2 == 0) {
                 currentModRow = new LinearLayout(this);
                 currentModRow.setOrientation(LinearLayout.HORIZONTAL);
+                currentModRow.setBaselineAligned(false);
                 LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 );
@@ -6373,8 +6377,8 @@ public final class MainActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(UiKit.rounded(this, 0xDD141417, UiKit.BORDER, UiKit.RADIUS_CARD_DP));
             card.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 10), UiKit.dp(this, 11), UiKit.dp(this, 10));
-            card.setMinimumHeight(UiKit.dp(this, 140));
-            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            card.setMinimumHeight(UiKit.dp(this, 136));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
 
             // Top row: Icon + (Name + Author) + Download icon badge
@@ -6434,21 +6438,19 @@ public final class MainActivity extends Activity {
 
             // Description
             TextView desc = makeText(m.description, 9.8f, UiKit.MUTED, false);
+            desc.setMinLines(2);
             desc.setMaxLines(2);
             desc.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             descLp.topMargin = UiKit.dp(this, 6);
             card.addView(desc, descLp);
 
-            // Spacer to pin Install button cleanly at bottom-right of box
-            card.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-
             // Bottom-Right Install Button
             LinearLayout footerRow = new LinearLayout(this);
             footerRow.setOrientation(LinearLayout.HORIZONTAL);
             footerRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams ftLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ftLp.topMargin = UiKit.dp(this, 8);
+            ftLp.topMargin = UiKit.dp(this, 10);
 
             File activeModsDir = new File(store.getProfileDir(store.getActiveProfile()), "mods");
             boolean alreadyInstalled = !isPacks && !isTextures && !isShaders && ModPreflight.isModInstalled(activeModsDir, m.slug, m.title);
@@ -6479,7 +6481,7 @@ public final class MainActivity extends Activity {
             currentModRow.addView(card, cardLp);
         }
         if (mods.size() % 2 == 1 && currentModRow != null) {
-            currentModRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+            currentModRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         if (modsOffset < modsTotalHits) {
             modsMoreBtn = makeCompactButton("Load More (Next Page)", true);

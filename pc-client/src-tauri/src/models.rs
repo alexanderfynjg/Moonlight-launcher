@@ -5,38 +5,61 @@ use serde_json::Value;
 #[serde(rename_all = "camelCase")]
 pub struct AccountRecord {
     pub id: String,
-    #[serde(rename = "type")]
-    pub account_type: String, // "microsoft" | "offline"
+    #[serde(rename = "type", default)]
+    pub account_type: String, // "microsoft" | "offline" | "elyby"
     pub username: String,
+    #[serde(default)]
     pub uuid: String,
+    #[serde(default)]
     pub skin_url: Option<String>,
+    #[serde(default)]
     pub has_minecraft_entitlement: bool,
+    #[serde(default)]
     pub last_used_at: String,
+    #[serde(default)]
     pub created_at: String,
 }
+
+fn default_ram_mb() -> u32 { 2048 }
+fn default_res_w() -> u32 { 1280 }
+fn default_res_h() -> u32 { 720 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileRecord {
     pub id: String,
     pub name: String,
+    #[serde(default)]
     pub kind: String,
     pub mc_version: String,
+    #[serde(default)]
     pub mod_loader: String,
+    #[serde(default)]
     pub loader_version: Option<String>,
+    #[serde(default = "default_ram_mb")]
     pub ram_mb: u32,
+    #[serde(default)]
     pub java_path: Option<String>,
+    #[serde(default)]
     pub jvm_args: String,
+    #[serde(default)]
     pub optimization_preset: String,
     #[serde(default)]
     pub renderer: Option<String>,
+    #[serde(default)]
     pub hud_layout: Value,
     pub game_dir: String,
+    #[serde(default = "default_res_w")]
     pub resolution_width: u32,
+    #[serde(default = "default_res_h")]
     pub resolution_height: u32,
+    #[serde(default)]
     pub fullscreen: bool,
+    #[serde(default)]
     pub last_played_at: Option<String>,
+    #[serde(default)]
     pub play_time_seconds: u64,
+    #[serde(default)]
     pub created_at: String,
 }
 

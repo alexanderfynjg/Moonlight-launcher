@@ -1,7 +1,10 @@
 use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -84,9 +87,177 @@ fn refresh_legacy_jvm_args(args: &str) -> Option<String> {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct StoreData {
+    #[serde(default)]
     accounts: Vec<AccountRecord>,
+    #[serde(default)]
     profiles: Vec<ProfileRecord>,
+    #[serde(default)]
     kv: HashMap<String, String>,
+}
+
+/// Reads a UTF-8 file with brief retry backoff to survive transient Windows Defender or
+/// concurrent-process sharing locks instead of treating a lock as missing/corrupt data.
+fn read_string_with_retry(path: &Path) -> Option<String> {
+    for attempt in 0..6 {
+        match fs::read_to_string(path) {
+            Ok(s) if !s.trim().is_empty() => return Some(s),
+            Ok(_) => {
+                // Empty file may be mid-truncation; wait briefly before giving up.
+                if attempt < 5 {
+                    thread::sleep(Duration::from_millis(40));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => {
+                if attempt < 5 {
+                    thread::sleep(Duration::from_millis(40));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Lenient per-record JSON recovery so a single malformed account or profile field can never
+/// wipe every other account, profile, and setting in minevex-client-db.json.
+fn recover_store_lenient(raw: &str) -> Option<StoreData> {
+    let val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let obj = val.as_object()?;
+    let mut out = StoreData::default();
+    if let Some(arr) = obj.get("accounts").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Ok(acc) = serde_json::from_value::<AccountRecord>(item.clone()) {
+                if !acc.id.trim().is_empty() && !acc.username.trim().is_empty() {
+                    out.accounts.push(acc);
+                }
+            }
+        }
+    }
+    if let Some(arr) = obj.get("profiles").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Ok(pr) = serde_json::from_value::<ProfileRecord>(item.clone()) {
+                if !pr.id.trim().is_empty() && !pr.game_dir.trim().is_empty() {
+                    out.profiles.push(pr);
+                }
+            }
+        }
+    }
+    if let Some(kv_obj) = obj.get("kv").and_then(|v| v.as_object()) {
+        for (k, v) in kv_obj {
+            if let Some(s) = v.as_str() {
+                out.kv.insert(k.clone(), s.to_string());
+            }
+        }
+    }
+    if out.accounts.is_empty() && out.profiles.is_empty() && out.kv.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+/// Crash-safe atomic JSON write with fsync, Windows rename retry backoff, and rolling .bak snapshot.
+pub fn atomic_write_json_with_backup(path: &Path, json: &str) -> Result<(), String> {
+    if !json.trim_start().starts_with('{') {
+        return Err("Refusing to persist malformed JSON payload".into());
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("minevex-client-db.json");
+
+    // 1. Preserve the current valid primary file into a rolling .bak before touching primary.
+    let bak = path.with_file_name(format!("{}.bak", file_name));
+    if let Some(prev) = read_string_with_retry(path) {
+        if prev.trim_start().starts_with('{') && serde_json::from_str::<serde_json::Value>(&prev).is_ok() {
+            let bak_tmp = path.with_file_name(format!("{}.bak.tmp.{}", file_name, pid));
+            if let Ok(mut bf) = File::create(&bak_tmp) {
+                if bf.write_all(prev.as_bytes()).is_ok() && bf.sync_all().is_ok() {
+                    drop(bf);
+                    for _ in 0..4 {
+                        if fs::rename(&bak_tmp, &bak).is_ok() {
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                }
+                let _ = fs::remove_file(&bak_tmp);
+            }
+        }
+    }
+
+    // 2. Write and fsync the new payload to a PID-scoped temp file.
+    let tmp = path.with_file_name(format!("{}.tmp.{}", file_name, pid));
+    {
+        let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+    }
+
+    // 3. Atomically replace primary with retry backoff (handles transient Windows AV / sharing locks).
+    let mut replaced = false;
+    for attempt in 0..8 {
+        if fs::rename(&tmp, path).is_ok() {
+            replaced = true;
+            break;
+        }
+        if attempt < 7 {
+            thread::sleep(Duration::from_millis(35));
+        }
+    }
+    if !replaced {
+        // Last resort if Windows keeps refusing rename; .bak already holds the last-known-good copy.
+        fs::copy(&tmp, path).map_err(|e| e.to_string())?;
+    }
+    let _ = fs::remove_file(&tmp);
+    Ok(())
+}
+
+fn norm_dir_key(p: &str) -> String {
+    p.trim().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+}
+
+/// Infers a supported Minecraft version (26.3, 1.21.11, 1.21.1) from a profile folder's name or mods/.
+fn infer_supported_mc_from_profile_dir(dir: &Path) -> Option<(&'static str, &'static str)> {
+    let folder_low = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let mods_dir = dir.join("mods");
+    let mut jar_names: Vec<String> = Vec::new();
+    if let Ok(rd) = fs::read_dir(&mods_dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if n.ends_with(".jar") || n.ends_with(".jar.disabled") {
+                jar_names.push(n);
+            }
+        }
+    }
+    if jar_names.is_empty() {
+        return None;
+    }
+    let has_any = |needle: &str| jar_names.iter().any(|j| j.contains(needle));
+    let mc_ver = if has_any("26.3") || folder_low.contains("26-3") || folder_low.contains("26.3") {
+        "26.3"
+    } else if has_any("1.21.11") || folder_low.contains("1-21-11") || folder_low.contains("1.21.11") {
+        "1.21.11"
+    } else if has_any("1.21.1") && !has_any("1.21.10") && !has_any("1.21.11") {
+        "1.21.1"
+    } else {
+        return None;
+    };
+    let loader = if has_any("fabric") || has_any("sodium") || has_any("lithium") {
+        "fabric"
+    } else {
+        "vanilla"
+    };
+    Some((mc_ver, loader))
 }
 
 #[derive(Clone)]
@@ -131,19 +302,59 @@ pub fn default_hud_json() -> serde_json::Value {
 impl AppDb {
     pub fn open() -> Result<Self, String> {
         let path = app_data_dir().join("minevex-client-db.json");
-        let data = if path.exists() {
-            fs::read_to_string(&path)
-                .ok()
-                .and_then(|s| serde_json::from_str::<StoreData>(&s).ok())
-                .unwrap_or_default()
-        } else {
-            StoreData::default()
+        let bak_path = app_data_dir().join("minevex-client-db.json.bak");
+        let primary_exists = path.exists();
+        let primary_raw = read_string_with_retry(&path);
+
+        let (data, recovered_from_corrupt) = match primary_raw.as_deref() {
+            Some(raw) => match serde_json::from_str::<StoreData>(raw) {
+                Ok(parsed) => (parsed, false),
+                Err(_) => {
+                    // Never silently wipe: preserve the unreadable file, then prefer .bak or lenient recovery.
+                    let stamp = Utc::now().timestamp();
+                    let corrupt_copy = app_data_dir().join(format!("minevex-client-db.json.corrupt.{}", stamp));
+                    let _ = fs::copy(&path, &corrupt_copy);
+
+                    if let Some(bak_raw) = read_string_with_retry(&bak_path) {
+                        if let Ok(bak_parsed) = serde_json::from_str::<StoreData>(&bak_raw) {
+                            (bak_parsed, true)
+                        } else if let Some(lenient) = recover_store_lenient(raw).or_else(|| recover_store_lenient(&bak_raw)) {
+                            (lenient, true)
+                        } else {
+                            (StoreData::default(), true)
+                        }
+                    } else if let Some(lenient) = recover_store_lenient(raw) {
+                        (lenient, true)
+                    } else {
+                        (StoreData::default(), true)
+                    }
+                }
+            },
+            None => {
+                // Primary was missing or 0-byte (e.g. crash during old non-atomic copy): try .bak first!
+                if let Some(bak_raw) = read_string_with_retry(&bak_path) {
+                    if let Ok(bak_parsed) = serde_json::from_str::<StoreData>(&bak_raw) {
+                        (bak_parsed, true)
+                    } else if let Some(lenient) = recover_store_lenient(&bak_raw) {
+                        (lenient, true)
+                    } else {
+                        (StoreData::default(), primary_exists)
+                    }
+                } else {
+                    (StoreData::default(), false)
+                }
+            }
         };
+
         let db = Self {
             path,
             data: Arc::new(Mutex::new(data)),
         };
         db.seed_defaults()?;
+        if recovered_from_corrupt {
+            let d = db.data.lock().unwrap();
+            let _ = db.flush(&d);
+        }
         Ok(db)
     }
 
@@ -174,11 +385,7 @@ impl AppDb {
 
     fn flush(&self, data: &StoreData) -> Result<(), String> {
         let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
-        let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, json).map_err(|e| e.to_string())?;
-        let _ = fs::rename(&tmp, &self.path).or_else(|_| fs::copy(&tmp, &self.path).map(|_| ()));
-        let _ = fs::remove_file(&tmp);
-        Ok(())
+        atomic_write_json_with_backup(&self.path, &json)
     }
 
     fn seed_defaults(&self) -> Result<(), String> {
@@ -339,6 +546,80 @@ impl AppDb {
             d.kv.insert("seeded_1_21_1".into(), "1".into());
             changed = true;
         }
+        // Auto-recover any existing supported profile folders on disk (with installed mods)
+        // that are not registered in minevex-client-db.json and were not explicitly deleted.
+        let mc_root_dir = d
+            .kv
+            .get("settings")
+            .and_then(|s| serde_json::from_str::<LauncherSettings>(s).ok())
+            .map(|s| s.minecraft_root_dir)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(default_mc_root);
+        let profiles_root = PathBuf::from(&mc_root_dir).join("profiles");
+        let deleted_dirs: Vec<String> = d
+            .kv
+            .get("deleted_profile_dirs")
+            .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
+            .unwrap_or_default();
+        if let Ok(entries) = fs::read_dir(&profiles_root) {
+            let mut sys = System::new();
+            sys.refresh_memory();
+            let total_mb = (sys.total_memory() / (1024 * 1024)) as u32;
+            let rec_ram = if total_mb <= 8600 {
+                2048
+            } else {
+                ((total_mb as f32 * 0.25) as u32 / 256 * 256).clamp(2048, 4096)
+            };
+            let now = Utc::now().to_rfc3339();
+            for entry in entries.flatten() {
+                let dir_path = entry.path();
+                if !dir_path.is_dir() {
+                    continue;
+                }
+                let dir_str = dir_path.to_string_lossy().to_string();
+                let key = norm_dir_key(&dir_str);
+                if deleted_dirs.iter().any(|x| norm_dir_key(x) == key) {
+                    continue;
+                }
+                if d.profiles.iter().any(|p| norm_dir_key(&p.game_dir) == key) {
+                    continue;
+                }
+                if let Some((mc_ver, loader)) = infer_supported_mc_from_profile_dir(&dir_path) {
+                    let folder_name = dir_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("recovered");
+                    let hud_path = dir_path.join("config").join("minevex-hud.json");
+                    let hud = fs::read_to_string(&hud_path)
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                        .unwrap_or_else(default_hud_json);
+                    d.profiles.push(ProfileRecord {
+                        id: format!("prof-recovered-{}", folder_name.to_ascii_lowercase()),
+                        name: format!("Recovered ({})", folder_name),
+                        kind: "custom".into(),
+                        mc_version: mc_ver.into(),
+                        mod_loader: loader.into(),
+                        loader_version: None,
+                        ram_mb: rec_ram,
+                        java_path: None,
+                        jvm_args: DEFAULT_OPTIMIZED_JVM_ARGS.into(),
+                        optimization_preset: "competitive".into(),
+                        renderer: None,
+                        hud_layout: hud,
+                        game_dir: dir_str,
+                        resolution_width: 1280,
+                        resolution_height: 720,
+                        fullscreen: false,
+                        last_played_at: None,
+                        play_time_seconds: 0,
+                        created_at: now.clone(),
+                    });
+                    changed = true;
+                }
+            }
+        }
+
         let active_ok = d.kv.get("active_profile_id")
             .and_then(|aid| d.profiles.iter().find(|p| &p.id == aid))
             .map(|p| is_supported_mc(&p.mc_version))
@@ -459,6 +740,20 @@ impl AppDb {
 
     pub fn delete_profile(&self, id: &str) -> Result<(), String> {
         let mut d = self.data.lock().unwrap();
+        if let Some(removed) = d.profiles.iter().find(|p| p.id == id).map(|p| p.game_dir.clone()) {
+            let mut deleted_dirs: Vec<String> = d
+                .kv
+                .get("deleted_profile_dirs")
+                .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
+                .unwrap_or_default();
+            let key = norm_dir_key(&removed);
+            if !deleted_dirs.iter().any(|x| norm_dir_key(x) == key) {
+                deleted_dirs.push(removed);
+                if let Ok(encoded) = serde_json::to_string(&deleted_dirs) {
+                    d.kv.insert("deleted_profile_dirs".into(), encoded);
+                }
+            }
+        }
         d.profiles.retain(|x| x.id != id);
         if d.kv.get("active_profile_id").map(|s| s.as_str()) == Some(id) {
             let next = d.profiles.first().map(|p| p.id.clone()).unwrap_or_default();

@@ -512,6 +512,10 @@ public final class UiKit {
                 path.lineTo(ox + 18.5f * u, oy + 20 * u);
                 path.lineTo(ox + 18.5f * u, oy + 9.5f * u);
                 c.drawPath(path, paint);
+            } else if ("search".equals(iconName)) {
+                // Clean Lucide-style magnifying glass icon
+                c.drawCircle(ox + 10.5f * u, oy + 10.5f * u, 6.5f * u, paint);
+                c.drawLine(ox + 15.2f * u, oy + 15.2f * u, ox + 20.0f * u, oy + 20.0f * u, paint);
             } else if ("layers".equals(iconName)) {
                 path.moveTo(ox + 12 * u, oy + 3 * u);
                 path.lineTo(ox + 21 * u, oy + 7.5f * u);
@@ -902,6 +906,10 @@ public final class UiKit {
                     path.lineTo(ox + 17.5f * u, oy + 9.5f * u);
                 }
                 c.drawPath(path, paint);
+            } else if ("search".equals(iconName)) {
+                // Clean Lucide-style magnifying glass icon
+                c.drawCircle(ox + 10.5f * u, oy + 10.5f * u, 6.5f * u, paint);
+                c.drawLine(ox + 15.2f * u, oy + 15.2f * u, ox + 20.0f * u, oy + 20.0f * u, paint);
             } else if ("layers".equals(iconName)) {
                 path.moveTo(ox + 12 * u, oy + 4 * u);
                 path.lineTo(ox + 20 * u, oy + 8.5f * u);

@@ -452,9 +452,8 @@ export default function ModsPage({
           )}
         </div>
 
-        {/* Inline Search Box with Active Version Context Chip */}
-        <div className="relative flex h-10 min-w-[200px] flex-1 items-center rounded-[13px] border border-white/[0.12] bg-[#111114]/90 px-3">
-          <Search size={14} className="mr-2 shrink-0 text-[#71717A]" />
+        {/* Inline Search Box with Icon-Only Search Button */}
+        <div className="relative flex h-10 min-w-[200px] flex-1 items-center rounded-[13px] border border-white/[0.12] bg-[#111114]/90 pl-3 pr-1.5">
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -467,9 +466,18 @@ export default function ModsPage({
             placeholder={`Search Modrinth ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
             className="w-full bg-transparent text-xs text-white placeholder-[#71717A] outline-none"
           />
-          <span className="ml-2 shrink-0 rounded-md border border-white/[0.12] bg-white/[0.08] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D4D4D8]">
-            {activeProfile.mcVersion} · {activeProfile.modLoader}
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (tab !== 'browse' && kind !== 'schematic') setTab('browse')
+              void doSearch(0)
+            }}
+            title={`Search (${activeProfile.mcVersion} · ${activeProfile.modLoader})`}
+            aria-label="Search Modrinth"
+            className="ml-2 inline-flex h-7 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#7C3AED] text-white transition hover:bg-[#8B5CF6] active:scale-95"
+          >
+            <Search size={14} />
+          </button>
         </div>
 
         {/* Compact Stack / Auto-Fix Status Pill (replaces giant Optimization Stack banner!) */}

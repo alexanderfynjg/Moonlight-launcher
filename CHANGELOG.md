@@ -1,5 +1,15 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC — v1.0.81 (2026-12-14)
+- **Fixed (Crash-Safe DB Persistence & Auto-Recovery):** Upgraded `minevex-client-db.json` and `ms_tokens.json` to fsync atomic writes with Windows rename retry backoff, rolling `.bak` backups, corrupt-file quarantine, lenient per-record JSON recovery, `#[serde(default)]` schema resilience, and automatic re-registration of orphaned profile folders on disk (recovering all installed mods & HUD configs).
+- **Fixed (Brand Font):** Unblocked `MinevexClient-Regular.ttf` in Tauri CSP (`font-src 'self' data:`) so the top-bar Minevex Client brand renders in the custom Minevex font matching Mobile.
+- **Improved (Mods Search Bar):** Replaced the `mcVersion · loader` badge inside the Mods search box with a clean icon-only purple Search button.
+
+## Android APK — v2.2.133 (2026-12-14)
+- **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3) and auto-wiped stale `MG/glsl_cache*` files (`.mg_cfg_v10`).
+- **Fixed (Mobile Mods Browse 1-Result Blank Grid):** Fixed Modrinth search rows collapsing to 1px height when returning 1 result (or any odd count) by switching grid cards to `WRAP_CONTENT` height + `minLines=2`.
+- **Improved (Mods Search Bar):** Replaced the `Go` text button with a clean icon-only purple Search vector icon matching PC.
+
 ## Windows PC — v1.0.80 (2026-12-14)
 - **Fixed:** Hooked top-bar, account switcher dropdown, and Accounts page skin heads directly to custom uploaded PNG skins & Skin Studio selections (live-updating immediately).
 - **Added:** Persistent **Add & Save** and **Add & Use** offline account storage (plus paging) inside the in-game Account Switcher across MC 1.21.1, 1.21.11, and 26.3.

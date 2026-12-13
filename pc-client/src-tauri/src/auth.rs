@@ -157,28 +157,35 @@ fn vault_file() -> std::path::PathBuf {
 
 pub fn save_ms_tokens(account_id: &str, tokens: &StoredMsTokens) -> Result<(), String> {
     let path = vault_file();
-    let mut map: HashMap<String, StoredMsTokens> = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+    let mut map = load_ms_token_map(&path);
     map.insert(account_id.to_string(), tokens.clone());
-    fs::write(path, serde_json::to_string(&map).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let json = serde_json::to_string(&map).map_err(|e| e.to_string())?;
+    crate::db::atomic_write_json_with_backup(&path, &json)
+}
+
+fn load_ms_token_map(path: &std::path::Path) -> HashMap<String, StoredMsTokens> {
+    let bak = path.with_file_name("ms_tokens.json.bak");
+    for candidate in [path, bak.as_path()] {
+        if let Ok(raw) = fs::read_to_string(candidate) {
+            if let Ok(map) = serde_json::from_str::<HashMap<String, StoredMsTokens>>(&raw) {
+                return map;
+            }
+        }
+    }
+    HashMap::new()
 }
 
 pub fn load_ms_tokens(account_id: &str) -> Option<StoredMsTokens> {
-    let map: HashMap<String, StoredMsTokens> = fs::read_to_string(vault_file())
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())?;
+    let map = load_ms_token_map(&vault_file());
     map.get(account_id).cloned()
 }
 
 pub fn delete_ms_tokens(account_id: &str) {
     let path = vault_file();
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(mut map) = serde_json::from_str::<HashMap<String, StoredMsTokens>>(&raw) {
-            if map.remove(account_id).is_some() {
-                let _ = fs::write(path, serde_json::to_string(&map).unwrap_or_default());
-            }
+    let mut map = load_ms_token_map(&path);
+    if map.remove(account_id).is_some() {
+        if let Ok(json) = serde_json::to_string(&map) {
+            let _ = crate::db::atomic_write_json_with_backup(&path, &json);
         }
     }
 }
