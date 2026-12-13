@@ -1,0 +1,743 @@
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Download, FolderOpen, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
+import type { InstalledMod, LaunchIssue, ModrinthHit, ProfileRecord } from '../../shared/types'
+import { isModrinthHitInstalled } from '../lib/modsMatching'
+import { cleanupStagedFile, formatBytes, mvx, stageBrowserFile } from '../services/client'
+
+const MINEVEX_STACK = [
+  { key: 'minevex-client-mod', name: 'Minevex Client Core', category: 'PvP' },
+  { key: 'modmenu', name: 'ModMenu', category: 'Utility' },
+  { key: 'fabric-api', name: 'Fabric API', category: 'Utility' },
+  { key: 'cloth-config', name: 'Cloth Config', category: 'Utility' },
+  { key: 'sodium-fabric', name: 'Sodium', category: 'Performance' },
+  { key: 'sodium-extra', name: 'Sodium Extra', category: 'Performance' },
+  { key: 'reeses-sodium-options', name: "Reese's Sodium", category: 'Visual' },
+  { key: 'lithium', name: 'Lithium', category: 'Performance' },
+  { key: 'ferritecore', name: 'FerriteCore', category: 'Performance' },
+  { key: 'immediatelyfast', name: 'ImmediatelyFast', category: 'Performance' },
+  { key: 'entityculling', name: 'EntityCulling', category: 'Performance' },
+  { key: 'moreculling', name: 'MoreCulling', category: 'Performance' },
+  { key: 'badoptimizations', name: 'BadOptimizations', category: 'Performance' },
+  { key: 'dynamic-fps', name: 'Dynamic FPS', category: 'Performance' },
+]
+
+const MOD_CATEGORIES = ['All', 'Performance', 'PvP', 'Utility', 'Visual', 'Other'] as const
+type ModCategory = (typeof MOD_CATEGORIES)[number]
+
+function classifyModFile(fileName: string): Exclude<ModCategory, 'All'> {
+  const lower = fileName.toLowerCase()
+  const stackHit = MINEVEX_STACK.find(s => lower.includes(s.key))
+  if (stackHit) return stackHit.category as Exclude<ModCategory, 'All'>
+  if (/sodium|lithium|ferrite|cull|fast|fps|optim|krypton|starlight|noisium|c2me/.test(lower)) return 'Performance'
+  if (/pvp|minevex|armor|toggle|sprint|keystroke|cps|zoom|freelook|tiptap/.test(lower)) return 'PvP'
+  if (/iris|shader|cape|cosmetic|sound|anim|visual|fog|fullbright|reese/.test(lower)) return 'Visual'
+  if (/modmenu|fabric-api|cloth|config|jei|rei|emi|voice|map|litematica|appleskin/.test(lower)) return 'Utility'
+  return 'Other'
+}
+
+const FEATURED_MODPACKS = [
+  { slug: 'fabulously-optimized', title: 'Fabulously Optimized' },
+  { slug: 'simply-optimized', title: 'Simply Optimized' },
+  { slug: 'adrenaline', title: 'Adrenaline' },
+  { slug: 'additive', title: 'Additive' },
+]
+
+export default function ModsPage({
+  activeProfile,
+  onRefreshProfiles,
+  onError,
+  notify,
+}: {
+  activeProfile: ProfileRecord | null
+  onRefreshProfiles: () => Promise<void>
+  onError?: (context: string, message: string) => void
+  notify: (kind: 'success' | 'error' | 'info', title: string, detail?: string) => void
+}) {
+  const [kind, setKind] = useState<'mod' | 'modpack' | 'resourcepack' | 'shader' | 'schematic'>('mod')
+  const [tab, setTab] = useState<'installed' | 'browse'>('installed')
+  const [category, setCategory] = useState<ModCategory>('All')
+  const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<ModrinthHit[]>([])
+  const [installed, setInstalled] = useState<InstalledMod[]>([])
+  const [schematicModDetected, setSchematicModDetected] = useState<string | null>(null)
+  const [directImporters, setDirectImporters] = useState<{
+    id: string
+    modName: string
+    label: string
+    targetRelDir: string
+    targetAbsDir: string
+    extensions: string[]
+    fileCount: number
+  }[]>([])
+  const [importingModId, setImportingModId] = useState<string | null>(null)
+  const [compatIssues, setCompatIssues] = useState<LaunchIssue[]>([])
+  const [fixingCompat, setFixingCompat] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const uploadRef = useRef<HTMLInputElement>(null)
+  const uploadZipRef = useRef<HTMLInputElement>(null)
+  const [syncingPack, setSyncingPack] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [busySlug, setBusySlug] = useState<string | null>(null)
+
+  const detectSchematicMod = (mods: InstalledMod[]): string | null => {
+    for (const m of mods) {
+      const n = m.fileName.toLowerCase()
+      if (!n.endsWith('.jar')) continue
+      if (n.includes('litematica') || n.includes('forgematica') || n.includes('syncmatica')) return 'Litematica'
+      if (n.includes('worldedit') || n.includes('fawe')) return 'WorldEdit'
+      if (n.includes('axiom')) return 'Axiom'
+      if (n.includes('schematica') || n.includes('schematic')) return 'Schematic Mod'
+      if (n.includes('structurize')) return 'Structurize'
+      if (n.includes('create')) return 'Create'
+      if (n.includes('effortless')) return 'Effortless'
+    }
+    return null
+  }
+
+  const runAutoCompatCheck = async (notifyIfIssues = false) => {
+    if (!activeProfile) return
+    try {
+      const issues = await mvx().launcher.preflight(activeProfile.id)
+      setCompatIssues(issues)
+      if (notifyIfIssues && issues.length > 0) {
+        notify('error', `Auto Compatibility Check (${issues.length} Issue${issues.length === 1 ? '' : 's'})`, issues.map(i => i.title).slice(0, 3).join(' · '))
+      }
+    } catch {
+      // ignore preflight errors when profile is incomplete
+    }
+  }
+
+  const handleAutoFixCompat = async () => {
+    if (!activeProfile || compatIssues.length === 0) return
+    setFixingCompat(true)
+    try {
+      const fixable = compatIssues.filter(i => Boolean(i.fixLabel) || i.disableFiles.length > 0).map(i => i.id)
+      if (fixable.length > 0) {
+        const actions = await mvx().launcher.preflightFix(activeProfile.id, fixable)
+        await loadInstalled()
+        await runAutoCompatCheck(false)
+        notify('success', 'Auto-Fixed Mod Issues', actions.join(' · ') || 'Resolved incompatible/duplicate mods.')
+      }
+    } catch (e) {
+      notify('error', 'Auto-Fix Failed', e instanceof Error ? e.message : String(e))
+    } finally {
+      setFixingCompat(false)
+    }
+  }
+
+  const loadInstalled = async () => {
+    if (!activeProfile || kind === 'modpack') {
+      setInstalled([])
+      return
+    }
+    const list = await mvx().mods.listInstalled(activeProfile.id, kind)
+    setInstalled(list)
+    if (kind === 'mod') {
+      setSchematicModDetected(detectSchematicMod(list))
+      void runAutoCompatCheck(false)
+    } else {
+      const modList = await mvx().mods.listInstalled(activeProfile.id, 'mod')
+      setSchematicModDetected(detectSchematicMod(modList))
+    }
+    try {
+      const imps = await mvx().modImporters.detect(activeProfile.id)
+      setDirectImporters(imps)
+    } catch {
+      setDirectImporters([])
+    }
+  }
+
+  const handleDirectModImport = async (importerId: string, modName: string) => {
+    if (!activeProfile) return
+    setImportingModId(importerId)
+    try {
+      const res = await mvx().modImporters.importDirect(activeProfile.id, importerId)
+      if (!res) return
+      await loadInstalled()
+      notify('success', `${modName} Imported`, `Imported ${res.count} file(s) directly into ${res.targetDir}`)
+    } catch (e) {
+      notify('error', `${modName} Import Failed`, e instanceof Error ? e.message : String(e))
+    } finally {
+      setImportingModId(null)
+    }
+  }
+
+  const doSearch = async (nextOffset = 0) => {
+    if (!activeProfile || kind === 'schematic') return
+    if (nextOffset === 0) setLoading(true)
+    else setLoadingMore(true)
+    try {
+      const res = await mvx().mods.search({
+        query,
+        mcVersion: activeProfile.mcVersion,
+        loader: activeProfile.modLoader,
+        projectType: kind,
+        offset: nextOffset,
+      })
+      setHits(prev => (nextOffset === 0 ? res : [...prev, ...res]))
+      setOffset(nextOffset + res.length)
+      setHasMore(res.length === 20)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Network error'
+      notify('error', 'Modrinth Search Failed', msg)
+      onError?.('Modrinth Search Failed', msg)
+    } finally {
+      setLoading(false)
+      setLoadingMore(false)
+    }
+  }
+
+  const loadMore = () => {
+    if (loading || loadingMore || !hasMore) return
+    void doSearch(offset)
+  }
+
+  useEffect(() => {
+    if (kind === 'schematic') {
+      if (tab !== 'installed') {
+        setTab('installed')
+        return
+      }
+      void loadInstalled()
+      return
+    }
+    if (kind === 'modpack') {
+      if (tab !== 'browse') {
+        setTab('browse')
+        return
+      }
+      void doSearch(0)
+      return
+    }
+    void loadInstalled()
+    if (tab === 'browse') void doSearch(0)
+  }, [activeProfile?.id, kind, tab])
+
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || tab !== 'browse' || !hasMore || loading || loadingMore) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries[0]?.isIntersecting) loadMore()
+    }, { rootMargin: '180px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [tab, hasMore, loading, loadingMore, offset, activeProfile?.id, kind, query])
+
+  const handleSyncMinevexPack = async () => {
+    if (!activeProfile) return
+    setSyncingPack(true)
+    try {
+      const res = await mvx().mods.deployMinevexPack(activeProfile.id)
+      await loadInstalled()
+      await runAutoCompatCheck(true)
+      const skipped = res.skipped ?? []
+      if (skipped.length > 0) {
+        const detail = skipped.join('; ')
+        notify(
+          'error',
+          res.installed.length > 0 ? 'Minevex Mods Restored With Warnings' : 'Minevex Mods Not Restored',
+          res.installed.length > 0
+            ? `Installed ${res.installed.length} compatible mod(s) for MC ${activeProfile.mcVersion}. Skipped: ${detail}`
+            : `No compatible mods installed for MC ${activeProfile.mcVersion}. Skipped: ${detail}`
+        )
+        return
+      }
+      notify(
+        'success',
+        'Minevex Mods Restored',
+        res.installed.length > 0
+          ? `Installed ${res.installed.length} compatible mod(s) for MC ${activeProfile.mcVersion}.`
+          : 'All compatible Minevex and optimization mods are already installed.'
+      )
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not sync mods.'
+      notify('error', 'Sync Failed', msg)
+      onError?.('Minevex Mod Sync Failed', msg)
+    } finally {
+      setSyncingPack(false)
+    }
+  }
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>, forcedKind?: 'mod' | 'resourcepack' | 'shader' | 'schematic') => {
+    const file = e.currentTarget.files?.[0]
+    e.currentTarget.value = ''
+    if (!file || !activeProfile) return
+    const targetKind: 'mod' | 'resourcepack' | 'shader' | 'schematic' =
+      forcedKind ?? (kind === 'resourcepack' ? 'resourcepack' : kind === 'shader' ? 'shader' : kind === 'schematic' ? 'schematic' : 'mod')
+    const label = targetKind === 'resourcepack' ? 'Texture Pack' : targetKind === 'shader' ? 'Shader' : targetKind === 'schematic' ? 'Schematic' : 'Mod'
+    if (targetKind === 'mod' && !/\.(jar|zip)$/i.test(file.name)) {
+      notify('error', 'Upload Mod Failed', 'Only .jar and .zip files are supported for mods.')
+      return
+    }
+    if (targetKind === 'schematic' && !/\.(litematic|schem|schematic|nbt|zip)$/i.test(file.name)) {
+      notify('error', 'Upload Schematic Failed', 'Supported formats: .litematic, .schem, .schematic, .nbt, or .zip.')
+      return
+    }
+    if ((targetKind === 'resourcepack' || targetKind === 'shader') && !/\.zip$/i.test(file.name)) {
+      notify('error', `Upload ${label} Failed`, `Only .zip files are supported for ${label.toLowerCase()}s.`)
+      return
+    }
+    setUploading(true)
+    let stagedPath: string | null = null
+    try {
+      const nativePath = (file as File & { path?: string }).path
+      const uploadPath = nativePath || (stagedPath = await stageBrowserFile(file))
+      const added = await mvx().mods.uploadFile(activeProfile.id, uploadPath, targetKind, undefined)
+      await loadInstalled()
+      if (targetKind === 'mod') await runAutoCompatCheck(true)
+      notify('success', `${label} Uploaded`, `${added} was added to ${activeProfile.name}.`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      notify('error', `Upload ${label} Failed`, msg)
+      onError?.(`Upload ${label} Failed`, msg)
+    } finally {
+      if (stagedPath) void cleanupStagedFile(stagedPath)
+      setUploading(false)
+    }
+  }
+
+  const handleInstall = async (slug: string, title: string) => {
+    if (!activeProfile) return
+    if (isModrinthHitInstalled({ projectId: '', slug, title }, installed)) {
+      notify('info', 'Already Installed', `${title} is already installed in this profile.`)
+      return
+    }
+    setBusySlug(slug)
+    try {
+      if (kind === 'schematic') {
+      if (tab !== 'installed') {
+        setTab('installed')
+        return
+      }
+      void loadInstalled()
+      return
+    }
+    if (kind === 'modpack') {
+        notify('info', `Installing ${title}...`, 'Downloading .mrpack archive, verifying SHA-1 hashes, and creating isolated profile.')
+        const res = await mvx().mods.installModpack(slug, title)
+        await onRefreshProfiles()
+        notify(
+          'success',
+          `Modpack Ready: ${res.profile.name}`,
+          `Installed ${res.modsInstalled} mod(s) and ${res.overridesExtracted} override file(s) for MC ${res.profile.mcVersion}. Set as active profile.`
+        )
+      } else {
+        const res = await mvx().mods.install(activeProfile.id, slug, kind as 'mod' | 'resourcepack' | 'shader')
+        await loadInstalled()
+        if (kind === 'mod') await runAutoCompatCheck(true)
+        const skipped = res.skipped ?? []
+        if (skipped.length > 0) {
+          const detail = skipped.join('; ')
+          notify(
+            'error',
+            res.installed.length > 0 ? `Installed ${title} With Warnings` : `Install Skipped: ${title}`,
+            res.installed.length > 0
+              ? `Added ${res.installed.length} file(s). Skipped: ${detail}`
+              : `No files installed. Skipped: ${detail}`
+          )
+          return
+        }
+        notify('success', `Installed ${title}`, res.installed.length ? `Added ${res.installed.length} file(s).` : 'Already installed.')
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Incompatible version or download error.'
+      notify('error', kind === 'modpack' ? 'Modpack Install Failed' : 'Install Failed', msg)
+      onError?.(kind === 'modpack' ? `Modpack Install (${title})` : `Content Install (${title})`, msg)
+    } finally {
+      setBusySlug(null)
+    }
+  }
+
+  if (!activeProfile) {
+    return <div className="mvx-card p-10 text-center text-sm text-[#94A3B8]">Select a profile first to manage mods.</div>
+  }
+
+  const activeCount = MINEVEX_STACK.filter(item =>
+    installed.some(m => m.fileName.toLowerCase().includes(item.key))
+  ).length
+
+  const filteredInstalled = installed.filter(m => {
+    if (kind !== 'mod' || category === 'All') return true
+    return classifyModFile(m.fileName) === category
+  })
+
+  return (
+    <div className="mx-auto max-w-[1160px] space-y-3">
+      {/* Hidden file inputs kept wired for direct Upload Mod / Zip / Texture / Shader / Schematic */}
+      {kind !== 'modpack' && (
+        <>
+          <input
+            ref={uploadRef}
+            type="file"
+            accept={kind === 'mod' ? '.jar' : kind === 'schematic' ? '.litematic,.schem,.schematic,.nbt,.zip' : '.zip'}
+            onChange={e => void handleUploadFile(e)}
+            className="hidden"
+          />
+          <input
+            ref={uploadZipRef}
+            type="file"
+            accept=".zip"
+            onChange={e => void handleUploadFile(e, 'mod')}
+            className="hidden"
+          />
+        </>
+      )}
+
+      {/* Approved Single Ultra-Compact Toolbar Row (Leaves 80%+ viewport for spacious Mod Box Cards!) */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {/* Segmented Primary Switcher: Browse | Installed (N) | Packs | Textures | Shaders */}
+        <div className="inline-flex items-center gap-0.5 rounded-[13px] border border-white/[0.11] bg-[#111114]/90 p-1">
+          <button
+            type="button"
+            onClick={() => { setKind('mod'); setTab('browse') }}
+            className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+              kind === 'mod' && tab === 'browse' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+            }`}
+          >
+            Browse
+          </button>
+          <button
+            type="button"
+            onClick={() => { setKind('mod'); setTab('installed') }}
+            className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+              kind === 'mod' && tab === 'installed' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+            }`}
+          >
+            <span>Installed</span>
+            <span className="rounded-full bg-white/[0.10] px-1.5 py-0.2 text-[10px] font-bold text-[#D4D4D8]">
+              {installed.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setKind('modpack'); setTab('browse') }}
+            className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+              kind === 'modpack' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+            }`}
+          >
+            Packs
+          </button>
+          <button
+            type="button"
+            onClick={() => setKind('resourcepack')}
+            className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+              kind === 'resourcepack' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+            }`}
+          >
+            Textures
+          </button>
+          <button
+            type="button"
+            onClick={() => setKind('shader')}
+            className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+              kind === 'shader' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+            }`}
+          >
+            Shaders
+          </button>
+          {schematicModDetected && (
+            <button
+              type="button"
+              onClick={() => { setKind('schematic'); setTab('installed') }}
+              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
+                kind === 'schematic' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+              }`}
+            >
+              Schematics
+            </button>
+          )}
+        </div>
+
+        {/* Inline Search Box with Active Version Context Chip */}
+        <div className="relative flex h-10 min-w-[200px] flex-1 items-center rounded-[13px] border border-white/[0.12] bg-[#111114]/90 px-3">
+          <Search size={14} className="mr-2 shrink-0 text-[#71717A]" />
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                if (tab !== 'browse' && kind !== 'schematic') setTab('browse')
+                void doSearch(0)
+              }
+            }}
+            placeholder={`Search Modrinth ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
+            className="w-full bg-transparent text-xs text-white placeholder-[#71717A] outline-none"
+          />
+          <span className="ml-2 shrink-0 rounded-md border border-white/[0.12] bg-white/[0.08] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D4D4D8]">
+            {activeProfile.mcVersion} · {activeProfile.modLoader}
+          </span>
+        </div>
+
+        {/* Compact Stack / Auto-Fix Status Pill (replaces giant Optimization Stack banner!) */}
+        {kind === 'mod' && activeProfile.modLoader === 'fabric' && (
+          compatIssues.length > 0 ? (
+            <button
+              type="button"
+              disabled={fixingCompat}
+              onClick={() => void handleAutoFixCompat()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-[13px] border border-[#FB7185]/40 bg-[#2A1219] px-3 text-xs font-semibold text-[#FDA4AF] transition hover:bg-[#3A1822]"
+            >
+              <AlertTriangle size={13} />
+              {fixingCompat ? 'Fixing...' : `Fix ${compatIssues.length}`}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={syncingPack}
+              onClick={() => void handleSyncMinevexPack()}
+              title="Click to sync / restore Minevex Optimization Stack"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[13px] border border-[#4ADE80]/32 bg-[#14532D]/35 px-3 text-xs font-semibold text-[#BBF7D0] transition hover:bg-[#14532D]/55 disabled:opacity-60"
+            >
+              <CheckCircle2 size={13} className={syncingPack ? 'animate-spin' : ''} />
+              {syncingPack ? 'Syncing...' : `Stack ${activeCount}/${MINEVEX_STACK.length}`}
+            </button>
+          )
+        )}
+
+        {/* Compact Import Button */}
+        {kind !== 'modpack' && (
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => uploadRef.current?.click()}
+            onContextMenu={e => { if (kind === 'mod') { e.preventDefault(); uploadZipRef.current?.click() } }}
+            title={kind === 'mod' ? 'Left-click: Import .jar · Right-click: Import mods .zip' : 'Import file'}
+            className="inline-flex h-10 items-center gap-1.5 rounded-[13px] border border-white/[0.12] bg-[#111114]/90 px-3.5 text-xs font-semibold text-[#F4F4F5] transition hover:border-white/30 hover:text-white disabled:opacity-50"
+          >
+            <Upload size={13} className={uploading ? 'animate-pulse' : ''} />
+            {uploading ? 'Importing...' : 'Import'}
+          </button>
+        )}
+      </div>
+
+      {/* Optional compact sub-strip ONLY when on Installed Mods (category filter) or Packs (featured quick-install) */}
+      {kind === 'mod' && tab === 'installed' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {MOD_CATEGORIES.map(cat => (
+              <button
+                key={cat}
+                onClick={() => setCategory(cat)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  category === cat
+                    ? 'border-white/25 bg-white/[0.12] text-white'
+                    : 'border-white/[0.08] bg-[#111114]/80 text-[#A1A1AA] hover:text-white'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          {directImporters.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {directImporters.map(imp => (
+                <button
+                  key={imp.id}
+                  disabled={importingModId === imp.id}
+                  onClick={() => void handleDirectModImport(imp.id, imp.modName)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.10] bg-[#111114]/85 px-2.5 py-1 text-[11px] font-semibold text-[#D4D4D8] transition hover:border-white/25 hover:text-white"
+                  title={`Import files directly into ${imp.targetRelDir}/`}
+                >
+                  <Upload size={10} /> {imp.modName} ({imp.fileCount})
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {kind === 'modpack' && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A1A1AA]">
+            <Package size={12} /> Featured:
+          </span>
+          {FEATURED_MODPACKS.map(fp => (
+            <button
+              key={fp.slug}
+              disabled={busySlug !== null}
+              onClick={() => void handleInstall(fp.slug, fp.title)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#111114]/85 px-2.5 py-1 text-[11px] font-semibold text-[#E4E4E7] transition hover:border-[#8B5CF6]/60 hover:text-white disabled:opacity-50"
+            >
+              <Download size={10} />
+              {busySlug === fp.slug ? 'Installing...' : fp.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {kind !== 'mod' && kind !== 'modpack' && kind !== 'schematic' && (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTab('browse')}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${tab === 'browse' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA]'}`}
+          >
+            Browse Modrinth
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('installed')}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${tab === 'installed' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA]'}`}
+          >
+            Installed ({installed.length})
+          </button>
+        </div>
+      )}
+
+      {/* Unified Table / Clean List */}
+      {tab === 'browse' ? (
+        loading ? (
+          <div className="mvx-card p-10 text-center text-xs text-[#94A3B8]">Searching Modrinth...</div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {hits.map(h => {
+              const dlText = h.downloads >= 1_000_000
+                ? `${(h.downloads / 1_000_000).toFixed(1)}M`
+                : h.downloads >= 1_000
+                  ? `${(h.downloads / 1_000).toFixed(1)}K`
+                  : String(h.downloads)
+              return (
+              <div
+                key={h.projectId}
+                className="mvx-card flex min-h-[172px] flex-col justify-between gap-3 p-4 transition hover:-translate-y-0.5 hover:border-[#8B5CF6]/45"
+              >
+                {/* Top: Icon + Name + Download Icon Count, Author underneath */}
+                <div className="flex items-start gap-3">
+                  {h.iconUrl ? (
+                    <img src={h.iconUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-white/[0.1] bg-[#09090B] object-cover" />
+                  ) : (
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#09090B] text-[#A1A1AA]"><Package size={18} /></div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="truncate text-sm font-bold text-white">{h.title}</h3>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4D4D8]"
+                        title={`${h.downloads.toLocaleString()} downloads`}
+                      >
+                        <Download size={11} className="text-[#A1A1AA]" />
+                        {dlText}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] font-medium text-[#A1A1AA]">by {h.author}</p>
+                  </div>
+                </div>
+
+                {/* Middle: Description */}
+                <p className="line-clamp-2 text-xs leading-relaxed text-[#A1A1AA]">{h.description}</p>
+
+                {/* Bottom Right: Install Button */}
+                <div className="flex items-center justify-end border-t border-white/[0.06] pt-2.5">
+                  {isModrinthHitInstalled(h, installed) ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#22C55E]/35 bg-[#22C55E]/15 px-3 py-1.5 text-[11px] font-semibold text-[#86EFAC]">
+                      <CheckCircle2 size={12} /> Installed
+                    </span>
+                  ) : (
+                    <button
+                      disabled={busySlug === h.slug}
+                      onClick={() => void handleInstall(h.slug, h.title)}
+                      className="mvx-btn-primary shrink-0 px-3.5 py-1.5 text-[11px]"
+                    >
+                      <Download size={12} />{' '}
+                      {busySlug === h.slug
+                        ? kind === 'modpack' ? 'Installing...' : 'Installing...'
+                        : kind === 'modpack' ? 'Install Pack' : 'Install'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              )
+            })}
+            </div>
+            <div ref={sentinelRef} className="h-1" aria-hidden />
+            <div className="flex justify-center pt-1">
+              {hasMore ? (
+                <button onClick={loadMore} disabled={loadingMore} className="mvx-btn-ghost">
+                  {loadingMore ? 'Loading Next Page...' : 'Load More (Next Page)'}
+                </button>
+              ) : (
+                hits.length > 0 && <span className="text-[11px] text-[#64748B]">All results loaded ({hits.length})</span>
+              )}
+            </div>
+          </>
+        )
+      ) : filteredInstalled.length === 0 ? (
+        <div className="mvx-card p-10 text-center text-xs text-[#94A3B8]">
+          {installed.length === 0 ? (
+            <>No {kind}s installed in <b className="text-[#F8FAFC]">{activeProfile.name}</b> yet. Click <b>Sync Minevex Mods</b> above.</>
+          ) : (
+            <>No installed mods match the <b className="text-[#F8FAFC]">{category}</b> category.</>
+          )}
+        </div>
+      ) : (
+        <div className="mvx-card divide-y divide-white/[0.05] overflow-hidden">
+          {filteredInstalled.map(m => {
+            const cat = classifyModFile(m.fileName)
+            return (
+              <div key={m.fileName} className="flex items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-white/[0.02]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {m.fileName.startsWith('minevex-client-mod') && (
+                      <span className="inline-flex items-center gap-1 rounded bg-[#8B5CF6]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#E2E8F0]">
+                        <CheckCircle2 size={10} /> Minevex
+                      </span>
+                    )}
+                    <span className={`truncate text-xs font-semibold ${m.enabled ? 'text-[#F8FAFC]' : 'text-[#64748B] line-through'}`}>
+                      {m.name}
+                    </span>
+                    {kind === 'mod' && (
+                      <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                        {cat}
+                      </span>
+                    )}
+                    {m.warning && (
+                      <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                        <AlertTriangle size={10} /> {m.warning}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-[10px] text-[#94A3B8]">{formatBytes(m.sizeBytes)} · {m.fileName}</p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    onClick={async () => {
+                      if (kind === 'modpack') return
+                      await mvx().mods.toggle(activeProfile.id, m.fileName, kind)
+                      await loadInstalled()
+                    }}
+                    aria-label="Toggle mod"
+                    className={`relative h-5 w-9 rounded-full transition-colors duration-150 ${
+                      m.enabled ? 'bg-[#22C55E]' : 'bg-[#8B5CF6]/20'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform duration-150 ${
+                        m.enabled ? 'left-[18px]' : 'left-0.5'
+                      }`}
+                    />
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (kind === 'modpack') return
+                      await mvx().mods.remove(activeProfile.id, m.fileName, kind)
+                      await loadInstalled()
+                      notify('info', 'Removed', m.name)
+                    }}
+                    className="mvx-btn-danger p-1.5"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

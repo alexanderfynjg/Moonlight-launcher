@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "minevex-client",
+  "version": "1.0.0+26.3",
+  "name": "Minevex Client Core",
+  "description": "Core PvP HUD, client interface, cosmetics, and performance module for Minevex Client.",
+  "authors": ["Minevex"],
+  "contact": {
+    "homepage": "https://minevex.site"
+  },
+  "license": "MIT",
+  "icon": "assets/minevex-client/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "site.minevex.client.MinevexClientMod"
+    ],
+    "modmenu": [
+      "site.minevex.client.MinevexModMenuCompat"
+    ]
+  },
+  "mixins": [
+    "minevex-client.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

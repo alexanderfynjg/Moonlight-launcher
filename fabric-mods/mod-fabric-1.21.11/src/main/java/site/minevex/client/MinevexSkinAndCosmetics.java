@@ -1,0 +1,294 @@
+package site.minevex.client;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.AssetInfo;
+import net.minecraft.util.Identifier;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Manages client-side custom player skin loading (by username from launcher/config)
+ * and procedurally generated 3D Minevex capes registered directly with Minecraft's TextureManager.
+ */
+public final class MinevexSkinAndCosmetics {
+    private static final ExecutorService SKIN_POOL = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "MinevexSkinLoader");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static volatile String activeSkinName = "";
+    private static volatile String pendingSkinName = "";
+    private static volatile AssetInfo.TextureAsset loadedSkinAsset = null;
+    private static volatile long profileSkinModified = Long.MIN_VALUE;
+    private static volatile String profileSkinName = "";
+
+    private static final Map<String, AssetInfo.TextureAsset> CAPE_CACHE = new HashMap<>();
+
+    private MinevexSkinAndCosmetics() {}
+
+    /** Returns a TextureAsset override for the local player's custom skin name, or null if none. */
+    public static AssetInfo.TextureAsset getCustomSkinAsset() {
+        File uploadedSkin = FabricLoader.getInstance().getConfigDir().resolve("minevex-custom-skin.png").toFile();
+        if (uploadedSkin.isFile() && uploadedSkin.length() > 64L) {
+            String target = "file:" + uploadedSkin.lastModified() + ":" + uploadedSkin.length();
+            if (target.equals(activeSkinName) && loadedSkinAsset != null) return loadedSkinAsset;
+            if (!target.equals(pendingSkinName)) {
+                pendingSkinName = target;
+                activeSkinName = "";
+                loadedSkinAsset = null;
+                SKIN_POOL.submit(() -> fetchAndRegisterSkinFile(target, uploadedSkin));
+            }
+            return loadedSkinAsset;
+        }
+
+        String desired = selectedSkinName();
+        if (desired == null) desired = "";
+        desired = desired.trim().replaceAll("[^a-zA-Z0-9_]", "");
+        if (desired.isEmpty()) {
+            activeSkinName = "";
+            pendingSkinName = "";
+            loadedSkinAsset = null;
+            return null;
+        }
+        String target = "name:" + desired.toLowerCase(Locale.ROOT);
+        if (target.equals(activeSkinName) && loadedSkinAsset != null) {
+            return loadedSkinAsset;
+        }
+        if (!target.equals(pendingSkinName)) {
+            pendingSkinName = target;
+            activeSkinName = "";
+            loadedSkinAsset = null;
+            final String targetName = desired;
+            SKIN_POOL.submit(() -> fetchAndRegisterSkin(target, targetName));
+        }
+        return loadedSkinAsset;
+    }
+
+    private static String selectedSkinName() {
+        Path metadata = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin.json");
+        try {
+            if (!Files.isRegularFile(metadata)) {
+                profileSkinModified = -1L;
+                profileSkinName = "";
+                String configured = MinevexClientMod.CONFIG.customSkinName;
+                return configured != null ? configured : "";
+            }
+            long modified = Files.getLastModifiedTime(metadata).toMillis();
+            if (modified != profileSkinModified) {
+                synchronized (MinevexSkinAndCosmetics.class) {
+                    if (modified != profileSkinModified) {
+                        JsonObject root = JsonParser.parseString(Files.readString(metadata)).getAsJsonObject();
+                        JsonElement name = root.get("skinName");
+                        profileSkinName = name != null && name.isJsonPrimitive() ? name.getAsString() : "";
+                        profileSkinModified = modified;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            String configured = MinevexClientMod.CONFIG.customSkinName;
+            return configured != null ? configured : "";
+        }
+        return profileSkinName;
+    }
+
+    private static void fetchAndRegisterSkin(String target, String playerName) {
+        try {
+            String url = "https://mc-heads.net/skin/" + URLEncoder.encode(playerName, StandardCharsets.UTF_8);
+            HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.36");
+            if (conn.getResponseCode() != 200) return;
+            byte[] pngBytes;
+            try (InputStream in = conn.getInputStream()) {
+                pngBytes = in.readAllBytes();
+            } finally {
+                conn.disconnect();
+            }
+            if (pngBytes.length < 64) return;
+            NativeImage img = NativeImage.read(new ByteArrayInputStream(pngBytes));
+            registerSkinAsset(target, playerName, img);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void fetchAndRegisterSkinFile(String target, File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            NativeImage img = NativeImage.read(in);
+            if (img.getWidth() != 64 || (img.getHeight() != 64 && img.getHeight() != 32)) {
+                img.close();
+                return;
+            }
+            registerSkinAsset(target, "custom", img);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void registerSkinAsset(String target, String label, NativeImage img) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null) {
+            img.close();
+            return;
+        }
+        mc.execute(() -> {
+            if (!target.equals(pendingSkinName)) {
+                img.close();
+                return;
+            }
+            try {
+                Identifier id = Identifier.of("minevex-client", "dynamic/skin_" + Integer.toHexString(target.hashCode()));
+                NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "minevex_skin_" + label, img);
+                mc.getTextureManager().registerTexture(id, tex);
+                loadedSkinAsset = new AssetInfo.TextureAssetInfo(id, id);
+                activeSkinName = target;
+            } catch (Throwable ignored) {
+                img.close();
+            }
+        });
+    }
+
+    /** Returns a procedurally generated crisp 64x32 Minevex 3D cape texture asset for the local player, or null if none equipped. */
+    public static AssetInfo.TextureAsset getEquippedCapeAsset() {
+        return getCapeAssetById(MinevexClientMod.CONFIG.equippedCape);
+    }
+
+    /** Returns a procedurally generated crisp 64x32 Minevex 3D cape texture asset for any cape ID (shared across local & remote Minevex players). */
+    public static AssetInfo.TextureAsset getCapeAssetById(String id) {
+        if (id == null || id.isEmpty() || "none".equals(id)) return null;
+        AssetInfo.TextureAsset cached = CAPE_CACHE.get(id);
+        if (cached != null) return cached;
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.getTextureManager() == null) return null;
+
+        int topCol;
+        int midCol;
+        int botCol;
+        int trimCol;
+        int emblemCol;
+        int bandCol;
+        switch (id) {
+            case "nebula_cape" -> {
+                topCol = 0xFF3B0764; midCol = 0xFF6D28D9; botCol = 0xFF090D1A;
+                trimCol = 0xFFC4B5FD; emblemCol = 0xFFF8FAFC; bandCol = 0xFF38BDF8;
+            }
+            case "cyber_cape" -> {
+                topCol = 0xFF082F49; midCol = 0xFF0E7490; botCol = 0xFF070B16;
+                trimCol = 0xFF38BDF8; emblemCol = 0xFFF8FAFC; bandCol = 0xFF22D3EE;
+            }
+            case "emerald_cape" -> {
+                topCol = 0xFF064E3B; midCol = 0xFF059669; botCol = 0xFF070B16;
+                trimCol = 0xFF34D399; emblemCol = 0xFFF8FAFC; bandCol = 0xFF10B981;
+            }
+            default -> { // obsidian_cape
+                topCol = 0xFF1E1B4B; midCol = 0xFF151C2E; botCol = 0xFF070B16;
+                trimCol = 0xFF8B5CF6; emblemCol = 0xFFF8FAFC; bandCol = 0xFFA78BFA;
+            }
+        }
+
+        try {
+            // Crisp 2x HD 128x64 cape texture (20x32 cape faces matching Mobile/PC 3D Minevex capes 1:1!)
+            NativeImage img = new NativeImage(NativeImage.Format.RGBA, 128, 64, false);
+            for (int y = 0; y < 64; y++) {
+                for (int x = 0; x < 128; x++) {
+                    img.setColorArgb(x, y, botCol);
+                }
+            }
+            // Front cape face UV (2x scale): x=2..21, y=2..33; Back/Inner face UV: x=24..43, y=2..33
+            paintHdCapeFace(img, 2, 2, 20, 32, topCol, midCol, botCol, trimCol, emblemCol, bandCol, true);
+            paintHdCapeFace(img, 24, 2, 20, 32, topCol, midCol, botCol, trimCol, emblemCol, bandCol, false);
+
+            Identifier texId = Identifier.of("minevex-client", "dynamic/cape_" + id);
+            NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "minevex_cape_" + id, img);
+            mc.getTextureManager().registerTexture(texId, tex);
+            AssetInfo.TextureAsset asset = new AssetInfo.TextureAssetInfo(texId, texId);
+            CAPE_CACHE.put(id, asset);
+            return asset;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void paintHdCapeFace(NativeImage img, int ox, int oy, int w, int h,
+                                        int topCol, int midCol, int botCol, int trimCol,
+                                        int emblemCol, int bandCol, boolean drawEmblem) {
+        for (int dy = 0; dy < h; dy++) {
+            float f = dy / (float) Math.max(1, h - 1);
+            int grad = (f < 0.45f)
+                    ? MinevexUiDraw.lerpColor(topCol, midCol, f / 0.45f)
+                    : MinevexUiDraw.lerpColor(midCol, botCol, (f - 0.45f) / 0.55f);
+            if (!drawEmblem) grad = MinevexUiDraw.lerpColor(grad, 0xFF070B16, 0.45f);
+            for (int dx = 0; dx < w; dx++) {
+                int col = grad;
+                if (drawEmblem && dy >= 4 && dy < 26) {
+                    int xShift = (dy / 2) % w;
+                    if (dx >= xShift && dx < xShift + 4) {
+                        col = MinevexUiDraw.lerpColor(col, bandCol, 0.25f);
+                    }
+                }
+                img.setColorArgb(ox + dx, oy + dy, col);
+            }
+        }
+        if (drawEmblem) {
+            // Crisp outer border trim
+            for (int dx = 0; dx < w; dx++) {
+                img.setColorArgb(ox + dx, oy, trimCol);
+                img.setColorArgb(ox + dx, oy + h - 2, trimCol);
+                img.setColorArgb(ox + dx, oy + h - 1, trimCol);
+            }
+            for (int dy = 0; dy < h; dy++) {
+                img.setColorArgb(ox, oy + dy, trimCol);
+                img.setColorArgb(ox + w - 1, oy + dy, trimCol);
+            }
+            // Inner subtle frame accent lines
+            int frameCol = MinevexUiDraw.lerpColor(midCol, trimCol, 0.45f);
+            for (int dx = 2; dx < w - 2; dx++) {
+                img.setColorArgb(ox + dx, oy + 2, frameCol);
+                img.setColorArgb(ox + dx, oy + h - 4, frameCol);
+            }
+            // Crown diamond accent above V
+            fillRect(img, ox + 9, oy + 6, 2, 2, trimCol);
+            // Iconic bold crisp Minevex V emblem
+            fillRect(img, ox + 4, oy + 9, 3, 4, emblemCol);
+            fillRect(img, ox + 5, oy + 13, 3, 3, emblemCol);
+            fillRect(img, ox + 6, oy + 16, 3, 3, emblemCol);
+            fillRect(img, ox + 7, oy + 19, 3, 2, emblemCol);
+            fillRect(img, ox + 13, oy + 9, 3, 4, emblemCol);
+            fillRect(img, ox + 12, oy + 13, 3, 3, emblemCol);
+            fillRect(img, ox + 11, oy + 16, 3, 3, emblemCol);
+            fillRect(img, ox + 10, oy + 19, 3, 2, emblemCol);
+            // Glowing accent tip at bottom of V
+            fillRect(img, ox + 8, oy + 21, 4, 2, bandCol);
+            fillRect(img, ox + 9, oy + 23, 2, 1, bandCol);
+        }
+    }
+
+    private static void fillRect(NativeImage img, int x, int y, int w, int h, int argb) {
+        for (int dy = 0; dy < h; dy++) {
+            for (int dx = 0; dx < w; dx++) {
+                img.setColorArgb(x + dx, y + dy, argb);
+            }
+        }
+    }
+}

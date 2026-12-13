@@ -1,0 +1,152 @@
+package site.minevex.client.mixin;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
+import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
+import net.minecraft.client.gui.screen.world.EditWorldScreen;
+import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.TabButtonWidget;
+import net.minecraft.util.Identifier;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import site.minevex.client.MinevexAccountScreen;
+import site.minevex.client.MinevexClientMod;
+import site.minevex.client.MinevexHudScreen;
+import site.minevex.client.MinevexSettingsScreen;
+import site.minevex.client.MinevexUiDraw;
+
+import java.util.List;
+
+/**
+ * Applies the custom Minevex background and dark obsidian panel framing across
+ * Singleplayer (Select World, Create New World, Edit World), Multiplayer, Options,
+ * and sub-option menus, controlled cleanly by Minevex Client Settings.
+ */
+@Mixin(Screen.class)
+public abstract class ScreenBackdropMixin {
+    @Unique
+    private static final Identifier MINEVEX_MENU_BG = Identifier.of("minevex-client", "textures/gui/title_bg.png");
+
+    @Shadow
+    public int width;
+    @Shadow
+    public int height;
+    @Shadow
+    protected MinecraftClient client;
+
+    @Shadow
+    public abstract List<? extends Element> children();
+
+    @Inject(method = "renderPanoramaBackground", at = @At("HEAD"), cancellable = true)
+    private void minevex$replacePanoramaWithCustomBg(DrawContext ctx, float delta, CallbackInfo ci) {
+        Object self = this;
+        if (self instanceof TitleScreen) return;
+        if (!MinevexClientMod.CONFIG.minevexBackground) return;
+        MinevexUiDraw.drawAnimatedPanoramaBackground(ctx, this.width, this.height, 0x80070B16, 0xDA070B16);
+        ci.cancel();
+    }
+
+    @Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
+    private void minevex$forceMultiplayerBackground(DrawContext ctx, int mouseX, int mouseY, float delta,
+                                                    CallbackInfo ci) {
+        Object self = this;
+        if (!(self instanceof MultiplayerScreen)) return;
+        boolean bg = MinevexClientMod.CONFIG.minevexBackground;
+        // Respect the toggle. When Minevex Background is off, let the vanilla
+        // multiplayer background render normally.
+        if (!bg) return;
+        MinevexUiDraw.drawAnimatedPanoramaBackground(ctx, this.width, this.height, 0x84070B16, 0xDC070B16);
+        ci.cancel();
+    }
+
+    @Inject(method = "renderBackground", at = @At("TAIL"))
+    private void minevex$renderCustomMenuBackdrop(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        Object self = this;
+        // Skip screens that handle their own specialized backdrop or third-party GUIs
+        if (self instanceof TitleScreen
+                || self instanceof GameMenuScreen
+                || self instanceof HandledScreen
+                || self instanceof MinevexHudScreen
+                || self instanceof MinevexSettingsScreen
+                || self instanceof MinevexAccountScreen) {
+            return;
+        }
+        String cls = self.getClass().getName();
+        if (cls.contains("sodium") || cls.contains("caffeinemc") || cls.contains("ChatScreen") || cls.contains("DeathScreen")) {
+            return;
+        }
+        if (!cls.startsWith("net.minecraft.client.gui.screen.")) {
+            return;
+        }
+
+        boolean bgOn = MinevexClientMod.CONFIG.minevexBackground;
+        boolean themeOn = MinevexClientMod.CONFIG.minevexGuiTheme;
+        if (!bgOn && !themeOn) {
+            return;
+        }
+
+        // 1. Out of world: animated Minevex panorama. Inside a world: transparent tinted glass so gameplay stays visible!
+        MinevexUiDraw.drawMenuBackground(ctx, this.width, this.height, bgOn);
+
+        if (!themeOn) {
+            return;
+        }
+
+        boolean isCreateWorld = self instanceof CreateWorldScreen;
+        boolean isSelectWorld = self instanceof SelectWorldScreen;
+        boolean isEditWorld = self instanceof EditWorldScreen;
+        boolean isOptions = self instanceof OptionsScreen;
+
+        // 2. Clean dark obsidian top header strip & bottom footer strip
+        int headerH = isCreateWorld ? 26 : 30;
+        ctx.fill(0, 0, this.width, headerH, 0xE20B1020);
+        ctx.fill(0, 0, this.width, 2, 0xFF8B5CF6);
+        ctx.fill(0, headerH, this.width, headerH + 1, 0xFF1E293B);
+        MinevexUiDraw.drawMiniEmblem(ctx, 10, isCreateWorld ? 7 : 9, 2);
+
+        if (isCreateWorld || isSelectWorld || isEditWorld) {
+            int footY = this.height - 36;
+            ctx.fill(0, footY, this.width, this.height, 0xE20B1020);
+            ctx.fill(0, footY, this.width, footY + 1, 0xFF1E293B);
+        }
+
+        // 3. Frame centered form controls cleanly inside a Minevex obsidian glass card
+        if (isOptions || isCreateWorld || isEditWorld) {
+            int minX = Integer.MAX_VALUE;
+            int minY = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int maxY = Integer.MIN_VALUE;
+            for (Element el : this.children()) {
+                if (el instanceof TabButtonWidget) continue;
+                if (el instanceof ClickableWidget cw && cw.visible && cw.getY() >= headerH + 4 && cw.getY() < this.height - 40) {
+                    minX = Math.min(minX, cw.getX());
+                    minY = Math.min(minY, cw.getY());
+                    maxX = Math.max(maxX, cw.getX() + cw.getWidth());
+                    maxY = Math.max(maxY, cw.getY() + cw.getHeight());
+                }
+            }
+            if (minX < maxX && minY < maxY) {
+                int padX = 22;
+                int padTop = isCreateWorld ? 22 : 14;
+                int padBot = 16;
+                int cardY = Math.max(headerH + 6, minY - padTop);
+                int cardH = Math.min(this.height - 42 - cardY, (maxY - cardY) + padBot);
+                if (cardH > 32) {
+                    MinevexUiDraw.drawGlassCard(ctx, minX - padX, cardY, (maxX - minX) + padX * 2, cardH);
+                }
+            }
+        }
+    }
+}

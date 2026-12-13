@@ -1,0 +1,40 @@
+{
+  "required": false,
+  "package": "site.minevex.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "SplashOverlayMixin",
+    "LightmapTextureManagerMixin",
+    "SimpleOptionMixin",
+    "GameRendererMixin",
+    "InGameOverlayRendererMixin",
+    "ParticleManagerMixin",
+    "HeldItemRendererMixin",
+    "WeatherRenderingMixin",
+    "CloudRendererMixin",
+    "FogRendererMixin",
+    "CameraFreelookMixin",
+    "MouseMixin",
+    "EntityTurnMixin",
+    "FullbrightStatusMixin",
+    "MinecraftClientSessionAccessor",
+    "PressableWidgetMixin",
+    "SliderWidgetMixin",
+    "TabButtonWidgetMixin",
+    "HandledScreenMixin",
+    "InventoryScreenMixin",
+    "InGameHudMixin",
+    "ScreenBackdropMixin",
+    "OptionsScreenMixin",
+    "MultiplayerScreenMixin",
+    "GameMenuScreenMixin",
+    "TitleScreenMixin",
+    "LogoDrawerMixin",
+    "PlayerSkinMixin",
+    "PlayerListHudMixin",
+    "SodiumPostLaunchChecksMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
