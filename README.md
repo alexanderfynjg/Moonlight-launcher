@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.80"><img src="https://img.shields.io/badge/Windows-v1.0.80-8B5CF6?style=flat-square" alt="Windows v1.0.80" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.131"><img src="https://img.shields.io/badge/Android-v2.2.131-22C55E?style=flat-square" alt="Android v2.2.131" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.132"><img src="https://img.shields.io/badge/Android-v2.2.132-22C55E?style=flat-square" alt="Android v2.2.132" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/p8wYptHnX5"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -64,7 +64,7 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
 | Windows 10/11 (x64) | `v1.0.80` | [Minevex-Client-1.0.80-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.80) | 8.62 MB | `9657b76556d784188d3833c3f67916f534470b4944a6e2fd3853d409aa8c51bd` |
-| Android 7.0–16 (ARM64) | `v2.2.131` | [Minevex-Launcher-2.2.131-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.131) | 24.06 MB | `09e841aa581825c96196a9afe3488c4ffce1591572b1e2e76f122819960a8af2` |
+| Android 7.0–16 (ARM64) | `v2.2.132` | [Minevex-Launcher-2.2.132-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.132) | 26.1 MB | `5f22728e2a9b199f798d95bbe2f0137081e641e8901edf1882618cdbaf8f91f7` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 

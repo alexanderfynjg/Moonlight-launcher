@@ -50,13 +50,31 @@ public final class RendererPluginHelper {
     private RendererPluginHelper() {}
 
     /**
-     * Resolves MobileGlues native library paths, preferring our bundled MobileGlues v2.0.1.1
-     * (which fixes MC 26.3 minecraft:core/terrain uniform shader compilation) so an older
-     * external FCL MobileGlues plugin APK on the device cannot hijack and break terrain shaders.
-     * Falls back to an installed external MobileGlues plugin APK if bundled .so is unavailable.
+     * Resolves MobileGlues native library paths.
+     * For MC 26.x (mc26x=true), prefers our bundled PR #65-patched libmobileglues_263.so which fixes
+     * minecraft:core/terrain GLSL uniform mangling ("Undeclared variable '_uniform'") and OIT dynamic
+     * output indexing on Mali/Adreno GPUs.
+     * For MC 1.21.x, explicitly selects bundled libmobileglues.so (official v2.0.1.1) so older external
+     * FCL MobileGlues plugins cannot hijack rendering and 1.21.x never accidentally picks the 26.3 patch.
      */
     public static ResolvedMobileGlues resolveMobileGlues(Context ctx, String appNativeDir) {
+        return resolveMobileGlues(ctx, appNativeDir, false);
+    }
+
+    public static ResolvedMobileGlues resolveMobileGlues(Context ctx, String appNativeDir, boolean mc26x) {
         if (appNativeDir != null && appNativeDir.length() > 0) {
+            if (mc26x) {
+                File patched263 = new File(appNativeDir, "libmobileglues_263.so");
+                if (patched263.isFile()) {
+                    String full = patched263.getAbsolutePath();
+                    return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1 + MC 26.3 Patch)", false, null);
+                }
+            }
+            File standardMg = new File(appNativeDir, "libmobileglues.so");
+            if (standardMg.isFile()) {
+                String full = standardMg.getAbsolutePath();
+                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1)", false, null);
+            }
             String bundled = findSoInDir(appNativeDir, "mobileglues");
             if (bundled != null) {
                 String full = new File(appNativeDir, bundled).getAbsolutePath();
@@ -185,10 +203,10 @@ public final class RendererPluginHelper {
         if (!mgDir.exists()) mgDir.mkdirs();
 
         File mgCfg = new File(mgDir, "config.json");
-        File mgMarker = new File(mgDir, ".mg_cfg_v9");
+        File mgMarker = new File(mgDir, ".mg_cfg_v10");
 
-        // On upgrade to v9 (switching from potentially older external MobileGlues plugins to built-in v2.0.1.1),
-        // wipe any stale cached GLSL shaders (glsl_cache.tmp) so corrupted terrain shaders do not persist.
+        // On upgrade to v10 (bundling PR #65 MC 26.3 MobileGlues patch), wipe any stale cached
+        // GLSL shaders (glsl_cache.tmp) so previously corrupted terrain shaders do not persist.
         if (!mgMarker.exists()) {
             try {
                 File[] mgFiles = mgDir.listFiles();
@@ -213,7 +231,7 @@ public final class RendererPluginHelper {
                     if (!mgMarker.exists()) {
                         try {
                             FileOutputStream mf = new FileOutputStream(mgMarker);
-                            mf.write("v9-ext".getBytes(StandardCharsets.UTF_8));
+                            mf.write("v10-ext".getBytes(StandardCharsets.UTF_8));
                             mf.close();
                         } catch (Throwable ignored) {}
                     }
@@ -241,7 +259,7 @@ public final class RendererPluginHelper {
                 fos.close();
 
                 FileOutputStream mf = new FileOutputStream(mgMarker);
-                mf.write(("v9-" + glslCache).getBytes(StandardCharsets.UTF_8));
+                mf.write(("v10-" + glslCache).getBytes(StandardCharsets.UTF_8));
                 mf.close();
             } catch (Throwable ignored) {}
         }

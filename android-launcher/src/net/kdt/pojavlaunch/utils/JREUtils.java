@@ -71,6 +71,9 @@ public final class JREUtils {
     // Kept so diagnostic tails can be read from the shared files dir without changing the
     // boolean-only native dlopen signature.
     private static volatile Context appContext = null;
+    // Tracks whether the active launch targets MC 26.x (OpenJDK 25) so MobileGlues routes to
+    // libmobileglues_263.so (PR #65 terrain shader fix) while MC 1.21.x stays on official v2.0.1.1.
+    private static volatile boolean currentLaunchIsMc26 = false;
 
     static {
         // ByteHook.init()/libexithook.so load runs in JREUtils static init, which is touched
@@ -141,9 +144,15 @@ public final class JREUtils {
      */
     public static String findMobileGluesLibrary(String nativeLibDir) {
         site.minevex.launcher.RendererPluginHelper.ResolvedMobileGlues resolved =
-                site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(appContext, nativeLibDir);
+                site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(appContext, nativeLibDir, currentLaunchIsMc26);
         if (resolved != null && resolved.fullGlPath != null) return resolved.fullGlPath;
         if (nativeLibDir == null || nativeLibDir.length() == 0) return null;
+        if (currentLaunchIsMc26) {
+            File patched263 = new File(nativeLibDir, "libmobileglues_263.so");
+            if (patched263.isFile()) return patched263.getAbsolutePath();
+        }
+        File standardMg = new File(nativeLibDir, "libmobileglues.so");
+        if (standardMg.isFile()) return standardMg.getAbsolutePath();
         File[] files = new File(nativeLibDir).listFiles();
         if (files == null) return null;
         for (int i = 0; i < files.length; i++) {
@@ -461,6 +470,7 @@ public final class JREUtils {
             int winHeight
     ) throws Throwable {
         localRenderer = renderer != null ? renderer : "opengles3_ltw";
+        currentLaunchIsMc26 = (jreHome != null && jreHome.contains("jre25"));
         File cacheDir = ctx.getCacheDir();
         if (!cacheDir.exists()) cacheDir.mkdirs();
 
@@ -498,7 +508,7 @@ public final class JREUtils {
             env.put("POJAVEXEC_EGL", LIB_LTW);
         } else if (RENDERER_MOBILEGLUES.equals(localRenderer)) {
             site.minevex.launcher.RendererPluginHelper.ResolvedMobileGlues mg =
-                    site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(ctx, nativeLibDir);
+                    site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(ctx, nativeLibDir, currentLaunchIsMc26);
             String mgGlPath = mg != null ? mg.fullGlPath : (nativeLibDir + "/libmobileglues.so");
             String mgEglPath = mg != null ? mg.fullEglPath : mgGlPath;
             String mgNativeDir = mg != null ? mg.nativeDir : nativeLibDir;
@@ -546,7 +556,7 @@ public final class JREUtils {
             } else {
                 trace("[Minevex] Vulkan/OSMesa unavailable on this device (vk=" + hasSystemVulkan + ", osmesa=" + hasOsMesa + "), falling back to MobileGlues.");
                 site.minevex.launcher.RendererPluginHelper.ResolvedMobileGlues mg =
-                        site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(ctx, nativeLibDir);
+                        site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(ctx, nativeLibDir, currentLaunchIsMc26);
                 String mgGlPath = mg != null ? mg.fullGlPath : (nativeLibDir + "/libmobileglues.so");
                 String mgEglPath = mg != null ? mg.fullEglPath : mgGlPath;
                 String mgNativeDir = mg != null ? mg.nativeDir : nativeLibDir;
@@ -673,6 +683,7 @@ public final class JREUtils {
                             + ". Reinstall the Minevex APK for this device ABI.");
         }
 
+        currentLaunchIsMc26 = (jreHome != null && jreHome.contains("jre25"));
         String lib = resolveGraphicsLibrary(renderer, nativeLibDir);
         boolean libPresent = lib != null && (lib.startsWith("/")
                 ? new File(lib).isFile()
@@ -832,6 +843,7 @@ public final class JREUtils {
     ) throws Throwable {
         long launchStartNano = System.nanoTime();
         appContext = ctx != null ? ctx.getApplicationContext() : null;
+        currentLaunchIsMc26 = (jreHome != null && jreHome.contains("jre25"));
         String appNativeDir = ctx.getApplicationInfo().nativeLibraryDir;
         redirectAndPrintJRELog();
         String jreVerLabel = (jreHome != null && jreHome.contains("jre25")) ? "25" : "21";

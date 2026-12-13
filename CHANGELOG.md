@@ -7,6 +7,11 @@
 - **Fixed:** MC 26.3 Main Menu HUD Editor `NullPointerException: Components not bound yet` crash when previewing Inventory, Equipment, and Totem HUDs before joining a world.
 - **Improved:** Translucent frosted-glass left & right vertical navigation docks, cleared bottom-left profile hero padding, and hid the floating PLAY button on non-Home tabs so Settings/Mods/Versions/Accounts use full height.
 
+## Android APK — v2.2.132 (2026-12-14)
+- **Fixed (MC 26.3 Black Terrain World):** Bundled PR #65-patched `libmobileglues_263.so` fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65).
+- **Improved (Version-Aware Renderer Routing):** MC 26.x launches (OpenJDK 25) automatically route to `libmobileglues_263.so` while MC 1.21.1 & 1.21.11 stay strictly on official MobileGlues v2.0.1.1 (`libmobileglues.so`).
+- **Fixed (Stale Shader Cache):** Bumped MobileGlues config migration to `.mg_cfg_v10` to automatically wipe corrupted `MG/glsl_cache*` files on first launch.
+
 ## Android APK — v2.2.131 (2026-12-14)
 - **Fixed (90/120Hz FPS Unlock):** Fixed Android devices stuck at 60 FPS even with 120Hz + Game Space + VSync OFF + Unlimited FPS — switched default viewport from HWUI `TextureView` to Direct-Scanout `SurfaceView` (v131), added `res/xml/game_mode_config.xml` (`allowGameFpsOverride=false`, `supportsPerformanceGameMode=true`) to opt out of Android 15/16's 60Hz game default throttle, voted full refresh rate on both Surface & DecorView ARR, and enforced `eglSwapInterval(0)` after SDL3 `makeCurrent` (v5).
 - **Fixed (MC 26.3 Black Terrain):** Prioritized built-in **MobileGlues v2.0.1.1** over older external FCL plugins and auto-wiped stale `glsl_cache` files (v9) to resolve `minecraft:core/terrain` `Undeclared variable '_uniform'` shader compilation failures.
