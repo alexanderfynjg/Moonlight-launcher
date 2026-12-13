@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.81"><img src="https://img.shields.io/badge/Windows-v1.0.81-8B5CF6?style=flat-square" alt="Windows v1.0.81" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.133"><img src="https://img.shields.io/badge/Android-v2.2.133-22C55E?style=flat-square" alt="Android v2.2.133" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.134"><img src="https://img.shields.io/badge/Android-v2.2.134-22C55E?style=flat-square" alt="Android v2.2.134" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/p8wYptHnX5"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -64,7 +64,7 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
 | Windows 10/11 (x64) | `v1.0.81` | [Minevex-Client-1.0.81-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.81) | 8.63 MB | `5bee5894edaf246d4d6b3ab28ca5c8f575fc56eb4696a06a77be00d0e21aef5a` |
-| Android 7.0–16 (ARM64) | `v2.2.133` | [Minevex-Launcher-2.2.133-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.133) | 24.14 MB | `048c288b79aa5acc0e50ea09a53405e13396d4a509d206f498e429f97bf3f767` |
+| Android 7.0–16 (ARM64) | `v2.2.134` | [Minevex-Launcher-2.2.134-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.134) | 24.14 MB | `93a3fcf5da7b0681592fad0198c0c2d3c3d00ff20cf8a8a5b5d9911012bc8f69` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 

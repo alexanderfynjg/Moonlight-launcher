@@ -1524,10 +1524,18 @@ public final class MainActivity extends Activity {
         modsSearchInput.setTextColor(UiKit.TEXT);
         modsSearchInput.setTextSize(10.5f);
         modsSearchInput.setSingleLine(true);
+        modsSearchInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         modsSearchInput.setBackground(null);
         modsSearchInput.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4));
         modsSearchInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                if (event != null && event.getAction() == android.view.KeyEvent.ACTION_UP) return true;
+                v.clearFocus();
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                } catch (Throwable ignored) {}
                 if (modsMode == MODS_INSTALLED) switchModsMode(MODS_BROWSE);
                 else runModSearch(null);
                 return true;
@@ -1543,6 +1551,12 @@ public final class MainActivity extends Activity {
         searchBtn.setContentDescription("Search");
         searchBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                modsSearchInput.clearFocus();
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.hideSoftInputFromWindow(modsSearchInput.getWindowToken(), 0);
+                } catch (Throwable ignored) {}
                 if (modsMode == MODS_INSTALLED) switchModsMode(MODS_BROWSE);
                 else runModSearch(null);
             }

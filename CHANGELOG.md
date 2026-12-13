@@ -5,6 +5,9 @@
 - **Fixed (Brand Font):** Unblocked `MinevexClient-Regular.ttf` in Tauri CSP (`font-src 'self' data:`) so the top-bar Minevex Client brand renders in the custom Minevex font matching Mobile.
 - **Improved (Mods Search Bar):** Replaced the `mcVersion · loader` badge inside the Mods search box with a clean icon-only purple Search button.
 
+## Android APK — v2.2.134 (2026-12-14)
+- **Fixed (Mods Search Keyboard):** Pressing Done/Search on the Android soft keyboard or tapping the Search icon button in Mods Browse now properly dismisses the keyboard and clears input focus.
+
 ## Android APK — v2.2.133 (2026-12-14)
 - **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3) and auto-wiped stale `MG/glsl_cache*` files (`.mg_cfg_v10`).
 - **Fixed (Mobile Mods Browse 1-Result Blank Grid):** Fixed Modrinth search rows collapsing to 1px height when returning 1 result (or any odd count) by switching grid cards to `WRAP_CONTENT` height + `minLines=2`.
