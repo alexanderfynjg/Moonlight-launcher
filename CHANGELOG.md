@@ -8,8 +8,7 @@
 - **Improved:** Translucent frosted-glass left & right vertical navigation docks, cleared bottom-left profile hero padding, and hid the floating PLAY button on non-Home tabs so Settings/Mods/Versions/Accounts use full height.
 
 ## Android APK — v2.2.132 (2026-12-14)
-- **Fixed (MC 26.3 Black Terrain World):** Bundled PR #65-patched `libmobileglues_263.so` fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65).
-- **Improved (Version-Aware Renderer Routing):** MC 26.x launches (OpenJDK 25) automatically route to `libmobileglues_263.so` while MC 1.21.1 & 1.21.11 stay strictly on official MobileGlues v2.0.1.1 (`libmobileglues.so`).
+- **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3).
 - **Fixed (Stale Shader Cache):** Bumped MobileGlues config migration to `.mg_cfg_v10` to automatically wipe corrupted `MG/glsl_cache*` files on first launch.
 
 ## Android APK — v2.2.131 (2026-12-14)

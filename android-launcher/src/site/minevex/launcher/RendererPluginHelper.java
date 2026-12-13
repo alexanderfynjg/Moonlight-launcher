@@ -73,12 +73,12 @@ public final class RendererPluginHelper {
             File standardMg = new File(appNativeDir, "libmobileglues.so");
             if (standardMg.isFile()) {
                 String full = standardMg.getAbsolutePath();
-                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1)", false, null);
+                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1 + MC 26.3 Patch)", false, null);
             }
             String bundled = findSoInDir(appNativeDir, "mobileglues");
             if (bundled != null) {
                 String full = new File(appNativeDir, bundled).getAbsolutePath();
-                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1)", false, null);
+                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1 + MC 26.3 Patch)", false, null);
             }
         }
 
