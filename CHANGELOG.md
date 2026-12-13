@@ -1,5 +1,18 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC — v1.0.80 (2026-12-14)
+- **Fixed:** Hooked top-bar, account switcher dropdown, and Accounts page skin heads directly to custom uploaded PNG skins & Skin Studio selections (live-updating immediately).
+- **Added:** Persistent **Add & Save** and **Add & Use** offline account storage (plus paging) inside the in-game Account Switcher across MC 1.21.1, 1.21.11, and 26.3.
+- **Fixed:** Rewrote the Main Menu player & cape showcase with true 3D orthographic projection and an unbroken cape quad across 1.21.1, 1.21.11, and 26.3 (fixes side-angle arm misalignment & cape emblem stair-stepping), plus smooth Gaussian radial-glow emissive auras matching `MinevexAuraRenderer`.
+- **Fixed:** MC 26.3 Main Menu HUD Editor `NullPointerException: Components not bound yet` crash when previewing Inventory, Equipment, and Totem HUDs before joining a world.
+- **Improved:** Translucent frosted-glass left & right vertical navigation docks, cleared bottom-left profile hero padding, and hid the floating PLAY button on non-Home tabs so Settings/Mods/Versions/Accounts use full height.
+
+## Android APK — v2.2.131 (2026-12-14)
+- **Fixed (90/120Hz FPS Unlock):** Fixed Android devices stuck at 60 FPS even with 120Hz + Game Space + VSync OFF + Unlimited FPS — switched default viewport from HWUI `TextureView` to Direct-Scanout `SurfaceView` (v131), added `res/xml/game_mode_config.xml` (`allowGameFpsOverride=false`, `supportsPerformanceGameMode=true`) to opt out of Android 15/16's 60Hz game default throttle, voted full refresh rate on both Surface & DecorView ARR, and enforced `eglSwapInterval(0)` after SDL3 `makeCurrent` (v5).
+- **Fixed (MC 26.3 Black Terrain):** Prioritized built-in **MobileGlues v2.0.1.1** over older external FCL plugins and auto-wiped stale `glsl_cache` files (v9) to resolve `minecraft:core/terrain` `Undeclared variable '_uniform'` shader compilation failures.
+- **Fixed (Crystal PvP Controls & Pojav Import):** Fixed Pojav/Zalith JSON control imports shrinking and pulling right-edge buttons inward on 720p phones or `scaledAt != 100` layouts, stopped dropping `opacity: 0.0` muscle-memory buttons (invisible in-game, clearly visible in Edit Mode), added zero-delay non-swipeable -> swipeable handoff + keyboard-before-mouse ordering + overlapping RMB `rightClickDelay` reset, and upgraded the Controls Editor sidebar to frosted glass.
+- **Fixed:** Hooked top-bar & Accounts skin heads to custom uploaded PNG skins & Skin Studio picks, removed the 58dp bottom cut-off on Settings/Mods/Versions/Accounts tabs, added persistent in-game offline account Add & Save / Add & Use, and bundled updated 1.21.1/1.21.11/26.3 core mods with true 3D Main Menu skin/cape preview & MC 26.3 HUD Editor crash fix.
+
 ## Windows PC — v1.0.74 (2026-12-13)
 - **Added:** Built and bundled dedicated **Minevex Client Core Mod for Minecraft 1.21.1** alongside 1.21.11 & 26.3.
 - **Improved:** Full dedicated matte-obsidian + Minevex Purple In-Game UI rework across **1.21.1, 1.21.11 & 26.3**: top-left `V Minevex Client` lockup in `MinevexClient.ttf`, clean Main Menu without center title banner clutter, right-aligned ESC Pause Menu with live FPS/RAM & Player Profile cards, square Box-Card Mod Menu with 64x64 smooth custom vector icons, 3-line Sliders settings icon, Purple `ENABLE` / Gray `DISABLE` buttons, and Cosmetics Store Coming Soon (⊘) badges.

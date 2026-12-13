@@ -59,6 +59,7 @@ public class MinevexAccountScreen extends Screen {
     private final Map<String, String> savedTokens = new HashMap<>();
     private final List<Path> loadedDbPaths = new ArrayList<>();
     private Path loadedTokensPath = null;
+    private int profilePage = 0;
 
     private static final class SavedAccount {
         final String id;
@@ -142,9 +143,98 @@ public class MinevexAccountScreen extends Screen {
             }
         } catch (Exception ignored) {}
 
+        try {
+            Path fallbackDb = FabricLoader.getInstance().getConfigDir().resolve("minevex-saved-accounts.json");
+            if (Files.isRegularFile(fallbackDb)) {
+                if (!loadedDbPaths.contains(fallbackDb)) loadedDbPaths.add(fallbackDb);
+                parseAccountsArray(JsonParser.parseString(Files.readString(fallbackDb, StandardCharsets.UTF_8)).getAsJsonObject(), seenKeys);
+            }
+        } catch (Exception ignored) {}
+
         for (SavedAccount a : savedAccounts) {
             prefetchSkinHead(a.username);
         }
+    }
+
+    private SavedAccount saveAccountToStorage(String rawName, String optionalUuid, String type, String accessToken) {
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.length() < 3 || name.length() > 16 || !name.matches("[A-Za-z0-9_]+")) {
+            statusMessage = "Username must be 3-16 letters, numbers, or underscores.";
+            statusColor = 0xFFFB7185;
+            return null;
+        }
+        String cleanType = (type != null && !type.isBlank()) ? type : "offline";
+        String uuidStr;
+        try {
+            if (optionalUuid != null && !optionalUuid.isBlank()) {
+                String hex = optionalUuid.replace("-", "");
+                if (hex.length() == 32) {
+                    uuidStr = hex.substring(0, 8) + "-" + hex.substring(8, 12) + "-" + hex.substring(12, 16) + "-" + hex.substring(16, 20) + "-" + hex.substring(20);
+                } else {
+                    uuidStr = UUID.fromString(optionalUuid).toString();
+                }
+            } else {
+                uuidStr = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString();
+            }
+        } catch (Exception e) {
+            uuidStr = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString();
+        }
+        String accId = cleanType + "-" + name.toLowerCase() + "-" + Long.toHexString(System.currentTimeMillis());
+        for (SavedAccount existing : savedAccounts) {
+            if (existing.username.equalsIgnoreCase(name)) {
+                if (!existing.id.isEmpty()) accId = existing.id;
+                break;
+            }
+        }
+        SavedAccount saved = new SavedAccount(accId, name, uuidStr, cleanType);
+        savedAccounts.removeIf(a -> a.username.equalsIgnoreCase(name));
+        savedAccounts.add(0, saved);
+        if (accessToken != null && !accessToken.isBlank() && !"0".equals(accessToken)) {
+            savedTokens.put(accId, accessToken);
+        }
+        prefetchSkinHead(name);
+
+        List<Path> targets = new ArrayList<>(loadedDbPaths);
+        if (targets.isEmpty()) {
+            try {
+                Path fallbackDb = FabricLoader.getInstance().getConfigDir().resolve("minevex-saved-accounts.json");
+                Files.createDirectories(fallbackDb.getParent());
+                targets.add(fallbackDb);
+                loadedDbPaths.add(fallbackDb);
+            } catch (Exception ignored) {}
+        }
+
+        for (Path dbPath : targets) {
+            try {
+                JsonObject root = Files.isRegularFile(dbPath)
+                        ? JsonParser.parseString(Files.readString(dbPath, StandardCharsets.UTF_8)).getAsJsonObject()
+                        : new JsonObject();
+                JsonArray oldArr = (root.has("accounts") && root.get("accounts").isJsonArray())
+                        ? root.getAsJsonArray("accounts") : new JsonArray();
+                JsonArray nextArr = new JsonArray();
+                JsonObject entry = new JsonObject();
+                entry.addProperty("id", accId);
+                entry.addProperty("username", name);
+                entry.addProperty("uuid", uuidStr);
+                entry.addProperty("type", cleanType);
+                entry.addProperty("createdAt", System.currentTimeMillis());
+                if (accessToken != null && !accessToken.isBlank() && !"0".equals(accessToken)) {
+                    entry.addProperty("accessToken", accessToken);
+                }
+                nextArr.add(entry);
+                for (JsonElement el : oldArr) {
+                    if (el.isJsonObject()) {
+                        JsonObject o = el.getAsJsonObject();
+                        String u = o.has("username") && !o.get("username").isJsonNull() ? o.get("username").getAsString() : "";
+                        if (name.equalsIgnoreCase(u)) continue;
+                    }
+                    nextArr.add(el);
+                }
+                root.add("accounts", nextArr);
+                Files.writeString(dbPath, PRETTY_GSON.toJson(root), StandardCharsets.UTF_8);
+            } catch (Exception ignored) {}
+        }
+        return saved;
     }
 
     private void parseAccountsArray(JsonObject root, Set<String> seenKeys) {
@@ -352,7 +442,10 @@ public class MinevexAccountScreen extends Screen {
                     String uname = sp.get("name").getAsString();
                     String uid = sp.get("id").getAsString();
                     String tok = resp.get("accessToken").getAsString();
-                    if (mc != null) mc.execute(() -> applyAccountSwitch(uname, uid, tok));
+                    if (mc != null) mc.execute(() -> {
+                        saveAccountToStorage(uname, uid, "elyby", tok);
+                        applyAccountSwitch(uname, uid, tok);
+                    });
                 } else {
                     String err = resp.has("errorMessage") ? resp.get("errorMessage").getAsString() : ("Ely.by error HTTP " + code);
                     if (mc != null) mc.execute(() -> { statusMessage = err; statusColor = 0xFFFB7185; });
@@ -371,8 +464,14 @@ public class MinevexAccountScreen extends Screen {
         this.clearChildren();
         int cardW = Math.min(392, this.width - 28);
         int cardX = (this.width - cardW) / 2;
-        int visibleSaved = Math.min(5, savedAccounts.size());
-        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31) : 172;
+        int pageSize = 5;
+        int totalPages = Math.max(1, (savedAccounts.size() + pageSize - 1) / pageSize);
+        if (profilePage >= totalPages) profilePage = totalPages - 1;
+        if (profilePage < 0) profilePage = 0;
+        int startIdx = profilePage * pageSize;
+        int visibleSaved = Math.min(pageSize, Math.max(0, savedAccounts.size() - startIdx));
+        boolean showPager = "profiles".equals(mode) && totalPages > 1;
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31 + (showPager ? 24 : 0)) : 186;
         int cardY = Math.max(36, (this.height - cardH) / 2);
 
         int tabY = cardY + 38;
@@ -382,7 +481,7 @@ public class MinevexAccountScreen extends Screen {
                 b -> { mode = "profiles"; init(); }
         ).dimensions(cardX + 16, tabY, tabW, 18).build());
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("offline".equals(mode) ? "• Offline" : "Offline"),
+                Text.literal("offline".equals(mode) ? "• + Offline" : "+ Offline"),
                 b -> { mode = "offline"; init(); }
         ).dimensions(cardX + 20 + tabW, tabY, tabW, 18).build());
         this.addDrawableChild(ButtonWidget.builder(
@@ -399,7 +498,7 @@ public class MinevexAccountScreen extends Screen {
             int delW = 48;
             int useW = 46;
             for (int i = 0; i < visibleSaved; i++) {
-                SavedAccount acc = savedAccounts.get(i);
+                SavedAccount acc = savedAccounts.get(startIdx + i);
                 boolean isCurrent = acc.username.equalsIgnoreCase(currentName);
                 int rowY = bodyY + i * 31;
                 int delX = rowX + rowW - delW - 5;
@@ -417,16 +516,45 @@ public class MinevexAccountScreen extends Screen {
                         btn -> deleteSavedAccount(acc)
                 ).dimensions(delX, rowY + 5, delW, 18).build());
             }
+            if (showPager) {
+                int pagerY = bodyY + visibleSaved * 31 + 2;
+                ButtonWidget prevBtn = ButtonWidget.builder(Text.literal("< Prev"), b -> { profilePage--; init(); })
+                        .dimensions(rowX, pagerY, 64, 18).build();
+                prevBtn.active = profilePage > 0;
+                this.addDrawableChild(prevBtn);
+                ButtonWidget nextBtn = ButtonWidget.builder(Text.literal("Next >"), b -> { profilePage++; init(); })
+                        .dimensions(rowX + rowW - 64, pagerY, 64, 18).build();
+                nextBtn.active = profilePage < totalPages - 1;
+                this.addDrawableChild(nextBtn);
+            }
         } else if ("offline".equals(mode)) {
-            int btnW = 78;
-            this.usernameField = new TextFieldWidget(this.textRenderer, cardX + 16, bodyY + 12, cardW - 38 - btnW, 20, Text.literal("Username"));
+            this.usernameField = new TextFieldWidget(this.textRenderer, cardX + 16, bodyY + 6, cardW - 32, 20, Text.literal("Username"));
             this.usernameField.setMaxLength(16);
             this.usernameField.setPlaceholder(Text.literal("Offline IGN (3-16 chars)..."));
             this.addDrawableChild(this.usernameField);
+            int halfW = (cardW - 38) / 2;
             this.addDrawableChild(ButtonWidget.builder(
-                    Text.literal("Switch"),
-                    btn -> applyAccountSwitch(this.usernameField.getText(), null, "0")
-            ).dimensions(cardX + cardW - 16 - btnW, bodyY + 12, btnW, 20).build());
+                    Text.literal("Add & Save"),
+                    btn -> {
+                        SavedAccount acc = saveAccountToStorage(this.usernameField.getText(), null, "offline", "0");
+                        if (acc != null) {
+                            statusMessage = "Saved offline account " + acc.username;
+                            statusColor = 0xFF22C55E;
+                            profilePage = 0;
+                            mode = "profiles";
+                            init();
+                        }
+                    }
+            ).dimensions(cardX + 16, bodyY + 32, halfW, 20).build());
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal("Add & Use"),
+                    btn -> {
+                        SavedAccount acc = saveAccountToStorage(this.usernameField.getText(), null, "offline", "0");
+                        if (acc != null) {
+                            applyAccountSwitch(acc.username, acc.uuid, "0");
+                        }
+                    }
+            ).dimensions(cardX + 22 + halfW, bodyY + 32, halfW, 20).build());
         } else {
             this.elyLoginField = new TextFieldWidget(this.textRenderer, cardX + 16, bodyY + 2, cardW - 32, 20, Text.literal("Ely.by Login"));
             this.elyLoginField.setMaxLength(64);
@@ -459,8 +587,13 @@ public class MinevexAccountScreen extends Screen {
 
         int cardW = Math.min(392, this.width - 28);
         int cardX = (this.width - cardW) / 2;
-        int visibleSaved = Math.min(5, savedAccounts.size());
-        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31) : 172;
+        int pageSize = 5;
+        int totalPages = Math.max(1, (savedAccounts.size() + pageSize - 1) / pageSize);
+        int safePage = Math.max(0, Math.min(profilePage, totalPages - 1));
+        int startIdx = safePage * pageSize;
+        int visibleSaved = Math.min(pageSize, Math.max(0, savedAccounts.size() - startIdx));
+        boolean showPager = "profiles".equals(mode) && totalPages > 1;
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31 + (showPager ? 24 : 0)) : 186;
         int cardY = Math.max(36, (this.height - cardH) / 2);
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
@@ -472,10 +605,10 @@ public class MinevexAccountScreen extends Screen {
             int rowX = cardX + 16;
             int rowW = cardW - 32;
             if (visibleSaved == 0) {
-                ctx.drawCenteredTextWithShadow(this.textRenderer, "No saved profiles found. Use Offline or Ely.by tab.", this.width / 2, bodyY + 22, 0xFFA1A1AA);
+                ctx.drawCenteredTextWithShadow(this.textRenderer, "No saved profiles yet. Tap + Offline or Ely.by to add one.", this.width / 2, bodyY + 22, 0xFFA1A1AA);
             }
             for (int i = 0; i < visibleSaved; i++) {
-                SavedAccount acc = savedAccounts.get(i);
+                SavedAccount acc = savedAccounts.get(startIdx + i);
                 int rowY = bodyY + i * 31;
                 MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_CARD, rowX, rowY, rowW, 28);
 

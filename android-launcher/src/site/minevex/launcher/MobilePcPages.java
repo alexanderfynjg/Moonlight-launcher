@@ -393,18 +393,51 @@ final class MobilePcPages {
             fLp.leftMargin = UiKit.dp(act, 6);
             actRow.addView(folderBtn, fLp);
 
-            if (isSupported) {
-                FrameLayout worldBtn = makeSquareIconBtn(act, "globe", 0xFF6EE7B7, 0x2234D399, 0x5534D399, 30,
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                act.store.setActiveProfile(p.id);
-                                act.launchWorldZipPicker();
+            FrameLayout deleteBtn = makeSquareIconBtn(act, "trash", 0xFFF87171, 0x22EF4444, 0x55EF4444, 30,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            final List<LauncherStore.Profile> all = act.store.getProfiles();
+                            if (all.size() <= 1) {
+                                act.toast("Keep at least one profile.");
+                                return;
                             }
-                        });
-                LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(UiKit.dp(act, 30), UiKit.dp(act, 30));
-                wLp.leftMargin = UiKit.dp(act, 6);
-                actRow.addView(worldBtn, wLp);
-            }
+                            new android.app.AlertDialog.Builder(act)
+                                    .setTitle("Delete Profile")
+                                    .setMessage("Delete \"" + p.name + "\" and its local profile folder?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(android.content.DialogInterface dialog, int which) {
+                                            List<LauncherStore.Profile> kept = new ArrayList<LauncherStore.Profile>();
+                                            for (int k = 0; k < all.size(); k++) {
+                                                LauncherStore.Profile item = all.get(k);
+                                                if (!item.id.equals(p.id)) kept.add(item);
+                                            }
+                                            if (kept.isEmpty()) {
+                                                act.toast("Keep at least one profile.");
+                                                return;
+                                            }
+                                            act.store.saveProfiles(kept);
+                                            if (p.id.equals(act.store.getActiveProfile().id)) {
+                                                act.store.setActiveProfile(kept.get(0).id);
+                                            }
+                                            final File dirToRemove = act.store.getProfileDir(p);
+                                            new Thread(new Runnable() {
+                                                @Override public void run() {
+                                                    deleteProfileDirRecursive(dirToRemove);
+                                                }
+                                            }, "MinevexDeleteProfile").start();
+                                            act.refreshHomeState();
+                                            populateProfilesPage(act, host);
+                                            act.toast("Deleted " + p.name);
+                                        }
+                                    })
+                                    .show();
+                        }
+                    });
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(UiKit.dp(act, 30), UiKit.dp(act, 30));
+            dLp.leftMargin = UiKit.dp(act, 6);
+            actRow.addView(deleteBtn, dLp);
 
             body.addView(actRow, arLp);
             card.addView(body);
@@ -2212,5 +2245,21 @@ final class MobilePcPages {
     private static void styleTinyPill(Context ctx, TextView tv, boolean selected) {
         tv.setTextColor(selected ? UiKit.ON_ACCENT : UiKit.TEXT_SECONDARY);
         tv.setBackground(selected ? UiKit.accentBtnBg(ctx) : UiKit.ghostBtnBg(ctx));
+    }
+
+    private static void deleteProfileDirRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) {
+                for (int i = 0; i < kids.length; i++) {
+                    deleteProfileDirRecursive(kids[i]);
+                }
+            }
+        }
+        try {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        } catch (Throwable ignored) {}
     }
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { FolderOpen, Globe, Play, Plus, Save, Search, SlidersHorizontal, Square, Trash2, Upload } from 'lucide-react'
+import { FolderOpen, Play, Plus, Save, Search, SlidersHorizontal, Square, Trash2, Upload } from 'lucide-react'
 import type { LaunchStatus, ModLoader, ProfileRecord } from '../../shared/types'
 import { JVM_STARTUP_PRESETS, POPULAR_MC_VERSIONS } from '../../shared/constants'
-import { cleanupStagedFile, formatBytes, formatPlayTime, mvx, stageBrowserFile } from '../services/client'
+import { cleanupStagedFile, formatPlayTime, mvx, stageBrowserFile } from '../services/client'
 import MinecraftIcon, { MC_ICONS, getProfileMcIcon, setProfileMcIcon, type McIconId } from '../components/MinecraftIcon'
 import mcVersion12111Bg from '../assets/mc-version-1-21-11.jpg'
 import mcVersion263Bg from '../assets/mc-version-26-3.jpg'
@@ -52,38 +52,6 @@ export default function PlayPage({
   const [, setIconTick] = useState(0)
   const zipInputRef = useRef<HTMLInputElement>(null)
   const [importingZip, setImportingZip] = useState(false)
-  const [worldMenuProfileId, setWorldMenuProfileId] = useState<string | null>(null)
-  const [worldProgress, setWorldProgress] = useState<{
-    worldName: string
-    percent: number
-    bytesCopied: number
-    totalBytes: number
-    stage: string
-  } | null>(null)
-
-  useEffect(() => {
-    return mvx().worlds.onProgress(p => {
-      setWorldProgress(p.percent >= 100 ? null : p)
-    })
-  }, [])
-
-  const handleUploadWorld = async (profileId: string, mode: 'zip' | 'folder') => {
-    setWorldMenuProfileId(null)
-    try {
-      const res = await mvx().worlds.importOffline(profileId, mode)
-      if (!res) return
-      setWorldProgress(null)
-      const sec = (res.elapsedMs / 1000).toFixed(1)
-      notify(
-        'success',
-        `World Imported: ${res.worldName}`,
-        `${res.filesCopied} files (${formatBytes(res.totalBytes)}) copied offline in ${sec}s -> saves/${res.worldName}`,
-      )
-    } catch (err) {
-      setWorldProgress(null)
-      notify('error', 'Upload World Failed', err instanceof Error ? err.message : String(err))
-    }
-  }
 
   const handleImportProfileZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.currentTarget.files?.[0]
@@ -249,21 +217,6 @@ export default function PlayPage({
         </div>
       )}
 
-      {/* Offline World Streaming Progress Banner */}
-      {worldProgress && (
-        <div className="mvx-card border-[#34D399]/40 px-4 py-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#6EE7B7]">
-              {worldProgress.stage} {worldProgress.worldName} ({formatBytes(worldProgress.bytesCopied)} / {formatBytes(worldProgress.totalBytes)})
-            </span>
-            <span className="font-mono font-bold text-[#34D399]">{worldProgress.percent}%</span>
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-            <div className="h-full bg-gradient-to-r from-[#34D399] to-[#38BDF8] transition-all duration-150" style={{ width: `${Math.max(2, worldProgress.percent)}%` }} />
-          </div>
-        </div>
-      )}
-
       {/* Rich Atmospheric Profile Cards Grid */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {filtered.map(p => {
@@ -351,38 +304,22 @@ export default function PlayPage({
                   >
                     <FolderOpen size={12} />
                   </button>
-                  {supported && (
-                    <button
-                      disabled={Boolean(worldProgress)}
-                      onClick={e => {
-                        e.stopPropagation()
-                        setWorldMenuProfileId(prev => prev === p.id ? null : p.id)
-                      }}
-                      className="mvx-btn-ghost border-[#34D399]/30 bg-[#34D399]/10 px-2.5 py-1.5 text-[11px] text-[#6EE7B7] hover:bg-[#34D399]/20"
-                      title="Upload World (Offline Rust fast importer — .zip or folder, 2GB+)"
-                    >
-                      <Globe size={12} />
-                    </button>
-                  )}
-                  {worldMenuProfileId === p.id && (
-                    <div
-                      onClick={e => e.stopPropagation()}
-                      className="animate-pop absolute right-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-[#27272A] bg-[#18181B] p-1.5 shadow-2xl"
-                    >
-                      <button
-                        onClick={() => void handleUploadWorld(p.id, 'zip')}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-white hover:bg-white/[0.06]"
-                      >
-                        <Globe size={12} className="text-[#34D399]" /> Upload World (.zip)
-                      </button>
-                      <button
-                        onClick={() => void handleUploadWorld(p.id, 'folder')}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-white hover:bg-white/[0.06]"
-                      >
-                        <FolderOpen size={12} className="text-[#38BDF8]" /> Upload World Folder
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    onClick={async e => {
+                      e.stopPropagation()
+                      if (profiles.length <= 1) {
+                        notify('info', 'Cannot Delete', 'Keep at least one profile.')
+                        return
+                      }
+                      await mvx().profiles.remove(p.id)
+                      await onRefresh()
+                      notify('info', 'Profile Deleted', p.name)
+                    }}
+                    className="mvx-btn-ghost border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-400 hover:bg-rose-500/20"
+                    title="Delete profile"
+                  >
+                    <Trash2 size={12} />
+                  </button>
                 </div>
               </div>
             </div>

@@ -84,15 +84,17 @@ public abstract class PressableWidgetMixin extends AbstractWidget {
         MinevexUiDraw.drawNineSlice(ctx, tileIdx, x, y, w, h);
 
         // Gray monochrome vector icon beside the button label (Singleplayer, Multiplayer, Mods, Options, Quit, etc.)
-        if (w >= 64 && mc != null && mc.font != null && this.getMessage() != null) {
+        // Icon-only buttons (SpriteIconButton / empty label) must still get a visible icon.
+        if (w >= 36 && mc != null && mc.font != null && this.getMessage() != null) {
             int btnIcon = MinevexUiDraw.btnIconForLabel(raw);
+            int tw = raw.isEmpty() ? 0 : mc.font.width(this.getMessage());
+            if (btnIcon < 0 && tw == 0) btnIcon = MinevexUiDraw.BTN_ICON_GRID;
             if (btnIcon >= 0) {
-                int tw = mc.font.width(this.getMessage());
                 int iconSize = 10;
-                int iconX = Math.max(x + 7, x + (w - tw) / 2 - iconSize - 5);
-                if (iconX + iconSize + 2 < x + (w - tw) / 2 + 2) {
-                    MinevexUiDraw.drawBtnIcon(ctx, btnIcon, iconX, y + (h - iconSize) / 2, iconSize);
-                }
+                int iconX = tw > 0
+                        ? Math.max(x + 7, x + (w - tw) / 2 - iconSize - 5)
+                        : x + (w - iconSize) / 2;
+                MinevexUiDraw.drawBtnIcon(ctx, btnIcon, iconX, y + (h - iconSize) / 2, iconSize);
             }
         }
 

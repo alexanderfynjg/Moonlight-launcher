@@ -229,11 +229,15 @@ public class MinevexHudScreen extends Screen {
     private void drawTopPill(GuiGraphicsExtractor ctx, int x, int y, int w, int h, String label,
                              int mouseX, int mouseY, int bg, int border, int fg) {
         boolean hov = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
-        int fill = hov ? (bg == 0xFF7C3AED ? 0xFF8B5CF6 : 0xFF1F2C48) : bg;
-        int out = hov ? 0xFFC4B5FD : border;
-        MinevexUiDraw.drawRoundedRect(ctx, x, y, w, h, fill);
-        MinevexUiDraw.drawRoundedOutline(ctx, x, y, w, h, out);
-        ctx.centeredText(this.font, label, x + w / 2, y + 6, hov ? 0xFFFFFFFF : fg);
+        boolean primary = "Done".equals(label);
+        boolean active = label.startsWith("Snap: ON");
+        int tile = primary
+                ? (hov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
+                : active ? MinevexUiDraw.CHROME_CARD_ACTIVE
+                : (hov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN);
+        MinevexUiDraw.drawNineSlice(ctx, tile, x, y, w, h);
+        ctx.centeredText(this.font, label, x + w / 2, y + (h - 9) / 2 + 1,
+                primary || active || hov ? 0xFFFFFFFF : fg);
     }
 
     private boolean hitRect(double mx, double my, int x, int y, int w, int h) {

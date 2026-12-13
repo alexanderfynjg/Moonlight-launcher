@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { AccountRecord, DownloadItem, LaunchStatus, ProfileRecord, UpdateState } from '../../shared/types'
 import { BRAND } from '../../shared/constants'
-import { avatarUrl, formatBytes, mvx, STEVE_FALLBACK_SVG } from '../services/client'
+import { formatBytes, mvx, resolveAccountAvatarAsync, resolveAccountAvatarSync, STEVE_FALLBACK_SVG } from '../services/client'
 import minevexLogo from '../assets/minevex-logo.png'
 import minevexHeroBg from '../assets/minevex-hero-bg.jpg'
 import { ScreenRecorderController } from '../components/ScreenRecorder'
@@ -68,11 +68,11 @@ const OfflineLogo = ({ size = 12 }: { size?: number }) => (
   </svg>
 )
 
-const QUICK_TOOLS: { id: NavId; label: string; icon: typeof Home }[] = [
+const RIGHT_NAV: { id: NavId; label: string; icon: typeof Home }[] = [
+  { id: 'imports', label: 'Import', icon: FolderInput },
+  { id: 'hud', label: 'HUD', icon: Sliders },
   { id: 'play', label: 'Profiles', icon: Play },
-  { id: 'skins', label: '3D Skins', icon: Shirt },
-  { id: 'imports', label: 'Import Hub', icon: FolderInput },
-  { id: 'hud', label: 'HUD Studio', icon: Sliders },
+  { id: 'skins', label: 'Skins', icon: Shirt },
 ]
 
 export default function LauncherLayout({
@@ -121,6 +121,32 @@ export default function LauncherLayout({
   children: ReactNode
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [skinHeads, setSkinHeads] = useState<Record<string, string>>({})
+  const [skinVersion, setSkinVersion] = useState(0)
+
+  useEffect(() => {
+    const onSkin = () => setSkinVersion(v => v + 1)
+    window.addEventListener('minevex-skin-updated', onSkin)
+    return () => window.removeEventListener('minevex-skin-updated', onSkin)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const targets = new Map<string, { username: string; uuid?: string }>()
+    if (activeAccount) targets.set(activeAccount.username.toLowerCase(), { username: activeAccount.username, uuid: activeAccount.uuid })
+    accounts.forEach(a => targets.set(a.username.toLowerCase(), { username: a.username, uuid: a.uuid }))
+    targets.forEach(({ username, uuid }, key) => {
+      void resolveAccountAvatarAsync(username, uuid, 32).then(url => {
+        if (!cancelled) {
+          setSkinHeads(prev => (prev[key] === url ? prev : { ...prev, [key]: url }))
+        }
+      })
+    })
+    return () => { cancelled = true }
+  }, [activeAccount, accounts, skinVersion])
+
+  const getHeadSrc = (acc: AccountRecord, size: number) =>
+    skinHeads[acc.username.toLowerCase()] || resolveAccountAvatarSync(acc.username, acc.uuid, size)
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [logFilter, setLogFilter] = useState<'all' | 'errors'>('all')
   const [logSearch, setLogSearch] = useState('')
@@ -222,7 +248,7 @@ export default function LauncherLayout({
                   {activeAccount ? (
                     <>
                       <img
-                        src={avatarUrl(activeAccount.username, activeAccount.uuid, 24)}
+                        src={getHeadSrc(activeAccount, 24)}
                         onError={e => { e.currentTarget.src = STEVE_FALLBACK_SVG }}
                         alt={activeAccount.username}
                         className="pixelated h-6 w-6 rounded-md border border-white/20 bg-[#18181B]"
@@ -261,7 +287,7 @@ export default function LauncherLayout({
                             }`}
                           >
                             <img
-                              src={avatarUrl(acc.username, acc.uuid, 32)}
+                              src={getHeadSrc(acc, 32)}
                               onError={e => { e.currentTarget.src = STEVE_FALLBACK_SVG }}
                               alt={acc.username}
                               className="pixelated h-7 w-7 rounded-lg border border-white/15 bg-[#18181B]"
@@ -468,47 +494,25 @@ export default function LauncherLayout({
               </button>
             )}
 
-            {/* Clean Icon-Only Tool Circles (Profiles, 3D Skins, Import Hub, HUD Studio) */}
-            <div className="flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#09090B]/65 p-1 backdrop-blur-xl">
-              {QUICK_TOOLS.map(tool => {
-                const Icon = tool.icon
-                const active = activeNav === tool.id
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => onNav(tool.id)}
-                    title={tool.label}
-                    aria-label={tool.label}
-                    className={`grid h-7 w-7 place-items-center rounded-full transition ${
-                      active
-                        ? 'bg-[#8B5CF6] text-white shadow'
-                        : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
-                    }`}
-                  >
-                    <Icon size={13} />
-                  </button>
+            {/* Clean Cosmetics Store Coming Soon pill */}
+            <button
+              type="button"
+              onClick={() =>
+                notify?.(
+                  'info',
+                  'Cosmetics Store — Coming Soon',
+                  'A dedicated Minevex Cosmetics Store is in development.'
                 )
-              })}
-              <button
-                type="button"
-                onClick={() =>
-                  notify?.(
-                    'info',
-                    'Cosmetics Store — Coming Soon',
-                    'A dedicated Minevex Cosmetics Store is in development.'
-                  )
-                }
-                title="Cosmetics Store (Coming Soon)"
-                aria-label="Cosmetics Store Coming Soon"
-                className="relative grid h-7 w-7 place-items-center rounded-full text-[#A1A1AA] transition hover:bg-white/[0.08] hover:text-white"
-              >
-                <Store size={13} />
-                <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-[#09090B] text-rose-400">
-                  <Ban size={10} strokeWidth={2.6} />
-                </span>
-              </button>
-            </div>
+              }
+              title="Cosmetics Store (Coming Soon)"
+              aria-label="Cosmetics Store Coming Soon"
+              className="relative grid h-8 w-8 place-items-center rounded-full border border-white/[0.12] bg-[#09090B]/70 text-[#D4D4D8] backdrop-blur-xl transition hover:border-white/30 hover:text-white"
+            >
+              <Store size={13} />
+              <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-[#09090B] text-rose-400">
+                <Ban size={10} strokeWidth={2.6} />
+              </span>
+            </button>
 
             <ScreenRecorderController notify={notify} />
 
@@ -566,62 +570,103 @@ export default function LauncherLayout({
           </div>
         </header>
 
-        {/* Main Content Canvas */}
-        <main className={`relative z-10 min-h-0 flex-1 ${isHome ? 'overflow-hidden px-7 pb-2 pt-1' : 'overflow-y-auto overflow-x-hidden px-7 pb-4 pt-2'}`}>
-          <div key={activeNav} className={`animate-page ${isHome ? 'h-full' : 'min-h-full'}`}>
-            {children}
+        {/* Middle Workspace: Full-Width Canvas (keeps 3D Skin in exact original position) + Floating Left/Right Vertical Glass Docks */}
+        <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
+          {/* Main Content Canvas */}
+          <main className={`relative z-10 min-w-0 min-h-0 flex-1 ${isHome ? 'overflow-hidden px-7 pb-5 pt-1' : 'overflow-y-auto overflow-x-hidden px-[112px] pb-6 pt-2'}`}>
+            <div key={activeNav} className={`animate-page ${isHome ? 'h-full' : 'min-h-full'}`}>
+              {children}
+            </div>
+          </main>
+
+          {/* Left Vertical Frosted Glass Dock (Primary Nav: Home, Versions, Mods, Accounts, Settings) */}
+          <aside className="pointer-events-none absolute inset-y-0 left-4 z-30 flex flex-col justify-center">
+            <nav
+              aria-label="Primary Navigation"
+              className="pointer-events-auto flex w-[84px] flex-col gap-1.5 rounded-[22px] border border-white/[0.20] bg-[#101014]/52 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+            >
+              {PRIMARY_NAV.map(item => {
+                const Icon = item.icon
+                const active = activeNav === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNav(item.id)}
+                    className={`relative flex h-[54px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[15px] transition-all duration-150 active:scale-95 ${
+                      active
+                        ? 'border border-[#C4B5FD]/55 bg-gradient-to-b from-[#8B5CF6]/30 to-white/[0.10] text-white'
+                        : 'border border-transparent text-white/90 hover:bg-white/[0.12] hover:text-white'
+                    }`}
+                  >
+                    <Icon size={17} className={`drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] ${active ? 'text-[#DDD6FE]' : 'text-white/90'}`} />
+                    <span className="text-[11px] font-semibold leading-none tracking-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">{item.label}</span>
+                    {active && (
+                      <span className="absolute left-[3px] top-1/2 h-5 w-[2.5px] -translate-y-1/2 rounded-full bg-[#C4B5FD]" />
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </aside>
+
+          {/* Right Vertical Frosted Glass Dock (Import, HUD, Profiles, Skins — same theme) */}
+          <aside className="pointer-events-none absolute inset-y-0 right-4 z-30 flex flex-col justify-center">
+            <nav
+              aria-label="Tools Navigation"
+              className="pointer-events-auto flex w-[84px] flex-col gap-1.5 rounded-[22px] border border-white/[0.20] bg-[#101014]/52 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+            >
+              {RIGHT_NAV.map(item => {
+                const Icon = item.icon
+                const active = activeNav === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNav(item.id)}
+                    className={`relative flex h-[54px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[15px] transition-all duration-150 active:scale-95 ${
+                      active
+                        ? 'border border-[#C4B5FD]/55 bg-gradient-to-b from-[#8B5CF6]/30 to-white/[0.10] text-white'
+                        : 'border border-transparent text-white/90 hover:bg-white/[0.12] hover:text-white'
+                    }`}
+                  >
+                    <Icon size={17} className={`drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] ${active ? 'text-[#DDD6FE]' : 'text-white/90'}`} />
+                    <span className="text-[11px] font-semibold leading-none tracking-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">{item.label}</span>
+                    {active && (
+                      <span className="absolute right-[3px] top-1/2 h-5 w-[2.5px] -translate-y-1/2 rounded-full bg-[#C4B5FD]" />
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </aside>
+
+          {/* Bottom-Right Primary CTA: Clean Purple PLAY / STOP (shown on Home or while game is running so other tabs never get covered) */}
+          {(isHome || isRunning) && (
+          <div className="pointer-events-none absolute bottom-5 right-6 z-30">
+            {isRunning ? (
+              <button
+                type="button"
+                onClick={onStopGame}
+                className="pointer-events-auto flex h-[54px] w-[204px] shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-[18px] border border-white/20 bg-gradient-to-r from-rose-600 to-red-600 px-6 text-sm font-extrabold tracking-[0.16em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.42)] transition hover:brightness-110 active:scale-95"
+              >
+                <Square size={14} fill="currentColor" /> STOP
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy || !activeProfile}
+                onClick={onPlayGame}
+                className="pointer-events-auto flex h-[54px] w-[204px] shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-[18px] border border-white/20 px-6 text-sm font-extrabold tracking-[0.16em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.42)] transition hover:brightness-110 active:scale-95 disabled:opacity-55"
+                style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%)' }}
+              >
+                <Play size={15} fill="currentColor" />
+                {isBusy ? `${launchStatus.progress}%` : 'PLAY'}
+              </button>
+            )}
           </div>
-        </main>
-
-        {/* Approved Signature Minevex Bottom Command Dock + Zero-Glow PLAY CTA */}
-        <footer className="relative z-30 flex shrink-0 items-center justify-between gap-4 px-7 pb-5 pt-2">
-          <nav className="grid h-[60px] min-w-0 flex-1 max-w-[820px] grid-cols-5 items-center gap-1 rounded-[20px] border border-white/[0.14] bg-[#0A0A0D]/70 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.52)] backdrop-blur-2xl">
-            {PRIMARY_NAV.map(item => {
-              const Icon = item.icon
-              const active = activeNav === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNav(item.id)}
-                  className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-[15px] transition-all duration-150 active:scale-95 ${
-                    active
-                      ? 'border border-[#A78BFA]/35 bg-gradient-to-b from-[#8B5CF6]/22 to-white/[0.06] text-white'
-                      : 'border border-transparent text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white'
-                  }`}
-                >
-                  <Icon size={17} className={active ? 'text-[#C4B5FD]' : 'text-[#A1A1AA]'} />
-                  <span className="text-[11px] font-semibold leading-none">{item.label}</span>
-                  {active && (
-                    <span className="absolute bottom-[3px] h-[2.5px] w-5 rounded-full bg-[#A78BFA]" />
-                  )}
-                </button>
-              )
-            })}
-          </nav>
-
-          {/* Right Primary CTA: Clean Purple PLAY / STOP (Zero outer neon glow!) */}
-          {isRunning ? (
-            <button
-              type="button"
-              onClick={onStopGame}
-              className="flex h-[60px] w-[224px] shrink-0 items-center justify-center gap-2.5 rounded-[20px] border border-white/20 bg-gradient-to-r from-rose-600 to-red-600 px-8 text-base font-extrabold tracking-[0.16em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.42)] transition hover:brightness-110 active:scale-95"
-            >
-              <Square size={15} fill="currentColor" /> STOP
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isBusy || !activeProfile}
-              onClick={onPlayGame}
-              className="flex h-[60px] w-[224px] shrink-0 items-center justify-center gap-2.5 rounded-[20px] border border-white/20 px-8 text-base font-extrabold tracking-[0.16em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.42)] transition hover:brightness-110 active:scale-95 disabled:opacity-55"
-              style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%)' }}
-            >
-              <Play size={16} fill="currentColor" />
-              {isBusy ? `${launchStatus.progress}%` : 'PLAY'}
-            </button>
           )}
-        </footer>
+        </div>
 
         {/* Slide-Up Console Drawer (Matte Obsidian Card) */}
         {consoleOpen && (

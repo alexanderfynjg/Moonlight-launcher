@@ -18,6 +18,7 @@ public final class MinevexUiDraw {
     public static final Identifier UI_CHROME = Identifier.fromNamespaceAndPath("minevex-client", "textures/gui/minevex_ui_chrome.png");
     public static final Identifier COSMETICS_ART = Identifier.fromNamespaceAndPath("minevex-client", "textures/gui/minevex_cosmetics_art.png");
     public static final Identifier BTN_ICONS = Identifier.fromNamespaceAndPath("minevex-client", "textures/gui/minevex_btn_icons.png");
+    public static final Identifier AURA_GLOW = Identifier.fromNamespaceAndPath("minevex-client", "textures/gui/minevex_aura_glow.png");
 
     // 9-slice tile indices inside minevex_ui_chrome.png (256x256, 4x4 grid of 64x64)
     public static final int CHROME_MODAL = 0;
@@ -404,36 +405,15 @@ public final class MinevexUiDraw {
         double rad = Math.toRadians(normYaw);
         double cosY = Math.cos(rad);
         double sinY = Math.sin(rad);
-        double absCos = Math.abs(cosY);
-        double absSin = Math.abs(sinY);
 
-        int headFrontW = Math.max(1, (int) Math.round(8 * s * absCos));
-        int headSideW  = (int) Math.round(8 * s * absSin);
         int headH = 8 * s;
-
-        int bodyFrontW = Math.max(1, (int) Math.round(8 * s * absCos));
-        int bodySideW  = (int) Math.round(4 * s * absSin);
         int bodyH = 12 * s;
-
-        int armFrontW = Math.max(2, (int) Math.round(4 * s * Math.max(0.28, absCos)));
-        int armSideW  = (int) Math.round(4 * s * absSin);
-        int armH = 12 * s;
-        int legH = 12 * s;
+        int armH  = 12 * s;
+        int legH  = 12 * s;
 
         int legY  = feetY - legH + bob;
         int bodyY = legY - bodyH;
         int headY = bodyY - headH;
-
-        boolean sideOnRight = (!showBack && sinY < 0) || (showBack && sinY > 0);
-        int totalBodyW = bodyFrontW + bodySideW;
-        int bodyLeftX  = cx - totalBodyW / 2;
-        int bodyFrontX = sideOnRight ? bodyLeftX : (bodyLeftX + bodySideW);
-        int bodySideX  = sideOnRight ? (bodyLeftX + bodyFrontW) : bodyLeftX;
-
-        int totalHeadW = headFrontW + headSideW;
-        int headLeftX  = cx - totalHeadW / 2;
-        int headFrontX = sideOnRight ? headLeftX : (headLeftX + headSideW);
-        int headSideX  = sideOnRight ? (headLeftX + headFrontW) : headLeftX;
 
         for (int dy = -2; dy <= 3; dy++) {
             int half = (int) Math.round((8.5 * s) * Math.sqrt(Math.max(0.0, 1.0 - (dy * dy) / 10.5)));
@@ -444,6 +424,7 @@ public final class MinevexUiDraw {
         int auraPrimary = 0xFFC084FC;
         int auraSecondary = 0xFF38BDF8;
         int auraStyle = 0;
+        double pulse = 0.84 + 0.16 * Math.sin(t * 3.2);
         if (hasAura) {
             switch (auraId) {
                 case "dragon_void"   -> { auraPrimary = 0xFFA855F7; auraSecondary = 0xFFEC4899; auraStyle = 1; }
@@ -453,137 +434,121 @@ public final class MinevexUiDraw {
                 case "sakura_bloom"  -> { auraPrimary = 0xFFF472B6; auraSecondary = 0xFFFDE68A; auraStyle = 5; }
                 default              -> { auraPrimary = 0xFFC084FC; auraSecondary = 0xFF38BDF8; auraStyle = 0; }
             }
-            drawSmoothGlowRing(ctx, cx, feetY + 1, 10 * s + 10, 5, auraPrimary, auraSecondary, false);
-            drawAuraRibbons(ctx, cx, feetY - 2, headY + 6, 9 * s + 9, t, rad, auraPrimary, auraSecondary, auraStyle, false);
+            drawSmoothGlowRing(ctx, cx, feetY + 1, 10 * s + 11, 5, auraPrimary, auraSecondary, pulse, false);
+            drawAuraRibbons(ctx, cx, feetY - 2, headY + 5, 9 * s + 9, t, rad, auraPrimary, auraSecondary, auraStyle, false);
             if (auraStyle != 1 && auraStyle != 4) {
                 int haloY = headY - 7 + (int) Math.round(Math.sin(t * 2.4) * 1.4);
-                drawSmoothGlowRing(ctx, cx, haloY, 6 * s + 3, 3, auraPrimary, 0xFFFFFFFF, false);
+                drawSmoothGlowRing(ctx, cx, haloY, 6 * s + 3, 3, auraPrimary, 0xFFFFFFFF, pulse, false);
             }
+            drawAuraShards(ctx, cx, feetY, headY, 9 * s + 11, t, rad, auraPrimary, auraSecondary, false);
         }
 
-        if (capeTex != null && !showBack) {
-            int capeW = Math.max(3, (int) Math.round(10 * s * Math.max(0.32, absCos)));
-            int capeH = (int) Math.round(16 * s * 0.96);
-            int shiftX = (int) Math.round(-sinY * 6.0 * s);
-            drawWavingCape(ctx, capeTex, cx - capeW / 2 + shiftX, bodyY + 1, capeW, capeH, t, s, false);
+        // True 3D orthographic projection with exact shared vertices & back-to-front painter's sorting.
+        int capeX1 = cx + (int) Math.round((-4.4 * cosY - 2.35 * sinY) * s);
+        int capeX2 = cx + (int) Math.round(( 4.4 * cosY - 2.35 * sinY) * s);
+        int capeLeft = Math.min(capeX1, capeX2);
+        int capeW = Math.max(0, Math.abs(capeX2 - capeX1));
+        int capeH = (int) Math.round(16 * s * 0.96);
+
+        if (capeTex != null && !showBack && capeW >= 2) {
+            drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, false);
         }
 
         if (skinTex != null) {
-            int legW1 = Math.max(1, bodyFrontW / 2);
-            int legW2 = Math.max(1, bodyFrontW - legW1);
-            int armW = Math.max(2, armFrontW);
-            int rightArmX = bodyFrontX - armW;
-            int leftArmX  = bodyFrontX + bodyFrontW;
-
-            if (!showBack) {
-                if (sideOnRight) {
-                    drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 36, 52, 4, 12);
-                    drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 52, 52, 4, 12);
-                    if (armSideW > 0) {
-                        drawSkinRect(ctx, skinTex, leftArmX + armW, bodyY, armSideW, armH, 40, 52, 4, 12);
-                        ctx.fill(leftArmX + armW, bodyY, leftArmX + armW + armSideW, bodyY + armH, 0x36000000);
-                    }
-                } else {
-                    drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 44, 20, 4, 12);
-                    drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 44, 36, 4, 12);
-                    if (armSideW > 0) {
-                        drawSkinRect(ctx, skinTex, rightArmX - armSideW, bodyY, armSideW, armH, 40, 20, 4, 12);
-                        ctx.fill(rightArmX - armSideW, bodyY, rightArmX, bodyY + armH, 0x36000000);
-                    }
-                }
-
-                drawSkinRect(ctx, skinTex, bodyFrontX, legY, legW1, legH, 4, 20, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX + legW1, legY, legW2, legH, 20, 52, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX, legY, legW1, legH, 4, 36, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX + legW1, legY, legW2, legH, 4, 52, 4, 12);
-                if (bodySideW > 0) {
-                    drawSkinRect(ctx, skinTex, bodySideX, legY, bodySideW, legH, sideOnRight ? 24 : 0, sideOnRight ? 52 : 20, 4, 12);
-                    ctx.fill(bodySideX, legY, bodySideX + bodySideW, legY + legH, 0x34000000);
-                }
-
-                drawSkinRect(ctx, skinTex, bodyFrontX, bodyY, bodyFrontW, bodyH, 20, 20, 8, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX, bodyY, bodyFrontW, bodyH, 20, 36, 8, 12);
-                if (bodySideW > 0) {
-                    drawSkinRect(ctx, skinTex, bodySideX, bodyY, bodySideW, bodyH, sideOnRight ? 28 : 16, 20, 4, 12);
-                    drawSkinRect(ctx, skinTex, bodySideX, bodyY, bodySideW, bodyH, sideOnRight ? 28 : 16, 36, 4, 12);
-                    ctx.fill(bodySideX, bodyY, bodySideX + bodySideW, bodyY + bodyH, 0x30000000);
-                }
-
-                if (sideOnRight) {
-                    drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 44, 20, 4, 12);
-                    drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 44, 36, 4, 12);
-                } else {
-                    drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 36, 52, 4, 12);
-                    drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 52, 52, 4, 12);
-                }
-
-                drawSkinRect(ctx, skinTex, headFrontX, headY, headFrontW, headH, 8, 8, 8, 8);
-                drawSkinRect(ctx, skinTex, headFrontX - 1, headY - 1, headFrontW + 2, headH + 2, 40, 8, 8, 8);
-                if (headSideW > 0) {
-                    int su = sideOnRight ? 16 : 0;
-                    drawSkinRect(ctx, skinTex, headSideX, headY, headSideW, headH, su, 8, 8, 8);
-                    drawSkinRect(ctx, skinTex, headSideX, headY - 1, headSideW, headH + 2, su + 32, 8, 8, 8);
-                    ctx.fill(headSideX, headY, headSideX + headSideW, headY + headH, 0x30000000);
-                }
+            boolean leftCloser = sinY < 0.0;
+            // 1. Far arm
+            if (leftCloser) {
+                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, -6.0, 0.0, 4, armH, 4,
+                        44, 20, 44, 36, 52, 20, 52, 36, 48, 20, 48, 36, 40, 20, 40, 36, false);
             } else {
-                drawSkinRect(ctx, skinTex, bodyFrontX, legY, legW1, legH, 28, 52, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX + legW1, legY, legW2, legH, 12, 20, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX, legY, legW1, legH, 12, 52, 4, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX + legW1, legY, legW2, legH, 12, 36, 4, 12);
-                if (bodySideW > 0) {
-                    drawSkinRect(ctx, skinTex, bodySideX, legY, bodySideW, legH, sideOnRight ? 0 : 24, sideOnRight ? 20 : 52, 4, 12);
-                    ctx.fill(bodySideX, legY, bodySideX + bodySideW, legY + legH, 0x34000000);
-                }
-
-                drawSkinRect(ctx, skinTex, bodyFrontX, bodyY, bodyFrontW, bodyH, 32, 20, 8, 12);
-                drawSkinRect(ctx, skinTex, bodyFrontX, bodyY, bodyFrontW, bodyH, 32, 36, 8, 12);
-                if (bodySideW > 0) {
-                    drawSkinRect(ctx, skinTex, bodySideX, bodyY, bodySideW, bodyH, sideOnRight ? 16 : 28, 20, 4, 12);
-                    ctx.fill(bodySideX, bodyY, bodySideX + bodySideW, bodyY + bodyH, 0x30000000);
-                }
-
-                drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 44, 52, 4, 12);
-                drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 52, 20, 4, 12);
-                drawSkinRect(ctx, skinTex, rightArmX, bodyY, armW, armH, 60, 52, 4, 12);
-                drawSkinRect(ctx, skinTex, leftArmX, bodyY, armW, armH, 52, 36, 4, 12);
-
-                drawSkinRect(ctx, skinTex, headFrontX, headY, headFrontW, headH, 24, 8, 8, 8);
-                drawSkinRect(ctx, skinTex, headFrontX - 1, headY - 1, headFrontW + 2, headH + 2, 56, 8, 8, 8);
-                if (headSideW > 0) {
-                    int su = sideOnRight ? 0 : 16;
-                    drawSkinRect(ctx, skinTex, headSideX, headY, headSideW, headH, su, 8, 8, 8);
-                    drawSkinRect(ctx, skinTex, headSideX, headY - 1, headSideW, headH + 2, su + 32, 8, 8, 8);
-                    ctx.fill(headSideX, headY, headSideX + headSideW, headY + headH, 0x30000000);
-                }
+                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 6.0, 0.0, 4, armH, 4,
+                        36, 52, 52, 52, 44, 52, 60, 52, 40, 52, 56, 52, 32, 52, 48, 52, false);
             }
-        }
-
-        if (capeTex != null && showBack) {
-            int capeW = Math.max(4, (int) Math.round(10 * s * Math.max(0.38, absCos)));
-            int capeH = (int) Math.round(16 * s * 0.98);
-            drawWavingCape(ctx, capeTex, cx - capeW / 2, bodyY + 1, capeW, capeH, t, s, true);
+            // 2. Far leg then near leg
+            if (leftCloser) {
+                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, -2.0, 0.0, 4, legH, 4,
+                        4, 20, 4, 36, 12, 20, 12, 36, 8, 20, 8, 36, 0, 20, 0, 36, false);
+                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
+                        20, 52, 4, 52, 28, 52, 12, 52, 24, 52, 8, 52, 16, 52, 0, 52, false);
+            } else {
+                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
+                        20, 52, 4, 52, 28, 52, 12, 52, 24, 52, 8, 52, 16, 52, 0, 52, false);
+                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, -2.0, 0.0, 4, legH, 4,
+                        4, 20, 4, 36, 12, 20, 12, 36, 8, 20, 8, 36, 0, 20, 0, 36, false);
+            }
+            // 3. Torso
+            drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 0.0, 0.0, 8, bodyH, 4,
+                    20, 20, 20, 36, 32, 20, 32, 36, 28, 20, 28, 36, 16, 20, 16, 36, false);
+            // 4. Cape on back (drawn cleanly on torso back, behind near arm when viewing sideways!)
+            if (capeTex != null && showBack && capeW >= 2) {
+                drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, true);
+            }
+            // 5. Near arm
+            if (leftCloser) {
+                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 6.0, 0.0, 4, armH, 4,
+                        36, 52, 52, 52, 44, 52, 60, 52, 40, 52, 56, 52, 32, 52, 48, 52, false);
+            } else {
+                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, -6.0, 0.0, 4, armH, 4,
+                        44, 20, 44, 36, 52, 20, 52, 36, 48, 20, 48, 36, 40, 20, 40, 36, false);
+            }
+            // 6. Head (with outer hat layer)
+            drawSkinBox3D(ctx, skinTex, cx, headY, s, cosY, sinY, 0.0, 0.0, 8, headH, 8,
+                    8, 8, 40, 8, 24, 8, 56, 8, 16, 8, 48, 8, 0, 8, 32, 8, true);
         }
 
         if (hasAura) {
-            drawSmoothGlowRing(ctx, cx, feetY + 1, 10 * s + 10, 5, auraPrimary, auraSecondary, true);
-            drawAuraRibbons(ctx, cx, feetY - 2, headY + 6, 9 * s + 9, t, rad, auraPrimary, auraSecondary, auraStyle, true);
+            drawSmoothGlowRing(ctx, cx, feetY + 1, 10 * s + 11, 5, auraPrimary, auraSecondary, pulse, true);
+            drawAuraRibbons(ctx, cx, feetY - 2, headY + 5, 9 * s + 9, t, rad, auraPrimary, auraSecondary, auraStyle, true);
             if (auraStyle != 1 && auraStyle != 4) {
                 int haloY = headY - 7 + (int) Math.round(Math.sin(t * 2.4) * 1.4);
-                drawSmoothGlowRing(ctx, cx, haloY, 6 * s + 3, 3, auraPrimary, 0xFFFFFFFF, true);
+                drawSmoothGlowRing(ctx, cx, haloY, 6 * s + 3, 3, auraPrimary, 0xFFFFFFFF, pulse, true);
             }
-            int spanH = Math.max(24, (feetY - headY) - 8);
-            for (int p = 0; p < 8; p++) {
-                double ang = t * 1.55 + rad + p * (Math.PI * 2.0 / 8.0);
-                double sinA = Math.sin(ang);
-                if (sinA < -0.15) continue;
-                int px = cx + (int) Math.round(Math.cos(ang) * (9 * s + 11 + (p % 2) * 4));
-                int py = headY + 4 + (int) Math.round(((t * 15.0 + p * 17.0) % spanH));
-                int col = (p % 2 == 0) ? auraPrimary : auraSecondary;
-                int glow = (0x44 << 24) | (col & 0xFFFFFF);
-                ctx.fill(px - 1, py - 2, px + 2, py + 3, glow);
-                ctx.fill(px - 2, py - 1, px + 3, py + 2, glow);
-                ctx.fill(px, py - 1, px + 1, py + 2, col);
-                ctx.fill(px - 1, py, px + 2, py + 1, 0xEEFFFFFF);
+            drawAuraShards(ctx, cx, feetY, headY, 9 * s + 11, t, rad, auraPrimary, auraSecondary, true);
+        }
+    }
+
+    private static void drawSkinBox3D(GuiGraphicsExtractor ctx, Identifier tex, int cx, int topY, int s,
+                                      double cosY, double sinY, double bx, double bz, int wUnits, int hPx, int dUnits,
+                                      int fU, int fV, int fOU, int fOV,
+                                      int bU, int bV, int bOU, int bOV,
+                                      int lU, int lV, int lOU, int lOV,
+                                      int rU, int rV, int rOU, int rOV, boolean inflateHat) {
+        double hw = wUnits * 0.5;
+        double hd = dUnits * 0.5;
+        int rh = Math.max(1, hPx / s);
+        int hatPad = inflateHat ? 1 : 0;
+
+        // Visible Z face (front +Z if cosY >= 0, back -Z if cosY < 0)
+        double zFace = (cosY >= 0.0) ? (bz + hd) : (bz - hd);
+        int fx1 = cx + (int) Math.round(((bx - hw) * cosY + zFace * sinY) * s);
+        int fx2 = cx + (int) Math.round(((bx + hw) * cosY + zFace * sinY) * s);
+        int fLeft = Math.min(fx1, fx2);
+        int fW = Math.abs(fx2 - fx1);
+        if (fW > 0) {
+            int u = (cosY >= 0.0) ? fU : bU;
+            int v = (cosY >= 0.0) ? fV : bV;
+            int ou = (cosY >= 0.0) ? fOU : bOU;
+            int ov = (cosY >= 0.0) ? fOV : bOV;
+            drawSkinRect(ctx, tex, fLeft, topY, fW, hPx, u, v, wUnits, rh);
+            drawSkinRect(ctx, tex, fLeft - hatPad, topY - hatPad, fW + hatPad * 2, hPx + hatPad * 2, ou, ov, wUnits, rh);
+        }
+
+        // Visible X side face (+X left side if sinY > 0, -X right side if sinY < 0)
+        if (Math.abs(sinY) > 0.02) {
+            boolean showLeft = sinY > 0.0;
+            double xSide = showLeft ? (bx + hw) : (bx - hw);
+            int sx1 = cx + (int) Math.round((xSide * cosY + (bz - hd) * sinY) * s);
+            int sx2 = cx + (int) Math.round((xSide * cosY + (bz + hd) * sinY) * s);
+            int sLeft = Math.min(sx1, sx2);
+            int sW = Math.abs(sx2 - sx1);
+            if (sW > 0) {
+                int su = showLeft ? lU : rU;
+                int sv = showLeft ? lV : rV;
+                int sou = showLeft ? lOU : rOU;
+                int sov = showLeft ? lOV : rOV;
+                drawSkinRect(ctx, tex, sLeft, topY, sW, hPx, su, sv, dUnits, rh);
+                drawSkinRect(ctx, tex, sLeft, topY - hatPad, sW, hPx + hatPad * 2, sou, sov, dUnits, rh);
+                ctx.fill(sLeft, topY, sLeft + sW, topY + hPx, 0x2A000000);
             }
         }
     }
@@ -594,75 +559,85 @@ public final class MinevexUiDraw {
     }
 
     private static void drawWavingCape(GuiGraphicsExtractor ctx, Identifier capeTex, int x, int y, int w, int h, double t, int s, boolean fullBack) {
-        int strips = 8;
-        int prevY = y;
-        for (int i = 0; i < strips; i++) {
-            int nextY = y + ((i + 1) * h) / strips;
-            int sh = Math.max(1, nextY - prevY);
-            double frac = (i + 0.5) / strips;
-            int waveX = (int) Math.round(Math.sin(t * 2.8 - frac * 2.2) * frac * (fullBack ? 2.2 : 1.8));
-            int spread = fullBack ? (int) Math.round(frac * s * 0.7) : 0;
-            float v0 = 2.0f + (i * 32.0f) / strips;
-            int vh = Math.max(1, Math.round(32.0f / strips));
-            ctx.blit(RenderPipelines.GUI_TEXTURED, capeTex, x + waveX - spread, prevY, 2.0f, v0, w + spread * 2, sh, 20, vh, 128, 64);
-            if (!fullBack) {
-                ctx.fill(x + waveX, prevY, x + waveX + w, prevY + sh, 0x26000000);
-            } else if (i >= 6) {
-                ctx.fill(x + waveX - spread, prevY, x + waveX + w + spread, prevY + sh, 0x1A000000);
-            }
-            prevY = nextY;
+        if (w <= 0 || h <= 0) return;
+        // Single crisp unbroken quad (no horizontal strip stair-stepping across the cape emblem)
+        ctx.blit(RenderPipelines.GUI_TEXTURED, capeTex, x, y, 2.0f, 2.0f, w, h, 20, 32, 128, 64);
+        if (!fullBack) {
+            ctx.fill(x, y, x + w, y + h, 0x26000000);
+        } else {
+            ctx.fillGradient(x, y + (h * 2) / 3, x + w, y + h, 0x00000000, 0x28000000);
         }
     }
 
-    private static void drawSmoothGlowRing(GuiGraphicsExtractor ctx, int cx, int cy, int rx, int ry, int outerCol, int coreCol, boolean frontHalf) {
-        int steps = 112;
-        int bloom = (0x24 << 24) | (outerCol & 0xFFFFFF);
-        int mid   = ((frontHalf ? 0x62 : 0x38) << 24) | (outerCol & 0xFFFFFF);
-        int core  = ((frontHalf ? 0xCC : 0x66) << 24) | (coreCol & 0xFFFFFF);
+    private static void drawGlowOrb(GuiGraphicsExtractor ctx, int cx, int cy, int r, int argb) {
+        if (r <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
+        ctx.blit(RenderPipelines.GUI_TEXTURED, AURA_GLOW, cx - r, cy - r, 0.0f, 0.0f, r * 2, r * 2, 64, 64, 64, 64, argb);
+    }
+
+    private static void drawSmoothGlowRing(GuiGraphicsExtractor ctx, int cx, int cy, int rx, int ry, int outerCol, int coreCol, double pulse, boolean frontHalf) {
+        int steps = 128;
+        int outerA = Math.max(8, Math.min(255, (int) Math.round((frontHalf ? 54 : 30) * pulse)));
+        int coreA  = Math.max(12, Math.min(255, (int) Math.round((frontHalf ? 155 : 85) * pulse)));
+        int bloomArgb = (outerA << 24) | (outerCol & 0xFFFFFF);
+        int coreArgb  = (coreA << 24) | (coreCol & 0xFFFFFF);
         for (int i = 0; i < steps; i++) {
             double a = (i / (double) steps) * Math.PI * 2.0;
             double sinA = Math.sin(a);
             if (frontHalf ? (sinA < 0.0) : (sinA >= 0.0)) continue;
             int px = cx + (int) Math.round(Math.cos(a) * rx);
             int py = cy + (int) Math.round(sinA * ry);
-            ctx.fill(px - 2, py - 2, px + 3, py + 3, bloom);
-            ctx.fill(px - 1, py - 1, px + 2, py + 2, mid);
-            ctx.fill(px, py, px + 2, py + 1, core);
+            drawGlowOrb(ctx, px, py, 7, bloomArgb);
+            drawGlowOrb(ctx, px, py, 4, coreArgb);
         }
     }
 
     private static void drawAuraRibbons(GuiGraphicsExtractor ctx, int cx, int baseY, int topY, int rx,
                                         double t, double yawRad, int primary, int secondary, int style, boolean frontHalf) {
         int ribbons = (style == 1 || style == 2) ? 3 : 2;
-        int steps = 88;
+        int steps = 72;
         int span = Math.max(24, baseY - topY);
-        double speed = (style == 4) ? 3.0 : 1.75;
+        double speed = (style == 4) ? 3.2 : 1.85;
+        double waveTilt = (style == 2) ? 6.0 : 2.8;
         for (int arm = 0; arm < ribbons; arm++) {
             int col = (arm % 2 == 0) ? primary : secondary;
             int rgb = col & 0xFFFFFF;
+            int hotRgb = lerpColor(col, 0xFFFFFFFF, 0.55f) & 0xFFFFFF;
             double phase = t * speed + yawRad + arm * (Math.PI * 2.0 / ribbons);
-            double radius = rx + arm * 2.0;
+            double radius = rx + arm * 2.2;
             for (int i = 0; i < steps; i++) {
                 double frac = i / (double) (steps - 1);
                 double fade = Math.sin(frac * Math.PI);
-                if (fade < 0.06) continue;
-                double a = phase + frac * Math.PI * 1.55;
+                if (fade < 0.05) continue;
+                double a = phase + frac * Math.PI * 1.45;
                 double sinA = Math.sin(a);
                 if (frontHalf ? (sinA < 0.0) : (sinA >= 0.0)) continue;
 
-                double r = radius + Math.sin(phase + frac * 5.0) * 2.5;
-                if (style == 4) r += Math.sin(frac * 24.0 + phase * 8.0) * 2.2;
+                double r = radius + Math.sin(phase + frac * 5.0) * 2.4;
+                if (style == 4) r += Math.sin(frac * 27.0 + phase * 9.0) * 2.5;
                 int px = cx + (int) Math.round(Math.cos(a) * r);
-                int py = baseY - (int) Math.round(frac * span) + (int) Math.round(sinA * 5.5);
+                int py = baseY - (int) Math.round(frac * span) + (int) Math.round(Math.sin(a * 2.0) * waveTilt + sinA * 4.5);
 
-                int aBloom = Math.max(8, (int) Math.round((frontHalf ? 38 : 20) * fade));
-                int aMid   = Math.max(12, (int) Math.round((frontHalf ? 115 : 58) * fade));
-                int aCore  = Math.max(18, (int) Math.round((frontHalf ? 220 : 105) * fade));
-
-                ctx.fill(px - 2, py - 2, px + 3, py + 3, (aBloom << 24) | rgb);
-                ctx.fill(px - 1, py - 1, px + 2, py + 2, (aMid << 24) | rgb);
-                ctx.fill(px, py, px + 2, py + 1, (aCore << 24) | (lerpColor(col, 0xFFFFFFFF, 0.45f) & 0xFFFFFF));
+                int aBloom = Math.max(6, (int) Math.round((frontHalf ? 58 : 30) * fade));
+                int aCore  = Math.max(12, (int) Math.round((frontHalf ? 175 : 90) * fade));
+                drawGlowOrb(ctx, px, py, 6, (aBloom << 24) | rgb);
+                drawGlowOrb(ctx, px, py, 3, (aCore << 24) | hotRgb);
             }
+        }
+    }
+
+    private static void drawAuraShards(GuiGraphicsExtractor ctx, int cx, int feetY, int headY, int rx,
+                                       double t, double yawRad, int primary, int secondary, boolean frontHalf) {
+        int spanH = Math.max(24, (feetY - headY) - 6);
+        for (int p = 0; p < 12; p++) {
+            double ang = t * 1.55 + yawRad + p * (Math.PI * 2.0 / 12.0);
+            double sinA = Math.sin(ang);
+            if (frontHalf ? (sinA < 0.0) : (sinA >= 0.0)) continue;
+            int px = cx + (int) Math.round(Math.cos(ang) * (rx + (p % 2) * 4));
+            int py = feetY - 4 - (int) Math.round(((t * 16.0 + p * 17.0) % spanH));
+            int col = (p % 2 == 0) ? primary : secondary;
+            int rgb = col & 0xFFFFFF;
+            drawGlowOrb(ctx, px, py, 5, ((frontHalf ? 0x66 : 0x38) << 24) | rgb);
+            drawGlowOrb(ctx, px, py, 2, ((frontHalf ? 0xEE : 0x88) << 24) | 0xFFFFFF);
         }
     }
 

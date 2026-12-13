@@ -123,8 +123,8 @@ export default function HomePage({
         </div>
       )}
 
-      {/* Ultra-Clean Lower-Left Hero (No Active Instance, No Server IP, No RAM/Renderer/Ready, Neutral Fabric) */}
-      <div className="relative z-20 max-w-lg space-y-2.5">
+      {/* Ultra-Clean Lower-Left Hero (padded right of the left vertical glass dock so profile title is never covered) */}
+      <div className="relative z-20 max-w-xl space-y-2.5 pl-[88px]">
         <div className="relative flex items-center gap-3">
           <h1 className="max-w-[380px] truncate text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_6px_26px_rgba(0,0,0,0.58)] sm:text-[46px] sm:leading-[1.06]">
             {activeProfile?.name || `Minevex ${mcVersion}`}

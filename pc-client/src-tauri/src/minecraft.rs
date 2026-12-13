@@ -1331,12 +1331,11 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
   }},
   "performance": {{
     "chunk_builder_threads": {},
-    "chunk_build_defer_mode": "ALWAYS",
     "animate_only_visible_textures": true,
     "use_entity_culling": true,
-    "use_fog_occlusion": true,
+    "use_fog_occlusion": false,
     "use_block_face_culling": true,
-    "use_no_error_g_l_context": true,
+    "use_no_error_g_l_context": false,
     "quad_splitting_mode": "OFF"
   }},
   "advanced": {{

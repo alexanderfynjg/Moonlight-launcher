@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Blocks,
-  Box,
-  FolderArchive,
   FolderOpen,
-  Globe,
-  Image as ImageIcon,
   Layers,
   Package,
-  Sparkles,
   Upload,
 } from 'lucide-react'
 import type { ProfileRecord } from '../../shared/types'
@@ -172,8 +166,6 @@ export default function ImportsPage({
       title: 'Minecraft Worlds',
       subtitle: 'Singleplayer saves (.zip or world folder)',
       target: 'saves/',
-      icon: Globe,
-      iconColor: '#34D399',
       bg: importBgWorlds,
       badge: 'Offline Fast Copy',
       actions: (
@@ -203,8 +195,6 @@ export default function ImportsPage({
       title: 'Shader Packs',
       subtitle: 'Iris / OptiFine shaders (.zip)',
       target: 'shaderpacks/',
-      icon: Sparkles,
-      iconColor: '#FBBF24',
       bg: importBgShaders,
       badge: `${counts.shader} installed`,
       actions: (
@@ -224,8 +214,6 @@ export default function ImportsPage({
       title: 'Texture / Resource Packs',
       subtitle: 'PvP packs, 16x/32x textures, audio packs (.zip)',
       target: 'resourcepacks/',
-      icon: ImageIcon,
-      iconColor: '#38BDF8',
       bg: importBgTextures,
       badge: `${counts.resourcepack} installed`,
       actions: (
@@ -245,8 +233,6 @@ export default function ImportsPage({
       title: 'Litematica & Schematics',
       subtitle: 'Builds for Litematica, WorldEdit, Axiom (.litematic, .schem)',
       target: 'schematics/',
-      icon: Box,
-      iconColor: '#22D3EE',
       bg: importBgSchematics,
       badge: `${counts.schematic} installed`,
       actions: (
@@ -266,8 +252,6 @@ export default function ImportsPage({
       title: 'Fabric Mods',
       subtitle: 'Add custom client or optimization mods (.jar)',
       target: 'mods/',
-      icon: Blocks,
-      iconColor: '#C084FC',
       bg: importBgMods,
       badge: `${counts.mod} installed`,
       actions: (
@@ -287,8 +271,6 @@ export default function ImportsPage({
       title: 'Modpacks',
       subtitle: 'Import full Modrinth or ZIP modpacks (.mrpack, .zip)',
       target: 'profiles/',
-      icon: FolderArchive,
-      iconColor: '#A78BFA',
       bg: importBgControls,
       badge: 'New Profile',
       actions: (
@@ -364,7 +346,6 @@ export default function ImportsPage({
       {/* Category Cards Grid with Generated Minecraft Artwork Backgrounds */}
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
         {visibleCards.map(card => {
-          const Icon = card.icon
           return (
             <div
               key={card.id}
@@ -384,14 +365,8 @@ export default function ImportsPage({
                 }}
               />
 
-              {/* Top Row: Crisp Icon Badge + Status Tag */}
-              <div className="relative z-10 flex items-center justify-between p-3.5">
-                <div
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.18] bg-[#0C0C10]/80 backdrop-blur-md"
-                  style={{ color: card.iconColor }}
-                >
-                  <Icon size={18} />
-                </div>
+              {/* Top Row: Status Tag */}
+              <div className="relative z-10 flex items-center justify-end p-3.5">
                 <span className="shrink-0 rounded-full border border-white/[0.15] bg-[#0C0C10]/75 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#E4E4E7] backdrop-blur-md">
                   {card.badge}
                 </span>

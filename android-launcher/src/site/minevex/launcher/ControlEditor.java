@@ -330,6 +330,9 @@ public final class ControlEditor {
     private final SparseBooleanArray swipeActivePointers = new SparseBooleanArray();
     private final SparseArray<Def> lastSwipeToggleDef = new SparseArray<Def>();
     private final Map<String, Integer> heldRefCounts = new HashMap<String, Integer>();
+    // Per-keycode active hold count so overlapping multi-key buttons (e.g. Crystal PvP 3:[51,RMB] -> 4:[52,RMB])
+    // never cancel each other's shared mouse button or trigger Minecraft's 200ms right-click hold delay.
+    private final android.util.SparseIntArray keyHoldCounts = new android.util.SparseIntArray();
     private final int[] tmpLoc = new int[2];
 
     private String selectedId;
@@ -676,7 +679,7 @@ public final class ControlEditor {
     private float resolvedAlpha(Def d) {
         if (d == null) return 1f;
         float o = Math.max(0f, Math.min(1f, d.opacity));
-        if (o <= 0.005f) return editMode ? 0.18f : 0f;
+        if (o <= 0.005f) return editMode ? 0.58f : 0f;
         return o;
     }
 
@@ -695,6 +698,11 @@ public final class ControlEditor {
             tv.setTextSize(sp);
             if (!editMode && d.opacity <= 0.005f) {
                 v.setBackground(null);
+            } else if (editMode && d.opacity <= 0.005f) {
+                int fill = ((d.bgColor >>> 24) < 0x30) ? 0x99161822 : d.bgColor;
+                int stroke = ((d.strokeColor >>> 24) < 0x40) ? 0xCC94A3B8 : d.strokeColor;
+                float sw = Math.max(1.2f, d.strokeWidthDp);
+                v.setBackground(UiKit.roundedStroke(act, fill, stroke, d.cornerRadiusDp, sw));
             } else {
                 v.setBackground(UiKit.roundedStroke(act, d.bgColor, d.strokeColor,
                     d.cornerRadiusDp, d.strokeWidthDp));
@@ -1054,47 +1062,60 @@ public final class ControlEditor {
 
     private void buildPanel() {
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
-        int w = Math.min(UiKit.dp(act, 256), Math.round(dm.widthPixels * 0.38f));
+        int w = Math.min(UiKit.dp(act, 260), Math.round(dm.widthPixels * 0.36f));
         panelWidthPx = w;
         panel = new FrameLayout(act);
         panel.setFocusableInTouchMode(true);
         panel.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
-        panel.setBackground(UiKit.rounded(act, 0xF00B1020, UiKit.ACCENT, 12));
+        // Translucent frosted glass matching the Minevex PC & Mobile glass docks
+        panel.setBackground(UiKit.roundedStroke(act, 0xDC101014, 0x32FFFFFF, 16f, 1f));
+        panel.setElevation(UiKit.dp(act, 10));
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout hdr = new LinearLayout(act);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 8), UiKit.dp(act, 8), UiKit.dp(act, 6));
-        TextView title = UiKit.text(act, "Controls", 13f, UiKit.TEXT, true);
+        hdr.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10), UiKit.dp(act, 10), UiKit.dp(act, 8));
+        TextView title = UiKit.text(act, "Controls", 13.5f, 0xFFFFFFFF, true);
         hdr.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView flipBtn = pill("Flip Side", new FlipSideClick());
+        TextView flipBtn = pill("Flip", new FlipSideClick());
         hdr.addView(flipBtn);
         col.addView(hdr, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        View hdrDiv = new View(act);
+        hdrDiv.setBackgroundColor(0x1FFFFFFF);
+        col.addView(hdrDiv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 1)));
+
         props = new LinearLayout(act);
         props.setOrientation(LinearLayout.VERTICAL);
+        props.setPadding(0, UiKit.dp(act, 4), 0, UiKit.dp(act, 8));
         ScrollView sv = new ScrollView(act);
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(props, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        View footDiv = new View(act);
+        footDiv.setBackgroundColor(0x1FFFFFFF);
+        col.addView(footDiv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 1)));
 
         LinearLayout actions = new LinearLayout(act);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER);
-        actions.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 6), UiKit.dp(act, 8), UiKit.dp(act, 8));
+        actions.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8), UiKit.dp(act, 10), UiKit.dp(act, 10));
         TextView saveOnlyBtn = UiKit.text(act, "Save", 12.5f, Color.WHITE, true);
         saveOnlyBtn.setGravity(Gravity.CENTER);
-        saveOnlyBtn.setBackground(UiKit.accentBtnBg(act));
-        saveOnlyBtn.setTextColor(UiKit.ON_ACCENT);
-        saveOnlyBtn.setPadding(UiKit.dp(act, 24), UiKit.dp(act, 9), UiKit.dp(act, 24), UiKit.dp(act, 9));
+        saveOnlyBtn.setBackground(UiKit.roundedStroke(act, 0xFF7C3AED, 0x44FFFFFF, 10f, 1f));
+        saveOnlyBtn.setTextColor(0xFFFFFFFF);
+        saveOnlyBtn.setPadding(UiKit.dp(act, 20), UiKit.dp(act, 9), UiKit.dp(act, 20), UiKit.dp(act, 9));
         saveOnlyBtn.setOnClickListener(new SaveExitClick());
+        UiKit.attachSpringTouch(saveOnlyBtn);
         actions.addView(saveOnlyBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         panel.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START | Gravity.FILL_VERTICAL);
-        int m = UiKit.dp(act, 6);
+        int m = UiKit.dp(act, 8);
         lp.topMargin = m;
         lp.bottomMargin = m;
         root.addView(panel, lp);
@@ -1110,13 +1131,13 @@ public final class ControlEditor {
         if (props == null) return;
         props.removeAllViews();
 
-        // Active Control Layout switcher strip (switch or create multiple saved layouts without losing controls)
+        // Active Control Layout switcher strip (frosted glass surface)
         LinearLayout layoutStrip = new LinearLayout(act);
         layoutStrip.setOrientation(LinearLayout.HORIZONTAL);
         layoutStrip.setGravity(Gravity.CENTER_VERTICAL);
-        layoutStrip.setBackground(UiKit.rounded(act, 0xFF151229, 0xFF5B21B6, 8));
-        layoutStrip.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 5), UiKit.dp(act, 6), UiKit.dp(act, 5));
-        TextView layoutLbl = UiKit.text(act, getActiveLayoutName(), 10.5f, 0xFFE9D5FF, true);
+        layoutStrip.setBackground(UiKit.roundedStroke(act, 0x1EFFFFFF, 0x2EFFFFFF, 10f, 1f));
+        layoutStrip.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 6), UiKit.dp(act, 6), UiKit.dp(act, 6));
+        TextView layoutLbl = UiKit.text(act, getActiveLayoutName(), 10.5f, 0xFFF3F4F6, true);
         layoutLbl.setSingleLine(true);
         layoutLbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
         layoutStrip.addView(layoutLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1131,36 +1152,42 @@ public final class ControlEditor {
         lsLp.leftMargin = UiKit.dp(act, 10);
         lsLp.rightMargin = UiKit.dp(act, 10);
         lsLp.topMargin = UiKit.dp(act, 4);
-        lsLp.bottomMargin = UiKit.dp(act, 4);
+        lsLp.bottomMargin = UiKit.dp(act, 6);
         props.addView(layoutStrip, lsLp);
 
         LinearLayout addRow = new LinearLayout(act);
         addRow.setOrientation(LinearLayout.HORIZONTAL);
-        addRow.addView(pill("+ Key", new AddButtonClick()));
-        addRow.addView(pill("+ Drawer", new AddDrawerClick()));
-        addRow.addView(pill("+ Stick", new AddJoystickClick()));
+        LinearLayout.LayoutParams eqLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        eqLp.leftMargin = UiKit.dp(act, 2); eqLp.rightMargin = UiKit.dp(act, 2);
+        TextView addKeyBtn = pill("+ Key", new AddButtonClick());
+        TextView addDrwBtn = pill("+ Drawer", new AddDrawerClick());
+        TextView addStkBtn = pill("+ Stick", new AddJoystickClick());
+        addRow.addView(addKeyBtn, eqLp);
+        addRow.addView(addDrwBtn, new LinearLayout.LayoutParams(eqLp));
+        addRow.addView(addStkBtn, new LinearLayout.LayoutParams(eqLp));
         props.addView(wrap(addRow));
 
         final Def d = find(selectedId);
         if (d == null) {
             TextView hint = UiKit.text(act,
                 "Tap any key on screen to move, remap, resize, or delete it.",
-                10.5f, UiKit.MUTED, false);
-            hint.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 8), UiKit.dp(act, 12), UiKit.dp(act, 8));
+                10.5f, 0xFFA1A1AA, false);
+            hint.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10), UiKit.dp(act, 12), UiKit.dp(act, 8));
             props.addView(hint);
             return;
         }
 
-        section("Selected: " + d.name);
+        section("Selected · " + (d.name != null && d.name.length() > 0 ? d.name : "Key"));
 
-        // Prominent quick Delete & Clone bar right at the top so removing any key takes 1 tap.
+        // Balanced Delete & Clone action bar
         LinearLayout topActions = new LinearLayout(act);
         topActions.setOrientation(LinearLayout.HORIZONTAL);
         TextView delBtn = pill("Delete Key", new DeleteClick(d));
-        delBtn.setBackground(UiKit.rounded(act, 0xFF3F1219, 0xFFEF4444, 8));
-        delBtn.setTextColor(0xFFFCA5A5);
-        topActions.addView(delBtn);
-        topActions.addView(pill("Clone", new CloneClick(d)));
+        delBtn.setBackground(UiKit.roundedStroke(act, 0x557F1D1D, 0x88F87171, 9f, 1f));
+        delBtn.setTextColor(0xFFFECACA);
+        TextView clnBtn = pill("Clone", new CloneClick(d));
+        topActions.addView(delBtn, new LinearLayout.LayoutParams(eqLp));
+        topActions.addView(clnBtn, new LinearLayout.LayoutParams(eqLp));
         props.addView(wrap(topActions));
 
         final EditText nameEdit = new EditText(act);
@@ -1376,10 +1403,11 @@ public final class ControlEditor {
     }
 
     private TextView pill(String text, View.OnClickListener l) {
-        TextView t = UiKit.text(act, text, UiKit.TEXT_CAPTION_SP, UiKit.TEXT, true);
+        TextView t = UiKit.text(act, text, 10.5f, 0xFFF4F4F5, true);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(UiKit.ghostBtnBg(act));
-        t.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8), UiKit.dp(act, 10), UiKit.dp(act, 8));
+        t.setSingleLine(true);
+        t.setBackground(UiKit.roundedStroke(act, 0x24FFFFFF, 0x2EFFFFFF, 9f, 1f));
+        t.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 7), UiKit.dp(act, 9), UiKit.dp(act, 7));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = UiKit.dp(act, 3); lp.rightMargin = UiKit.dp(act, 3);
@@ -1638,12 +1666,21 @@ public final class ControlEditor {
             dp.updateFromScreen(rawX, rawY);
             return;
         }
-        if (!swipeActivePointers.get(pointerId, false)) return;
-
         Def current = activePointerDefs.get(pointerId);
         Def target = findControlAtScreen(rawX, rawY);
         boolean validTarget = (target != null && target.swipeable
                 && !TYPE_JOYSTICK.equals(target.type) && !TYPE_DRAWER.equals(target.type));
+
+        if (!swipeActivePointers.get(pointerId, false)) {
+            // Finger started on a non-swipeable button (e.g. Crystal PvP slot 3 with isSwipeable=false):
+            // if the finger slides directly onto a DIFFERENT swipeable button (e.g. slot 4 crystal),
+            // seamlessly release the previous button and engage swipe mode onto the target with zero delay.
+            if (validTarget && target != current) {
+                swipeActivePointers.put(pointerId, true);
+            } else {
+                return;
+            }
+        }
 
         if (!validTarget) {
             // Finger slid into the gap between buttons (or off a swipeable button):
@@ -1683,9 +1720,7 @@ public final class ControlEditor {
             activePointerDefs.remove(pointerId);
             releaseControlForPointer(pointerId, current);
         }
-        if (!isDefHeldByAnyPointer(target)) {
-            pressControlForPointer(pointerId, target);
-        }
+        pressControlForPointer(pointerId, target);
     }
 
     public void pointerUpOnControl(int pointerId) {
@@ -1734,10 +1769,15 @@ public final class ControlEditor {
                 if (d != null) {
                     send(d, false);
                     View v = views.get(d.id);
-                    if (v != null) v.setAlpha(Math.max(0.15f, Math.min(1f, d.opacity)));
+                    if (v != null) v.setAlpha(resolvedAlpha(d));
                 }
             }
         }
+        for (int i = 0; i < keyHoldCounts.size(); i++) {
+            int code = keyHoldCounts.keyAt(i);
+            if (keyHoldCounts.valueAt(i) > 0) sendCode(code, false);
+        }
+        keyHoldCounts.clear();
     }
 
     private final class ControlTouch implements View.OnTouchListener {
@@ -1866,17 +1906,70 @@ public final class ControlEditor {
     }
 
     private void send(Def d, boolean down) {
-        boolean hasKeyboard = (d.key1 == SPECIAL_KEY_KEYBOARD || d.key2 == SPECIAL_KEY_KEYBOARD
-                || d.key3 == SPECIAL_KEY_KEYBOARD || d.key4 == SPECIAL_KEY_KEYBOARD);
-        boolean hasGuiToggle = hasGuiToggleKey(d);
-        boolean hasOtherKey = (d.key1 >= 0 && d.key1 != SPECIAL_KEY_KEYBOARD && d.key1 != SPECIAL_KEY_TOGGLE_GUI)
-                || (d.key2 >= 0 && d.key2 != SPECIAL_KEY_KEYBOARD && d.key2 != SPECIAL_KEY_TOGGLE_GUI)
-                || (d.key3 >= 0 && d.key3 != SPECIAL_KEY_KEYBOARD && d.key3 != SPECIAL_KEY_TOGGLE_GUI)
-                || (d.key4 >= 0 && d.key4 != SPECIAL_KEY_KEYBOARD && d.key4 != SPECIAL_KEY_TOGGLE_GUI);
-        sendCode(d.key1, down);
-        sendCode(d.key2, down);
-        sendCode(d.key3, down);
-        sendCode(d.key4, down);
+        int[] raw = { d.key1, d.key2, d.key3, d.key4 };
+        boolean hasKeyboard = false;
+        boolean hasGuiToggle = false;
+        boolean hasOtherKey = false;
+        int[] unique = new int[4];
+        int uniqueCount = 0;
+        for (int i = 0; i < 4; i++) {
+            int c = raw[i];
+            if (c == SPECIAL_KEY_KEYBOARD) { hasKeyboard = true; continue; }
+            if (c == SPECIAL_KEY_TOGGLE_GUI) { hasGuiToggle = true; continue; }
+            if (c < 0) continue;
+            hasOtherKey = true;
+            boolean dup = false;
+            for (int j = 0; j < uniqueCount; j++) {
+                if (unique[j] == c) { dup = true; break; }
+            }
+            if (!dup) unique[uniqueCount++] = c;
+        }
+
+        if (down) {
+            // Keyboard keys FIRST (e.g. hotbar slot 3/4/6), then mouse clicks (LMB/RMB),
+            // so Minecraft always switches to the target slot BEFORE firing the click.
+            for (int i = 0; i < uniqueCount; i++) {
+                int c = unique[i];
+                if (c <= 4) continue;
+                int prev = keyHoldCounts.get(c, 0);
+                keyHoldCounts.put(c, prev + 1);
+                sendCode(c, true);
+            }
+            for (int i = 0; i < uniqueCount; i++) {
+                int c = unique[i];
+                if (c > 4) continue;
+                int prev = keyHoldCounts.get(c, 0);
+                // If another overlapping button already holds this mouse button (e.g. Crystal PvP 3->4),
+                // emit UP->DOWN immediately so Minecraft resets its 4-tick rightClickDelay to 0!
+                if (prev > 0) sendCode(c, false);
+                keyHoldCounts.put(c, prev + 1);
+                sendCode(c, true);
+            }
+        } else {
+            // Release mouse clicks FIRST, then keyboard keys, only sending UP when no other button holds the key.
+            for (int i = 0; i < uniqueCount; i++) {
+                int c = unique[i];
+                if (c > 4) continue;
+                int next = Math.max(0, keyHoldCounts.get(c, 0) - 1);
+                if (next == 0) {
+                    keyHoldCounts.delete(c);
+                    sendCode(c, false);
+                } else {
+                    keyHoldCounts.put(c, next);
+                }
+            }
+            for (int i = 0; i < uniqueCount; i++) {
+                int c = unique[i];
+                if (c <= 4) continue;
+                int next = Math.max(0, keyHoldCounts.get(c, 0) - 1);
+                if (next == 0) {
+                    keyHoldCounts.delete(c);
+                    sendCode(c, false);
+                } else {
+                    keyHoldCounts.put(c, next);
+                }
+            }
+        }
         if (hasGuiToggle && down && act != null) {
             act.toggleHideHud();
         }

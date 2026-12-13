@@ -25,6 +25,7 @@
     "InventoryScreenMixin",
     "InGameHudMixin",
     "ScreenBackdropMixin",
+    "ScreenDragReleaseMixin",
     "OptionsScreenMixin",
     "MultiplayerScreenMixin",
     "GameMenuScreenMixin",

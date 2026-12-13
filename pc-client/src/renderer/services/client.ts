@@ -263,6 +263,87 @@ export function avatarUrl(username: string, _uuid?: string, size = 64): string {
   return `https://mc-heads.net/avatar/${encodeURIComponent(clean)}/${size}`
 }
 
+const CUSTOM_SKIN_PNG_KEY = 'minevex_custom_skins_v1'
+const CUSTOM_SKIN_NAME_KEY = 'minevex_custom_skin_names_v1'
+const SKIN_HEAD_CACHE = new Map<string, string>()
+
+function readSkinStorageMap(key: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Extracts an 8x8 face + hat overlay from a 64x64 / 64x32 Minecraft skin data URL. */
+export function extractHeadFromSkinDataUrl(skinDataUrl: string, size = 64): Promise<string> {
+  const cacheKey = `${size}:${skinDataUrl.slice(0, 96)}:${skinDataUrl.length}`
+  const cached = SKIN_HEAD_CACHE.get(cacheKey)
+  if (cached) return Promise.resolve(cached)
+  return new Promise(resolve => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width
+        const h = img.naturalHeight || img.height
+        if (w < 32 || h < 32) { resolve(STEVE_FALLBACK_SVG); return }
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) { resolve(STEVE_FALLBACK_SVG); return }
+        ctx.imageSmoothingEnabled = false
+        const scale = w / 64
+        const s = Math.max(1, Math.round(8 * scale))
+        ctx.drawImage(img, Math.round(8 * scale), Math.round(8 * scale), s, s, 0, 0, size, size)
+        ctx.drawImage(img, Math.round(40 * scale), Math.round(8 * scale), s, s, 0, 0, size, size)
+        const out = canvas.toDataURL('image/png')
+        SKIN_HEAD_CACHE.set(cacheKey, out)
+        resolve(out)
+      } catch {
+        resolve(STEVE_FALLBACK_SVG)
+      }
+    }
+    img.onerror = () => resolve(STEVE_FALLBACK_SVG)
+    img.src = skinDataUrl
+  })
+}
+
+/** Resolves the effective skin head URL for an account, hooking custom uploaded PNG skins & Skin Studio picks. */
+export function resolveAccountAvatarAsync(username: string, uuid?: string, size = 64): Promise<string> {
+  const key = (username || 'Steve').trim().toLowerCase()
+  const customPng = readSkinStorageMap(CUSTOM_SKIN_PNG_KEY)[key]
+  if (customPng) {
+    return extractHeadFromSkinDataUrl(customPng, Math.max(32, size))
+  }
+  const customName = readSkinStorageMap(CUSTOM_SKIN_NAME_KEY)[key]
+  if (customName && customName.trim()) {
+    return Promise.resolve(avatarUrl(customName.trim(), undefined, size))
+  }
+  return Promise.resolve(avatarUrl(username, uuid, size))
+}
+
+/** Synchronous immediate fallback URL (checks saved custom skin username before falling back to account IGN). */
+export function resolveAccountAvatarSync(username: string, uuid?: string, size = 64): string {
+  const key = (username || 'Steve').trim().toLowerCase()
+  const customPng = readSkinStorageMap(CUSTOM_SKIN_PNG_KEY)[key]
+  if (customPng) {
+    const cacheKey = `${Math.max(32, size)}:${customPng.slice(0, 96)}:${customPng.length}`
+    const cached = SKIN_HEAD_CACHE.get(cacheKey)
+    if (cached) return cached
+  }
+  const customName = readSkinStorageMap(CUSTOM_SKIN_NAME_KEY)[key]
+  if (customName && customName.trim()) {
+    return avatarUrl(customName.trim(), undefined, size)
+  }
+  return avatarUrl(username, uuid, size)
+}
+
+export function notifySkinUpdated(): void {
+  window.dispatchEvent(new Event('minevex-skin-updated'))
+}
+
 export function bodyUrl(username: string, height = 200): string {
   const clean = (username || 'Steve').trim()
   return `https://mc-heads.net/body/${encodeURIComponent(clean)}/${height}`

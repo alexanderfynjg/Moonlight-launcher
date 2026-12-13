@@ -90,8 +90,13 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
             ctx.fill(x + w - 9, dy, x + w - 5, dy + 4, dotColor);
         }
 
-        // Draw crisp label + gray monochrome vector icon on non-icon buttons
+        // Draw crisp label + gray monochrome vector icon on non-icon buttons.
+        // Icon-only buttons still need a visible icon instead of an empty slot.
         boolean isIconOnly = (w <= 24) || ((Object) this instanceof TextIconButtonWidget);
+        if (isIconOnly && mc != null && mc.textRenderer != null) {
+            MinevexUiDraw.drawBtnIcon(ctx, MinevexUiDraw.BTN_ICON_GRID,
+                    x + (w - 10) / 2, y + (h - 10) / 2, 10);
+        }
         if (!isIconOnly && mc != null && mc.textRenderer != null && this.getMessage() != null) {
             int fg = !this.active ? 0xFF71717A : (hovered ? 0xFFFFFFFF : 0xFFFAFAFA);
             int btnIcon = w >= 64 ? MinevexUiDraw.btnIconForLabel(raw) : -1;

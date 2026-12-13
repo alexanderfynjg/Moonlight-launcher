@@ -3,7 +3,6 @@ package site.minevex.client.mixin;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -58,8 +57,6 @@ public abstract class TitleScreenMixin extends Screen {
     private int minevex$showcaseScale = 3;
     @Unique
     private float minevex$skinYaw = 0.0f;
-    @Unique
-    private boolean minevex$draggingSkin = false;
     @Unique
     private double minevex$lastDragX = 0.0;
     @Unique
@@ -346,19 +343,29 @@ public abstract class TitleScreenMixin extends Screen {
                 long nowNs = System.nanoTime();
                 float dt = this.minevex$lastFrameNs == 0L ? 0.016f : Math.min(0.05f, (nowNs - this.minevex$lastFrameNs) / 1_000_000_000.0f);
                 this.minevex$lastFrameNs = nowNs;
-                if (this.minevex$draggingSkin) {
-                    long win = GLFW.glfwGetCurrentContext();
-                    boolean held = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-                    if (!held) {
-                        this.minevex$draggingSkin = false;
+                boolean dragging = MinevexClientMod.titleSkinDragging;
+                if (dragging) {
+                    long nowMs = System.currentTimeMillis();
+                    // Safety: if a release event is missed (e.g. released outside the window),
+                    // stop following the mouse after half a second of no movement.
+                    if (nowMs - MinevexClientMod.titleSkinLastMoveMs > 500L) {
+                        dragging = false;
+                        MinevexClientMod.titleSkinDragging = false;
                     } else {
-                        this.minevex$skinYaw += (float) ((mouseX - this.minevex$lastDragX) * 1.85);
-                        this.minevex$lastDragX = mouseX;
+                        double dx = mouseX - this.minevex$lastDragX;
+                        if (Math.abs(dx) > 0.01) {
+                            this.minevex$skinYaw += (float) (dx * 1.85);
+                            this.minevex$lastDragX = mouseX;
+                            MinevexClientMod.titleSkinLastMoveMs = nowMs;
+                        }
                     }
-                } else if (Math.abs(this.minevex$skinYaw) > 0.25f) {
-                    this.minevex$skinYaw += (0.0f - this.minevex$skinYaw) * Math.min(1.0f, dt * 8.5f);
-                } else {
-                    this.minevex$skinYaw = 0.0f;
+                }
+                if (!dragging) {
+                    if (Math.abs(this.minevex$skinYaw) > 0.25f) {
+                        this.minevex$skinYaw += (0.0f - this.minevex$skinYaw) * Math.min(1.0f, dt * 8.5f);
+                    } else {
+                        this.minevex$skinYaw = 0.0f;
+                    }
                 }
 
                 Identifier skinTex = MinevexSkinAndCosmetics.getShowcaseSkinTextureId(playerName);
@@ -389,7 +396,8 @@ public abstract class TitleScreenMixin extends Screen {
             double my = click.y();
             if (mx >= this.minevex$showcaseCx - halfHitW && mx <= this.minevex$showcaseCx + halfHitW
                     && my >= this.minevex$showcaseFeetY - charH - 10 && my <= this.minevex$showcaseFeetY + 6) {
-                this.minevex$draggingSkin = true;
+                MinevexClientMod.titleSkinDragging = true;
+                MinevexClientMod.titleSkinLastMoveMs = System.currentTimeMillis();
                 this.minevex$lastDragX = mx;
                 cir.setReturnValue(true);
             }

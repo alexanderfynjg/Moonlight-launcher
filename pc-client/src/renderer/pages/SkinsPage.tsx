@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Check, Search, Upload } from 'lucide-react'
 import type { AccountRecord, ProfileRecord } from '../../shared/types'
-import { cleanupStagedFile, mvx, stageBrowserFile, STEVE_FALLBACK_SVG } from '../services/client'
+import { cleanupStagedFile, mvx, notifySkinUpdated, stageBrowserFile, STEVE_FALLBACK_SVG } from '../services/client'
 import SkinViewer3D from '../components/SkinViewer3D'
 import minevexHeroBg from '../assets/minevex-hero-bg.jpg'
 
@@ -93,6 +93,7 @@ export default function SkinsPage({
       if (activeProfile) {
         await mvx().profiles.saveSkin(activeProfile.id, clean)
       }
+      notifySkinUpdated()
       notify('success', 'Skin Applied', `Now wearing ${clean}'s skin.`)
     } catch (e) {
       notify('error', 'Could not apply skin', e instanceof Error ? e.message : String(e))
@@ -129,6 +130,7 @@ export default function SkinsPage({
       localStorage.setItem(STORAGE_KEY, JSON.stringify(skins))
       setPreviewDataUrl(dataUrl)
       setAppliedSkinName(file.name.replace(/\.png$/i, ''))
+      notifySkinUpdated()
       notify('success', 'Custom Skin Uploaded', `${file.name} applied to your profile.`)
     } catch (err) {
       notify('error', 'Skin Upload Failed', err instanceof Error ? err.message : String(err))

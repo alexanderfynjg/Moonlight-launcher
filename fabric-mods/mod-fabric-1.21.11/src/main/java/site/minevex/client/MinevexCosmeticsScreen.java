@@ -227,12 +227,12 @@ public class MinevexCosmeticsScreen extends Screen {
         // Others' Cosmetics toggle button (clamped cleanly below Tag so it never overlaps!)
         int ux = rx + 10;
         int uw = rightW - 20;
-        int ty = Math.max(contentY + 67, contentY + contentH - 46);
+        int ty = Math.max(contentY + 70, contentY + contentH - 44);
         boolean tOn = config.showOtherPlayersCosmetics;
         boolean tHov = mouseX >= ux && mouseX <= ux + uw && mouseY >= ty && mouseY <= ty + 19;
         MinevexUiDraw.drawNineSlice(ctx, tOn ? (tHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
                 : (tHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN_MUTED), ux, ty, uw, 19);
-        ctx.drawCenteredTextWithShadow(this.textRenderer, tOn ? "Others' Cosmetics: On" : "Others' Cosmetics: Off",
+        ctx.drawCenteredTextWithShadow(this.textRenderer, tOn ? "Others: On" : "Others: Off",
                 ux + uw / 2, ty + 6, tOn ? 0xFFFFFFFF : 0xFFA1A1AA);
 
         // Unequip All button
@@ -331,7 +331,7 @@ public class MinevexCosmeticsScreen extends Screen {
         int rx = panelX + 14 + leftW + 10;
         int ux = rx + 10;
         int uw = rightW - 20;
-        int ty = Math.max(contentY + 67, contentY + contentH - 46);
+        int ty = Math.max(contentY + 70, contentY + contentH - 44);
         if (mx >= ux && mx <= ux + uw && my >= ty && my <= ty + 19) {
             config.showOtherPlayersCosmetics = !config.showOtherPlayersCosmetics;
             config.save();
@@ -381,9 +381,9 @@ public class MinevexCosmeticsScreen extends Screen {
                 double mx = click.x();
                 double my = click.y();
                 int panelW = Math.min(548, this.width - 28);
-                int panelH = Math.min(340, this.height - 70);
+                int panelH = Math.min(340, Math.max(220, this.height - 46));
                 int panelX = (this.width - panelW) / 2;
-                int panelY = Math.max(44, (this.height - panelH) / 2 + 8);
+                int panelY = Math.max(30, (this.height - panelH) / 2 + 4);
                 int contentY = panelY + 66;
                 int contentH = Math.max(114, panelH - 96);
                 int leftW = panelW - 162 - 36;

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
 import type { AccountRecord } from '../../shared/types'
-import { avatarUrl, mvx, STEVE_FALLBACK_SVG } from '../services/client'
+import { mvx, resolveAccountAvatarAsync, resolveAccountAvatarSync, STEVE_FALLBACK_SVG } from '../services/client'
 
 function MicrosoftLogo({ size = 14 }: { size?: number }) {
   return (
@@ -61,6 +61,22 @@ export default function AccountsPage({
 }) {
   const [provider, setProvider] = useState<ProviderTab>('elyby')
   const [offlineName, setOfflineName] = useState('')
+  const [skinHeads, setSkinHeads] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    const loadAll = () => {
+      accounts.forEach(acc => {
+        const key = acc.username.toLowerCase()
+        void resolveAccountAvatarAsync(acc.username, acc.uuid, 64).then(url => {
+          if (!cancelled) setSkinHeads(prev => (prev[key] === url ? prev : { ...prev, [key]: url }))
+        })
+      })
+    }
+    loadAll()
+    window.addEventListener('minevex-skin-updated', loadAll)
+    return () => { cancelled = true; window.removeEventListener('minevex-skin-updated', loadAll) }
+  }, [accounts])
   const [elyLogin, setElyLogin] = useState('')
   const [elyPassword, setElyPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,7 +152,7 @@ export default function AccountsPage({
                   }`}
                 >
                   <img
-                    src={avatarUrl(acc.username, acc.uuid, 64)}
+                    src={skinHeads[acc.username.toLowerCase()] || resolveAccountAvatarSync(acc.username, acc.uuid, 64)}
                     onError={e => { e.currentTarget.src = STEVE_FALLBACK_SVG }}
                     alt={acc.username}
                     className="pixelated h-11 w-11 shrink-0 rounded-xl border border-white/[0.16] bg-[#09090B]"

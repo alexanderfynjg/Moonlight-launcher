@@ -303,17 +303,24 @@ public final class MainActivity extends Activity {
         // Approved Minimal Floating Top Bar (Brand + Account Pill left, Compact Tools Pill right)
         root.addView(buildGlobalTopBar());
 
+        // Main Workspace: full-bleed content canvas + floating left/right vertical obsidian glass docks + bottom-right PLAY CTA
+        FrameLayout workspace = new FrameLayout(this);
+        workspace.setClipChildren(false);
+        workspace.setClipToPadding(false);
+        LinearLayout.LayoutParams wsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        workspace.setLayoutParams(wsLp);
+
         contentHost = new FrameLayout(this);
         contentHost.setClipChildren(false);
         contentHost.setClipToPadding(false);
-        LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        contentHost.setLayoutParams(hostLp);
         int pad = UiKit.dp(this, 10);
-        contentHost.setPadding(pad, UiKit.dp(this, 2), pad, UiKit.dp(this, 2));
-        root.addView(contentHost);
+        contentHost.setPadding(pad, UiKit.dp(this, 2), pad, UiKit.dp(this, 8));
+        workspace.addView(contentHost, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
 
-        // Approved Signature Bottom Command Dock + Zero-Glow PLAY CTA
-        root.addView(buildNavigationRail());
+        attachSideDocks(workspace);
+        root.addView(workspace);
 
         pages[TAB_HOME] = buildHomePage();
         pages[TAB_PROFILES] = buildProfilesPage();
@@ -572,48 +579,52 @@ public final class MainActivity extends Activity {
         );
     }
 
-    private View buildNavigationRail() {
-        // Floating Bottom Pill Navigation Dock + Big Minevex Purple PLAY Pill (matching PC & reference UI)
-        LinearLayout dockRow = new LinearLayout(this);
-        dockRow.setOrientation(LinearLayout.HORIZONTAL);
-        dockRow.setGravity(Gravity.CENTER_VERTICAL);
-        dockRow.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 4), UiKit.dp(this, 10), UiKit.dp(this, 8));
-        dockRow.setLayoutParams(new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-
+    private void attachSideDocks(FrameLayout workspace) {
         railIndicator = new View(this);
         railIndicator.setVisibility(View.GONE);
 
-        // Left/Center Floating Obsidian Glass Dock (5 clean primary tabs: Home, Versions, Mods, Accounts, Settings)
-        LinearLayout pillBar = new LinearLayout(this);
-        pillBar.setOrientation(LinearLayout.HORIZONTAL);
-        pillBar.setGravity(Gravity.CENTER_VERTICAL);
-        pillBar.setBackground(UiKit.rounded(this, 0xB80A0A0D, 0x26FFFFFF, 16));
-        pillBar.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4));
-        LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(0, UiKit.dp(this, 48), 1f);
-        psLp.rightMargin = UiKit.dp(this, 12);
+        int dockW = UiKit.dp(this, 64);
+        int itemH = UiKit.dp(this, 42);
+
+        // LEFT VERTICAL TRANSLUCENT FROSTED GLASS DOCK (Primary Nav: Home, Versions, Mods, Accounts, Settings)
+        LinearLayout leftDock = new LinearLayout(this);
+        leftDock.setOrientation(LinearLayout.VERTICAL);
+        leftDock.setGravity(Gravity.CENTER_HORIZONTAL);
+        leftDock.setBackground(makeFrostedGlassDockBg());
+        int dp4 = UiKit.dp(this, 4);
+        leftDock.setPadding(dp4, dp4, dp4, dp4);
+
+        // RIGHT VERTICAL TRANSLUCENT FROSTED GLASS DOCK (Tools: Import, HUD, Profiles, Skins — identical glass theme)
+        LinearLayout rightDock = new LinearLayout(this);
+        rightDock.setOrientation(LinearLayout.VERTICAL);
+        rightDock.setGravity(Gravity.CENTER_HORIZONTAL);
+        rightDock.setBackground(makeFrostedGlassDockBg());
+        rightDock.setPadding(dp4, dp4, dp4, dp4);
 
         for (int i = 0; i < 8; i++) {
             boolean isPrimary = (i == TAB_HOME || i == TAB_VERSIONS || i == TAB_MODS || i == TAB_ACCOUNTS || i == TAB_SETTINGS);
+            boolean isRightTool = (i == TAB_HUD || i == TAB_PROFILES);
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 3), UiKit.dp(this, 8), UiKit.dp(this, 3));
+            item.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 3), UiKit.dp(this, 4), UiKit.dp(this, 3));
             LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, isPrimary ? 1f : 0f
+                ViewGroup.LayoutParams.MATCH_PARENT, itemH
             );
+            itemLp.topMargin = UiKit.dp(this, 1);
+            itemLp.bottomMargin = UiKit.dp(this, 1);
             item.setLayoutParams(itemLp);
 
-            UiKit.VectorIconView icon = new UiKit.VectorIconView(this, NAV_ICONS[i], UiKit.MUTED);
-            item.addView(icon, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
+            UiKit.VectorIconView icon = new UiKit.VectorIconView(this, NAV_ICONS[i], 0xF2FFFFFF);
+            item.addView(icon, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
 
-            TextView label = makeText(NAV_LABELS[i], 8.5f, UiKit.MUTED, false);
+            TextView label = makeText(NAV_LABELS[i], 8.2f, 0xF2FFFFFF, true);
             label.setSingleLine(true);
+            label.setShadowLayer(4f, 0f, 1.5f, 0xD0000000);
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             );
-            lblLp.topMargin = UiKit.dp(this, 1);
+            lblLp.topMargin = UiKit.dp(this, 2);
             item.addView(label, lblLp);
 
             UiKit.attachSpringTouch(item);
@@ -622,22 +633,46 @@ public final class MainActivity extends Activity {
             navItems[i] = item;
             navIcons[i] = icon;
             navTexts[i] = label;
-            if (!isPrimary) item.setVisibility(View.GONE);
-            pillBar.addView(item);
+            if (isPrimary) {
+                leftDock.addView(item);
+            } else if (!isRightTool) {
+                item.setVisibility(View.GONE);
+            }
         }
+
+        // Populate Right Vertical Dock in clean order: Import, HUD, Profiles, Skins
+        rightDock.addView(makeSideToolTile("folder_input", "Import", itemH, new View.OnClickListener() {
+            @Override public void onClick(View v) { showUnifiedImportHubDialog(); }
+        }));
+        if (navItems[TAB_HUD] != null) rightDock.addView(navItems[TAB_HUD]);
+        if (navItems[TAB_PROFILES] != null) rightDock.addView(navItems[TAB_PROFILES]);
+        rightDock.addView(makeSideToolTile("shirt", "Skins", itemH, new View.OnClickListener() {
+            @Override public void onClick(View v) { showSkinStudioDialog(null); }
+        }));
 
         // Keep Updates tile fields initialized (accessible via top-right circular icon button)
         navUpdatesTile = new LinearLayout(this);
         navUpdatesTile.setVisibility(View.GONE);
-        navUpdatesIcon = new UiKit.VectorIconView(this, "refresh", UiKit.MUTED);
+        navUpdatesIcon = new UiKit.VectorIconView(this, "refresh", 0xFFE4E4E7);
         updateDot = new View(this);
         updateDot.setBackground(UiKit.rounded(this, UiKit.GREEN, 0, 4));
         updateDot.setVisibility(View.GONE);
-        navUpdatesText = makeText("v" + LauncherStore.APP_VERSION, 7.8f, UiKit.MUTED, true);
+        navUpdatesText = makeText("v" + LauncherStore.APP_VERSION, 7.8f, 0xFFE4E4E7, true);
 
-        dockRow.addView(pillBar, psLp);
+        FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(
+            dockW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL
+        );
+        leftLp.leftMargin = UiKit.dp(this, 8);
+        workspace.addView(leftDock, leftLp);
 
-        // Right Primary CTA: Clean Minevex Purple PLAY button (Zero outer neon glow!)
+        FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(
+            dockW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL
+        );
+        rightLp.rightMargin = UiKit.dp(this, 8);
+        rightLp.bottomMargin = UiKit.dp(this, 24);
+        workspace.addView(rightDock, rightLp);
+
+        // Bottom-Right Primary CTA: Clean Minevex Purple PLAY button
         homePlayBtn = new LinearLayout(this);
         homePlayBtn.setOrientation(LinearLayout.HORIZONTAL);
         homePlayBtn.setGravity(Gravity.CENTER);
@@ -649,12 +684,12 @@ public final class MainActivity extends Activity {
         playPillBg.setStroke(UiKit.HAIRLINE_PX, 0x33FFFFFF);
         homePlayBtn.setBackground(playPillBg);
         homePlayBtn.setElevation(0f);
-        homePlayBtn.setPadding(UiKit.dp(this, 22), UiKit.dp(this, 0), UiKit.dp(this, 24), UiKit.dp(this, 0));
+        homePlayBtn.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 0), UiKit.dp(this, 20), UiKit.dp(this, 0));
         UiKit.VectorIconView dpIc = new UiKit.VectorIconView(this, "play", 0xFFFFFFFF);
-        LinearLayout.LayoutParams dpIcLp = new LinearLayout.LayoutParams(UiKit.dp(this, 13), UiKit.dp(this, 13));
-        dpIcLp.rightMargin = UiKit.dp(this, 8);
+        LinearLayout.LayoutParams dpIcLp = new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12));
+        dpIcLp.rightMargin = UiKit.dp(this, 7);
         homePlayBtn.addView(dpIc, dpIcLp);
-        homePlayLabel = makeText("PLAY", 12.5f, 0xFFFFFFFF, true);
+        homePlayLabel = makeText("PLAY", 12.0f, 0xFFFFFFFF, true);
         homePlayLabel.setSingleLine(true);
         homePlayLabel.setMaxLines(1);
         homePlayLabel.setEllipsize(TextUtils.TruncateAt.END);
@@ -662,11 +697,47 @@ public final class MainActivity extends Activity {
         homePlayBtn.addView(homePlayLabel);
         UiKit.attachSpringTouch(homePlayBtn);
         homePlayBtn.setOnClickListener(new LaunchPlayClickListener(this, null));
-        dockRow.addView(homePlayBtn, new LinearLayout.LayoutParams(
-            UiKit.dp(this, 162), UiKit.dp(this, 48)
-        ));
 
-        return dockRow;
+        FrameLayout.LayoutParams playLp = new FrameLayout.LayoutParams(
+            UiKit.dp(this, 146), UiKit.dp(this, 44), Gravity.END | Gravity.BOTTOM
+        );
+        playLp.rightMargin = UiKit.dp(this, 10);
+        playLp.bottomMargin = UiKit.dp(this, 8);
+        workspace.addView(homePlayBtn, playLp);
+    }
+
+    private GradientDrawable makeFrostedGlassDockBg() {
+        GradientDrawable g = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] { 0x6E2A221D, 0x7A181416, 0x82100E12 }
+        );
+        g.setCornerRadius(UiKit.dp(this, 18));
+        g.setStroke(Math.max(1, UiKit.dp(this, 1)), 0x42FFFFFF);
+        return g;
+    }
+
+    private LinearLayout makeSideToolTile(String iconName, String title, int heightPx, View.OnClickListener click) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 3), UiKit.dp(this, 4), UiKit.dp(this, 3));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx);
+        lp.topMargin = UiKit.dp(this, 1);
+        lp.bottomMargin = UiKit.dp(this, 1);
+        tile.setLayoutParams(lp);
+        UiKit.VectorIconView ic = new UiKit.VectorIconView(this, iconName, 0xF2FFFFFF);
+        tile.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
+        TextView lbl = makeText(title, 8.2f, 0xF2FFFFFF, true);
+        lbl.setSingleLine(true);
+        lbl.setShadowLayer(4f, 0f, 1.5f, 0xD0000000);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        tLp.topMargin = UiKit.dp(this, 2);
+        tile.addView(lbl, tLp);
+        UiKit.attachSpringTouch(tile);
+        tile.setOnClickListener(click);
+        return tile;
     }
 
     // ==================== APPROVED MINIMAL FLOATING TOP BAR ====================
@@ -808,12 +879,8 @@ public final class MainActivity extends Activity {
         });
         toolsPill.addView(topRecStopBtn);
 
-        final String[] toolIcons = new String[] { "play", "shirt", "folder_input", "sliders", "cosmetics_blocked", "terminal", "refresh" };
+        final String[] toolIcons = new String[] { "cosmetics_blocked", "terminal", "refresh" };
         final View.OnClickListener[] toolActions = new View.OnClickListener[] {
-            new TabClickListener(this, TAB_PROFILES),
-            new View.OnClickListener() { @Override public void onClick(View v) { showSkinStudioDialog(null); } },
-            new View.OnClickListener() { @Override public void onClick(View v) { showUnifiedImportHubDialog(); } },
-            new TabClickListener(this, TAB_HUD),
             new View.OnClickListener() { @Override public void onClick(View v) { toast("Cosmetics Store — Coming Soon!"); } },
             new OpenDebugConsoleClickListener(this),
             new TabClickListener(this, TAB_UPDATES),
@@ -1164,13 +1231,13 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ));
 
-        // Ultra-Clean Lower-Left Hero (full left-column hit-box, zero clipping on switcher & settings icons)
+        // Ultra-Clean Lower-Left Hero (padded right of the left glass dock so profile title is never covered)
         LinearLayout focal = new LinearLayout(this);
         focal.setOrientation(LinearLayout.VERTICAL);
         focal.setGravity(Gravity.START | Gravity.BOTTOM);
         focal.setClipChildren(false);
         focal.setClipToPadding(false);
-        focal.setPadding(UiKit.dp(this, 14), 0, UiKit.dp(this, 12), UiKit.dp(this, 10));
+        focal.setPadding(UiKit.dp(this, 80), 0, UiKit.dp(this, 12), UiKit.dp(this, 10));
         LinearLayout.LayoutParams focalLp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         );
@@ -2074,12 +2141,19 @@ public final class MainActivity extends Activity {
                     : new int[] { 0xCC09090B, 0xE609090B, 0xF509090B }
             ));
         }
+        if (contentHost != null) {
+            int sidePad = UiKit.dp(this, tab == TAB_HOME ? 10 : 78);
+            contentHost.setPadding(sidePad, UiKit.dp(this, 2), sidePad, UiKit.dp(this, 8));
+        }
+        if (homePlayBtn != null) {
+            homePlayBtn.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
+        }
         for (int i = 0; i < 8; i++) {
             boolean active = (i == tab);
-            if (navIcons[i] != null) navIcons[i].setIconColor(active ? 0xFFC4B5FD : UiKit.MUTED);
-            if (navTexts[i] != null) navTexts[i].setTextColor(active ? UiKit.TEXT : UiKit.MUTED);
+            if (navIcons[i] != null) navIcons[i].setIconColor(active ? 0xFFDDD6FE : 0xF2FFFFFF);
+            if (navTexts[i] != null) navTexts[i].setTextColor(active ? 0xFFFFFFFF : 0xF2FFFFFF);
             if (navItems[i] != null) {
-                navItems[i].setBackground(active ? UiKit.rounded(this, 0x338B5CF6, 0x5C9D78FA, 13) : null);
+                navItems[i].setBackground(active ? UiKit.rounded(this, 0x488B5CF6, 0x99C4B5FD, 13) : null);
             }
         }
         if (navUpdatesTile != null) {
@@ -4990,6 +5064,8 @@ public final class MainActivity extends Activity {
                 syncCustomSkinMetaToProfile("", null);
                 if (labelTarget != null) labelTarget.setText("Skin");
                 if (homeSkin3d != null) homeSkin3d.reloadSkin();
+                if (homeAccountHead != null) engine.loadSkinHead(curUser, homeAccountHead);
+                if (homeHeroAvatar != null) engine.loadSkinHead(curUser, homeHeroAvatar);
                 toast("Reset to default account skin");
             }
         });
@@ -5000,6 +5076,8 @@ public final class MainActivity extends Activity {
                 SkinViewer3DView.setSavedSkinName(MainActivity.this, curUser, clean);
                 if (labelTarget != null) labelTarget.setText(clean.isEmpty() ? "Skin" : clean);
                 if (homeSkin3d != null) homeSkin3d.reloadSkin();
+                if (homeAccountHead != null) engine.loadSkinHead(curUser, homeAccountHead);
+                if (homeHeroAvatar != null) engine.loadSkinHead(curUser, homeHeroAvatar);
                 syncCustomSkinMetaToProfile(clean, null);
                 toast(clean.isEmpty() ? "Skin reset" : ("Skin set to " + clean));
             }
@@ -5040,6 +5118,8 @@ public final class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             if (homeSkin3d != null) homeSkin3d.applyCustomSkinBitmap(bmp);
+                            if (homeAccountHead != null) engine.loadSkinHead(curUser, homeAccountHead);
+                            if (homeHeroAvatar != null) engine.loadSkinHead(curUser, homeHeroAvatar);
                             toast("Custom skin uploaded (" + bmp.getWidth() + "x" + bmp.getHeight() + ")!");
                         }
                     });
@@ -7560,6 +7640,8 @@ public final class MainActivity extends Activity {
                 SkinViewer3DView.setSavedSkinName(MainActivity.this, curUser, clean);
                 if (labelTarget != null) labelTarget.setText(clean);
                 if (homeSkin3d != null) homeSkin3d.reloadSkin();
+                if (homeAccountHead != null) engine.loadSkinHead(curUser, homeAccountHead);
+                if (homeHeroAvatar != null) engine.loadSkinHead(curUser, homeHeroAvatar);
                 syncCustomSkinMetaToProfile(clean, null);
                 useSkinLabel.setText("Applied");
                 refreshCardBorders.run();
@@ -7734,19 +7816,11 @@ public final class MainActivity extends Activity {
         ));
         card.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Top row: crisp icon badge + category tag
+        // Top row: category tag only (clean artwork banner without decorative corner icons)
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.setPadding(UiKit.dp(this, 9), UiKit.dp(this, 8), UiKit.dp(this, 9), 0);
-
-        FrameLayout icBox = new FrameLayout(this);
-        icBox.setBackground(UiKit.rounded(this, 0xCC0C0C10, 0x2EFFFFFF, 9));
-        UiKit.VectorIconView ic = new UiKit.VectorIconView(this, iconName, iconColor);
-        int icPad = UiKit.dp(this, 6);
-        ic.setPadding(icPad, icPad, icPad, icPad);
-        icBox.addView(ic, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        topRow.addView(icBox, new LinearLayout.LayoutParams(UiKit.dp(this, 28), UiKit.dp(this, 28)));
 
         topRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 

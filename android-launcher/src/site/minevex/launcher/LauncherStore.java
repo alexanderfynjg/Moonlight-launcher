@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.124";
+    public static final String APP_VERSION = "2.2.131";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -154,15 +154,16 @@ public final class LauncherStore {
             prefs.edit().putString("jvm_args", JVM_UNIVERSAL).commit();
             changed = true;
         }
-        // One time migration for existing installs. Devices upgraded from older builds had
-        // async_surface_v2=false saved, which kept the direct SurfaceView and made screen
-        // recording / TikTok Live show a black screen. Force TextureView once.
-        if (!prefs.contains("capture_surface_migrated_v75")) {
+        // One-time migration to Direct-Scanout SurfaceView (async_surface_v2=false) to fix
+        // devices stuck at 60 FPS under TextureView HWUI Choreographer compositing.
+        // Users who need TikTok Live / external capture can still toggle TextureView ON in Settings.
+        if (!prefs.contains("direct_surface_fps_v131")) {
             prefs.edit()
-                .putBoolean("async_surface_v2", true)
+                .putBoolean("async_surface_v2", false)
                 .putBoolean("capture_surface_migrated_v75", true)
+                .putBoolean("direct_surface_fps_v131", true)
                 .commit();
-            CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_CAPTURE_SURFACE, true);
+            CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_CAPTURE_SURFACE, false);
             changed = true;
         }
         // One time performance migration. An 80% render buffer on a phone GPU was measured at
@@ -346,7 +347,7 @@ public final class LauncherStore {
             ed.putInt("render_scale_v4", best.optInt("render_scale_v4", 80));
         }
         if (!prefs.contains("async_surface_v2") && best.has("async_surface_v2")) {
-            ed.putBoolean("async_surface_v2", best.optBoolean("async_surface_v2", true));
+            ed.putBoolean("async_surface_v2", best.optBoolean("async_surface_v2", false));
         }
         if (!prefs.contains("hud_show_hotbar_v2") && best.has("hud_show_hotbar_v2")) {
             ed.putBoolean("hud_show_hotbar_v2", best.optBoolean("hud_show_hotbar_v2", false));
@@ -471,7 +472,7 @@ public final class LauncherStore {
             obj.put("cursor_size", getCursorSizePct());
             obj.put("renderer_mode", getRendererMode());
             obj.put("render_scale_v4", prefs.getInt("render_scale_v4", 80));
-            obj.put("async_surface_v2", prefs.getBoolean("async_surface_v2", true));
+            obj.put("async_surface_v2", prefs.getBoolean("async_surface_v2", false));
             obj.put("hud_show_hotbar_v2", prefs.getBoolean("hud_show_hotbar_v2", false));
             obj.put("hud_show_sprint_sneak", prefs.getBoolean("hud_show_sprint_sneak", true));
             obj.put("hud_show_debug", prefs.getBoolean("hud_show_debug", true));
@@ -851,7 +852,7 @@ public final class LauncherStore {
     public static boolean isCaptureSurface(Context context) {
         Context app = context.getApplicationContext();
         return CrossProcessFlags.getBoolean(app, CrossProcessFlags.KEY_CAPTURE_SURFACE,
-            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("async_surface_v2", true));
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("async_surface_v2", false));
     }
 
     public static void setCaptureSurface(Context context, boolean v) {

@@ -1350,26 +1350,31 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (surf != null && surf.isValid() && Build.VERSION.SDK_INT >= 30) {
             try {
                 if (Build.VERSION.SDK_INT >= 31) {
-                    // Use FRAME_RATE_COMPATIBILITY_FIXED_SOURCE (1) + CHANGE_FRAME_RATE_ALWAYS (1)
-                    // so Infinix XOS / MediaTek / HyperOS lock the panel to 90/120/144Hz instead of dropping to 60Hz.
+                    // Use FRAME_RATE_COMPATIBILITY_DEFAULT (0) + CHANGE_FRAME_RATE_ALWAYS (1)
+                    // so SurfaceFlinger runs the panel at full 90/120/144Hz without snapping down
+                    // to a 60Hz divisor whenever frame pacing fluctuates below exact 120.0 FPS.
                     java.lang.reflect.Method m = Surface.class.getMethod("setFrameRate", float.class, int.class, int.class);
-                    m.invoke(surf, targetHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, 1);
-                    surfaceResult = "setFrameRate(" + targetHz + ", FIXED_SOURCE, ALWAYS)";
+                    m.invoke(surf, targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, 1);
+                    surfaceResult = "setFrameRate(" + targetHz + ", DEFAULT, ALWAYS)";
                 } else {
-                    surf.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
-                    surfaceResult = "setFrameRate(" + targetHz + ", FIXED_SOURCE)";
+                    surf.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                    surfaceResult = "setFrameRate(" + targetHz + ", DEFAULT)";
                 }
             } catch (Throwable t) {
                 surfaceResult = "error:" + t.getMessage();
             }
         }
         String viewArrResult = "n/a";
-        if (view != null && Build.VERSION.SDK_INT >= 35) {
+        if (Build.VERSION.SDK_INT >= 35) {
             try {
-                // Android 15 (API 35) View.setRequestedFrameRate(float) for Adaptive Refresh Rate (ARR)
+                // Android 15/16 (API 35+) Adaptive Refresh Rate (ARR): vote on BOTH the game surface view
+                // AND the window DecorView so idle HUD overlay views never pull the window back down to 60Hz.
                 java.lang.reflect.Method vm = View.class.getMethod("setRequestedFrameRate", float.class);
-                vm.invoke(view, targetHz);
-                viewArrResult = "setRequestedFrameRate(" + targetHz + ")";
+                if (view != null) vm.invoke(view, targetHz);
+                Window w = getWindow();
+                View decor = w != null ? w.getDecorView() : null;
+                if (decor != null && decor != view) vm.invoke(decor, targetHz);
+                viewArrResult = "setRequestedFrameRate(" + targetHz + "+decor)";
             } catch (Throwable t) {
                 viewArrResult = "error:" + t.getMessage();
             }
@@ -1670,15 +1675,20 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (!isGrabbing && virtualMouseEnabled && gameSurfaceView != null) {
+                if (isGrabbing) {
+                    // Reset so the next inventory/GUI open always starts the cursor in the center.
+                    virtualMouseX = -1f;
+                    virtualMouseY = -1f;
+                } else if (gameSurfaceView != null) {
                     int sw = gameSurfaceView.getWidth();
                     int sh = gameSurfaceView.getHeight();
                     if (sw > 0 && sh > 0) {
-                        if (virtualMouseX < 0f || virtualMouseY < 0f) {
-                            virtualMouseX = sw * 0.5f;
-                            virtualMouseY = sh * 0.5f;
-                        }
+                        virtualMouseX = sw * 0.5f;
+                        virtualMouseY = sh * 0.5f;
                         positionVirtualMouse(virtualMouseX, virtualMouseY);
+                    } else {
+                        virtualMouseX = -1f;
+                        virtualMouseY = -1f;
                     }
                 }
                 updateVirtualMouseVisibility();
@@ -2677,9 +2687,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private int hitTestHotbarSlot(float screenX, float screenY) {
+        if (!touchScreenEnabled) return -1;
         int overlaySlot = hitTestVisibleHotbarOverlay(screenX, screenY);
         if (overlaySlot >= 0) return overlaySlot;
-        if (!touchScreenEnabled) return -1;
         // 2. Even if on-screen 1-9 bar is hidden, tapping directly on Minecraft's rendered bottom-center hotbar
         // during 3D gameplay switches slots 1-9 cleanly using Minecraft's EXACT 182x22 * guiScale geometry!
         if (CallbackBridge.isGrabbing() && gameSurfaceView != null
@@ -2873,8 +2883,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         updateVirtualMouseVisibility();
         refreshGameSettingsSheet();
         Toast.makeText(this, touchScreenEnabled
-                ? "Touch Screen Support ON"
-                : "Touch Gestures OFF (Buttons & Mouse Only)", Toast.LENGTH_SHORT).show();
+                ? "Touch ON (Hotbar & Gestures Active)"
+                : "Touch OFF (Mouse Only)", Toast.LENGTH_SHORT).show();
     }
 
     private void buildGameSettingsSheet() {
@@ -4065,12 +4075,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void handleSurfacePointerDown(int pid, float sx, float sy) {
-        if (!touchScreenEnabled) return;
         boolean grabbing = CallbackBridge.isGrabbing();
         boolean useVirtualMouse = !grabbing && virtualMouseEnabled;
         if (activePointerId != -1) {
-            // A camera finger is already moving: allow a second free tap to attack/click without stealing look!
-            if (grabbing) {
+            // A camera finger is already moving: allow a second free tap to attack/click only when Touch Gestures are ON.
+            if (grabbing && touchScreenEnabled) {
                 cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
                 CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, true);
                 scheduleMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, 55);
@@ -4089,9 +4098,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         directTouchLongRightFired = false;
         cancelDirectTouchTimers();
         if (useVirtualMouse) {
-            if (virtualMouseX < 0f || virtualMouseY < 0f) {
-                if (gameSurfaceView != null) gameSurfaceView.getLocationOnScreen(surfLoc);
-                positionVirtualMouse(sx - surfLoc[0], sy - surfLoc[1]);
+            if ((virtualMouseX < 0f || virtualMouseY < 0f) && gameSurfaceView != null
+                    && gameSurfaceView.getWidth() > 0 && gameSurfaceView.getHeight() > 0) {
+                positionVirtualMouse(gameSurfaceView.getWidth() * 0.5f, gameSurfaceView.getHeight() * 0.5f);
             }
             updateVirtualMouseVisibility();
         } else if (!grabbing) {
@@ -4194,7 +4203,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     directTouchPressedDown = false;
                 }
             }
-        } else if (!movedSignificantly) {
+        } else if (!movedSignificantly && touchScreenEnabled) {
             long held = System.currentTimeMillis() - downTimeMs;
             int btn = held > 260 ? LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT : LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT;
             cancelPendingMouseRelease(btn);
@@ -4328,10 +4337,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             lastComposing = "";
             justFinishedComposing = "";
             justFinishedAtMs = 0L;
-            try {
-                android.text.Editable ed = getText();
-                if (ed != null && ed.length() > 0) ed.clear();
-            } catch (Throwable ignored) {}
         }
 
         private void eraseComposing() {
@@ -4343,46 +4348,44 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             lastComposing = "";
         }
 
-        private void applyComposingDiff(String nextText, boolean finalizeCommit) {
-            if (nextText == null) nextText = "";
-            String prev = lastComposing != null ? lastComposing : "";
+        private void applyComposingDiff(String next, boolean keepComposing) {
+            if (next == null) next = "";
             int common = 0;
-            int maxCommon = Math.min(prev.length(), nextText.length());
-            while (common < maxCommon && prev.charAt(common) == nextText.charAt(common)) {
+            int minLen = Math.min(lastComposing.length(), next.length());
+            while (common < minLen && lastComposing.charAt(common) == next.charAt(common)) {
                 common++;
             }
-            int toDelete = prev.length() - common;
+            int toDelete = lastComposing.length() - common;
             for (int i = 0; i < toDelete; i++) {
                 CallbackBridge.sendKeyTap(LwjglGlfwKeycode.GLFW_KEY_BACKSPACE);
                 act.backspaceChatPreview();
             }
-            if (common < nextText.length()) {
-                emitChars(nextText.substring(common), finalizeCommit);
+            if (common < next.length()) {
+                emitChars(next.substring(common), false);
             }
-            if (finalizeCommit) {
-                composingLen = 0;
-                lastComposing = "";
-                justFinishedComposing = "";
-                justFinishedAtMs = 0L;
+            if (keepComposing) {
+                lastComposing = next;
+                composingLen = next.length();
             } else {
-                lastComposing = nextText;
-                composingLen = nextText.length();
+                lastComposing = "";
+                composingLen = 0;
             }
         }
 
-        private void emitChars(CharSequence text, boolean allowEnterClose) {
-            if (text == null) return;
-            for (int i = 0; i < text.length(); i++) {
-                char ch = text.charAt(i);
-                if (ch == '\n' || ch == '\r') {
-                    if (allowEnterClose) {
+        private void emitChars(CharSequence seq, boolean allowNewline) {
+            if (seq == null) return;
+            for (int i = 0; i < seq.length(); i++) {
+                char c = seq.charAt(i);
+                if (c == '\n' || c == '\r') {
+                    if (allowNewline) {
+                        resetComposing();
                         CallbackBridge.sendKeyTap(LwjglGlfwKeycode.GLFW_KEY_ENTER);
                         act.closeChatPreview();
                         act.hideDirectSoftKeyboard();
                     }
-                } else {
-                    CallbackBridge.sendChar(ch, 0);
-                    act.appendChatPreview(ch);
+                } else if (c >= 32) {
+                    CallbackBridge.sendChar(c, 0);
+                    act.appendChatPreview(c);
                 }
             }
         }
@@ -4391,37 +4394,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
             InputConnection base = super.onCreateInputConnection(outAttrs);
             if (outAttrs != null) {
-                outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-                outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_ACTION_DONE;
+                outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
             }
             if (base == null) return null;
             return new InputConnectionWrapper(base, true) {
                 @Override
                 public boolean setComposingRegion(int start, int end) {
-                    // Sync lastComposing with the region Gboard/OEM IME just re-selected (e.g. pressing Backspace on "test")
-                    // so the subsequent setComposingText("tes") computes diff = -1 char instead of re-emitting "tes"!
-                    justFinishedComposing = "";
-                    try {
-                        android.text.Editable ed = getText();
-                        if (ed != null) {
-                            int lo = Math.max(0, Math.min(start, end));
-                            int hi = Math.min(ed.length(), Math.max(start, end));
-                            if (hi > lo) {
-                                lastComposing = ed.subSequence(lo, hi).toString();
-                                composingLen = lastComposing.length();
-                            } else {
-                                lastComposing = "";
-                                composingLen = 0;
-                            }
-                        }
-                    } catch (Throwable ignored) {}
                     return super.setComposingRegion(start, end);
                 }
 
                 @Override
                 public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                    String s = text != null ? text.toString() : "";
                     justFinishedComposing = "";
-                    applyComposingDiff(text != null ? text.toString() : "", false);
+                    justFinishedAtMs = 0L;
+                    applyComposingDiff(s, true);
                     return super.setComposingText(text, newCursorPosition);
                 }
 
@@ -4431,8 +4418,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                         justFinishedComposing = lastComposing;
                         justFinishedAtMs = android.os.SystemClock.uptimeMillis();
                     }
-                    composingLen = 0;
                     lastComposing = "";
+                    composingLen = 0;
                     return super.finishComposingText();
                 }
 
@@ -4440,11 +4427,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 public boolean commitText(CharSequence text, int newCursorPosition) {
                     String s = text != null ? text.toString() : "";
                     if (lastComposing.length() > 0) {
-                        applyComposingDiff(s, true);
+                        applyComposingDiff(s, false);
+                        justFinishedComposing = "";
+                        justFinishedAtMs = 0L;
                     } else if (justFinishedComposing.length() > 0
-                            && (android.os.SystemClock.uptimeMillis() - justFinishedAtMs) < 250L
+                            && (android.os.SystemClock.uptimeMillis() - justFinishedAtMs) < 350L
                             && s.startsWith(justFinishedComposing)) {
-                        // Guard against OEM keyboards that call finishComposingText() then commitText() with the same word!
                         String tail = s.substring(justFinishedComposing.length());
                         justFinishedComposing = "";
                         justFinishedAtMs = 0L;

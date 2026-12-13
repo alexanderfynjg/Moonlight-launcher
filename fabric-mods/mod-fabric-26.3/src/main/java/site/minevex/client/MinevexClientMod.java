@@ -102,6 +102,11 @@ public class MinevexClientMod implements ClientModInitializer {
     private static boolean freelookRotationReady = false;
     private static CameraType perspectiveBeforeFreelook = null;
 
+    // Shared between TitleScreen (drag start) and Screen (drag release). Screen-level injection is
+    // required because TitleScreen does not declare mouseReleased itself on MC 26.3.
+    public static volatile boolean titleSkinDragging = false;
+    public static volatile long titleSkinLastMoveMs = 0L;
+
     public static boolean isZoomHeld() {
         return zoomHeld;
     }
@@ -927,7 +932,12 @@ public class MinevexClientMod implements ClientModInitializer {
                         ctx.fill(0, 0, 2, h, acc);
                         ctx.fill(0, 0, w, 1, 0x33FFFFFF);
                         ctx.fill(0, h - 1, w, h, 0x33000000);
-                        ctx.item(new ItemStack(Items.TOTEM_OF_UNDYING), 4, 2);
+                        ItemStack totemIcon = safePreviewStack(Items.TOTEM_OF_UNDYING, 1);
+                        if (!totemIcon.isEmpty()) {
+                            ctx.item(totemIcon, 4, 2);
+                        } else {
+                            ctx.text(client.font, "T", 8, 6, acc);
+                        }
                         ctx.text(client.font, cntStr, 22, 6, acc);
                     });
         }
@@ -1509,25 +1519,33 @@ public class MinevexClientMod implements ClientModInitializer {
         }
     }
 
+    private static ItemStack safePreviewStack(net.minecraft.world.item.Item item, int count) {
+        try {
+            return new ItemStack(item, count);
+        } catch (Throwable ignored) {
+            return ItemStack.EMPTY;
+        }
+    }
+
     private static ItemStack getPreviewInvStack(int idx) {
         switch (idx) {
-            case 0: return new ItemStack(Items.GOLDEN_APPLE, 16);
-            case 1: return new ItemStack(Items.ENDER_PEARL, 12);
-            case 2: return new ItemStack(Items.OBSIDIAN, 64);
-            case 3: return new ItemStack(Items.END_CRYSTAL, 32);
-            case 4: return new ItemStack(Items.TOTEM_OF_UNDYING, 1);
-            case 5: return new ItemStack(Items.COOKED_BEEF, 48);
+            case 0: return safePreviewStack(Items.GOLDEN_APPLE, 16);
+            case 1: return safePreviewStack(Items.ENDER_PEARL, 12);
+            case 2: return safePreviewStack(Items.OBSIDIAN, 64);
+            case 3: return safePreviewStack(Items.END_CRYSTAL, 32);
+            case 4: return safePreviewStack(Items.TOTEM_OF_UNDYING, 1);
+            case 5: return safePreviewStack(Items.COOKED_BEEF, 48);
             default: return ItemStack.EMPTY;
         }
     }
 
     private static ItemStack getPreviewEquipStack(int idx) {
         switch (idx) {
-            case 0: return new ItemStack(Items.NETHERITE_HELMET);
-            case 1: return new ItemStack(Items.NETHERITE_CHESTPLATE);
-            case 2: return new ItemStack(Items.NETHERITE_LEGGINGS);
-            case 3: return new ItemStack(Items.NETHERITE_BOOTS);
-            case 4: return new ItemStack(Items.TOTEM_OF_UNDYING);
+            case 0: return safePreviewStack(Items.NETHERITE_HELMET, 1);
+            case 1: return safePreviewStack(Items.NETHERITE_CHESTPLATE, 1);
+            case 2: return safePreviewStack(Items.NETHERITE_LEGGINGS, 1);
+            case 3: return safePreviewStack(Items.NETHERITE_BOOTS, 1);
+            case 4: return safePreviewStack(Items.TOTEM_OF_UNDYING, 1);
             default: return ItemStack.EMPTY;
         }
     }

@@ -213,12 +213,58 @@ public final class MinecraftEngine {
         return crisp;
     }
 
-    /** Real Minecraft skin head from mc-heads.net, with a pixel-art Steve fallback. */
+    /** Extracts a crisp 64x64 pixel-art Minecraft head (face + hat layer) from a 64x64 or 64x32 skin bitmap. */
+    private static Bitmap extractSkinHeadBitmap(Bitmap skin) {
+        if (skin == null || skin.getWidth() < 32 || skin.getHeight() < 32) return null;
+        try {
+            int scale = Math.max(1, skin.getWidth() / 64);
+            int s = 8 * scale;
+            Bitmap out = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            Paint p = new Paint();
+            p.setFilterBitmap(false);
+            p.setAntiAlias(false);
+            android.graphics.Rect dst = new android.graphics.Rect(0, 0, 64, 64);
+            c.drawBitmap(skin, new android.graphics.Rect(8 * scale, 8 * scale, 8 * scale + s, 8 * scale + s), dst, p);
+            if (skin.getWidth() >= 48 * scale && skin.getHeight() >= 16 * scale) {
+                c.drawBitmap(skin, new android.graphics.Rect(40 * scale, 8 * scale, 40 * scale + s, 8 * scale + s), dst, p);
+            }
+            return out;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Real Minecraft skin head: hooks local custom uploaded PNG or Skin Studio pick first, then mc-heads.net. */
     public void loadSkinHead(String username, ImageView target) {
         if (target == null) return;
         String name = username == null || username.trim().length() == 0 ? "Steve" : username.trim();
-        String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(name) + "/64";
         target.setScaleType(ImageView.ScaleType.FIT_CENTER);
+
+        Context ctx = target.getContext();
+        if (ctx != null) {
+            try {
+                File customPng = SkinViewer3DView.getCustomSkinFile(ctx, name);
+                if (customPng.isFile() && customPng.length() > 64) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inScaled = false;
+                    Bitmap skin = BitmapFactory.decodeFile(customPng.getAbsolutePath(), opts);
+                    Bitmap head = extractSkinHeadBitmap(skin);
+                    if (skin != null) skin.recycle();
+                    if (head != null) {
+                        target.setTag("custom:" + customPng.getAbsolutePath() + ":" + customPng.lastModified());
+                        target.setImageBitmap(head);
+                        return;
+                    }
+                }
+                String savedSkinName = SkinViewer3DView.getSavedSkinName(ctx, name);
+                if (savedSkinName != null && savedSkinName.trim().length() > 0) {
+                    name = savedSkinName.trim();
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(name) + "/64";
         target.setImageBitmap(steveHeadBitmap());
         target.setTag(url);
         iconPool.execute(new LoadIconTask(url, target, iconCache, mainHandler));

@@ -765,7 +765,9 @@ public final class SkinViewer3DView extends View {
         float ay = proj[b][1] - proj[a][1];
         float bx = proj[c][0] - proj[a][0];
         float by = proj[c][1] - proj[a][1];
-        if (ax * by - ay * bx <= 0f) return;
+        // Depth sorting below already handles occlusion. Culling by 2D winding made arms and
+        // hands vanish at certain rotation angles, so only skip truly degenerate faces.
+        if (Math.abs(ax * by - ay * bx) < 0.01f) return;
 
         Quad q = new Quad();
         q.x0 = proj[a][0]; q.y0 = proj[a][1];

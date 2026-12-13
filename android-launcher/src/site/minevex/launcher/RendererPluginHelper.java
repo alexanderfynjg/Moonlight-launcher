@@ -50,21 +50,22 @@ public final class RendererPluginHelper {
     private RendererPluginHelper() {}
 
     /**
-     * Resolves MobileGlues native library paths, preferring an installed external
-     * MobileGlues / FCL renderer plugin APK when present and valid, then falling
-     * back to the bundled libmobileglues.so in appNativeDir.
+     * Resolves MobileGlues native library paths, preferring our bundled MobileGlues v2.0.1.1
+     * (which fixes MC 26.3 minecraft:core/terrain uniform shader compilation) so an older
+     * external FCL MobileGlues plugin APK on the device cannot hijack and break terrain shaders.
+     * Falls back to an installed external MobileGlues plugin APK if bundled .so is unavailable.
      */
     public static ResolvedMobileGlues resolveMobileGlues(Context ctx, String appNativeDir) {
-        ResolvedMobileGlues ext = findExternalMobileGluesPlugin(ctx);
-        if (ext != null) return ext;
-
         if (appNativeDir != null && appNativeDir.length() > 0) {
             String bundled = findSoInDir(appNativeDir, "mobileglues");
             if (bundled != null) {
                 String full = new File(appNativeDir, bundled).getAbsolutePath();
-                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in", false, null);
+                return new ResolvedMobileGlues(full, full, appNativeDir, "Built-in (v2.0.1.1)", false, null);
             }
         }
+
+        ResolvedMobileGlues ext = findExternalMobileGluesPlugin(ctx);
+        if (ext != null) return ext;
         return null;
     }
 
@@ -89,7 +90,9 @@ public final class RendererPluginHelper {
                         || rendererMeta.toLowerCase(Locale.US).contains("mobileglues")
                         || desMeta.toLowerCase(Locale.US).contains("mobileglues");
 
-                if (!isFclPlugin && !mentionsMg) continue;
+                // Never hijack non-MobileGlues FCL plugins (e.g. com.mio.plugin.renderer.ltw / Zink / VirGL)
+                // when the user explicitly selected MobileGlues; LTW breaks MC 26.3 renderpearl shaders.
+                if (!mentionsMg) continue;
 
                 String dir = ai.nativeLibraryDir;
                 if (dir == null || dir.length() == 0) continue;
@@ -99,10 +102,12 @@ public final class RendererPluginHelper {
                 if (rendererMeta != null && rendererMeta.length() > 0) {
                     // FCL/Zalith plugin spec: "DisplayName:glLib.so:eglLib.so"
                     String[] parts = rendererMeta.split(":");
-                    if (parts.length >= 2 && parts[1].trim().endsWith(".so")) {
+                    if (parts.length >= 2 && parts[1].trim().toLowerCase(Locale.US).contains("mobileglues")
+                            && parts[1].trim().endsWith(".so")) {
                         glName = parts[1].trim();
                     }
-                    if (parts.length >= 3 && parts[2].trim().endsWith(".so")) {
+                    if (parts.length >= 3 && parts[2].trim().toLowerCase(Locale.US).contains("mobileglues")
+                            && parts[2].trim().endsWith(".so")) {
                         eglName = parts[2].trim();
                     }
                 }
@@ -180,6 +185,23 @@ public final class RendererPluginHelper {
         if (!mgDir.exists()) mgDir.mkdirs();
 
         File mgCfg = new File(mgDir, "config.json");
+        File mgMarker = new File(mgDir, ".mg_cfg_v9");
+
+        // On upgrade to v9 (switching from potentially older external MobileGlues plugins to built-in v2.0.1.1),
+        // wipe any stale cached GLSL shaders (glsl_cache.tmp) so corrupted terrain shaders do not persist.
+        if (!mgMarker.exists()) {
+            try {
+                File[] mgFiles = mgDir.listFiles();
+                if (mgFiles != null) {
+                    for (int i = 0; i < mgFiles.length; i++) {
+                        File f = mgFiles[i];
+                        if (f != null && f.isFile() && f.getName().toLowerCase(Locale.US).contains("glsl_cache")) {
+                            f.delete();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
 
         // If the user configured MobileGlues in /sdcard/MG/config.json and Android allows reading it,
         // honor their external config by syncing newer changes into mgDir/config.json.
@@ -188,19 +210,25 @@ public final class RendererPluginHelper {
             if (sdMgCfg.isFile() && sdMgCfg.canRead() && sdMgCfg.length() > 8L) {
                 if (!mgCfg.isFile() || sdMgCfg.lastModified() > mgCfg.lastModified()) {
                     copyFile(sdMgCfg, mgCfg);
+                    if (!mgMarker.exists()) {
+                        try {
+                            FileOutputStream mf = new FileOutputStream(mgMarker);
+                            mf.write("v9-ext".getBytes(StandardCharsets.UTF_8));
+                            mf.close();
+                        } catch (Throwable ignored) {}
+                    }
                     return mgDir;
                 }
             }
         } catch (Throwable ignored) {}
 
-        File mgMarker = new File(mgDir, ".mg_cfg_v7");
         if (!mgCfg.exists() || !mgMarker.exists()) {
             try {
                 int glslCache = totalRamMb <= 4200 ? 48 : (totalRamMb < 6000 ? 96 : 128);
                 String cfgJson = "{\n"
                         + "  \"enableANGLE\": 0,\n"
-                        + "  \"enableNoError\": 2,\n"
-                        + "  \"enableExtGL43\": 1,\n"
+                        + "  \"enableNoError\": 0,\n"
+                        + "  \"enableExtGL43\": 0,\n"
                         + "  \"enableExtComputeShader\": 0,\n"
                         + "  \"enableExtTimerQuery\": 0,\n"
                         + "  \"maxGlslCacheSize\": " + glslCache + ",\n"
@@ -213,7 +241,7 @@ public final class RendererPluginHelper {
                 fos.close();
 
                 FileOutputStream mf = new FileOutputStream(mgMarker);
-                mf.write(("v7-" + glslCache).getBytes(StandardCharsets.UTF_8));
+                mf.write(("v9-" + glslCache).getBytes(StandardCharsets.UTF_8));
                 mf.close();
             } catch (Throwable ignored) {}
         }

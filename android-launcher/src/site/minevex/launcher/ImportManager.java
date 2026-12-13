@@ -566,6 +566,7 @@ public final class ImportManager {
 
         JSONArray outDefs = new JSONArray();
         String source = "Minevex";
+        boolean isPojavDynamicLayout = false;
 
         if (trimmed.startsWith("[")) {
             JSONArray arr = new JSONArray(trimmed);
@@ -578,6 +579,7 @@ public final class ImportManager {
             JSONObject root = new JSONObject(trimmed);
             if (root.has("mControlDataList") || root.has("mJoystickDataList") || root.has("mDrawerDataList")) {
                 source = "Pojav / Mojo / Zalith (v1)";
+                isPojavDynamicLayout = true;
                 convertPojavMojoZalithV1(root, outDefs, screenW, screenH, density);
             } else if (root.has("layers") && root.optJSONArray("layers") != null) {
                 source = "Zalith Launcher 2 (ZL2)";
@@ -618,7 +620,11 @@ public final class ImportManager {
             throw new Exception("No touch buttons were found inside this JSON file.");
         }
         dedupeControlIds(outDefs);
-        fitImportedControlsToScreen(outDefs, screenW, screenH, density);
+        if (isPojavDynamicLayout) {
+            clampImportedControlsToScreen(outDefs, screenW, screenH, density);
+        } else {
+            fitImportedControlsToScreen(outDefs, screenW, screenH, density);
+        }
 
         SharedPreferences prefs = ctx.getSharedPreferences("minevex_keybinds_v1", Context.MODE_PRIVATE);
         String importName = resolveDisplayName(ctx, uri, "Imported Control.json");
@@ -701,7 +707,7 @@ public final class ImportManager {
         int hDp = Math.max(minDim, Math.min(maxDim, d.optInt("hDp", 48)));
         d.put("wDp", wDp);
         d.put("hDp", hDp);
-        d.put("opacity", Math.max(0.15, Math.min(1.0, d.optDouble("opacity", 1.0))));
+        d.put("opacity", Math.max(0.0, Math.min(1.0, d.optDouble("opacity", 1.0))));
         d.put("strokeWidthDp", Math.max(0.0, Math.min(10.0, d.optDouble("strokeWidthDp", 1.5))));
         d.put("cornerRadiusDp", Math.max(0.0, Math.min(40.0, d.optDouble("cornerRadiusDp", 10.0))));
         // Keep translated positions strictly within visible landscape bounds
@@ -719,21 +725,21 @@ public final class ImportManager {
     /** Converts PojavLauncher, MojoLauncher, and Zalith Launcher v1 JSON (mControlDataList + mDrawerDataList + mJoystickDataList). */
     private static void convertPojavMojoZalithV1(JSONObject root, JSONArray out, float screenW, float screenH, float density) throws Exception {
         double scaledAt = root.optDouble("scaledAt", 100.0);
-        // In PojavLauncher / Zalith, `scaledAt` is the source layout's scale percentage (e.g. 100, 125, 150).
-        // Normalize button sizes and ${preferred_scale} to the target phone's landscape dp height (360dp baseline = 100%),
-        // matching upstream Pojav/Zalith cross-device scaling: ratio = targetScalePct / sourceScaledAt.
+        // In PojavLauncher / Zalith, button widths/heights in JSON are ALREADY saved at `scaledAt`%.
+        // Dividing by scaledAt shrank layouts saved at scaledAt=133% down to 75% on 360dp phones!
+        // Match upstream Pojav/Zalith 1:1: scale only gently by phone height ratio relative to 360dp baseline,
+        // and pass preferred_scale = sourceScaledAt * heightRatio so `(px(N) / scaledAt * ${preferred_scale})` stays exact.
         float sourceScaledAt = (scaledAt >= 25.0 && scaledAt <= 300.0) ? (float) scaledAt : 100.0f;
-        float targetScalePct = Math.max(70.0f, Math.min(125.0f, (screenH / Math.max(1f, density)) / 3.6f));
-        float scaleFactor = targetScalePct / sourceScaledAt;
-        float preferredScalePct = targetScalePct;
+        float heightRatio = Math.max(0.85f, Math.min(1.18f, (screenH / Math.max(1f, density)) / 360.0f));
+        float scaleFactor = heightRatio;
+        float preferredScalePct = sourceScaledAt * heightRatio;
 
         JSONArray list = root.optJSONArray("mControlDataList");
         if (list != null) {
             for (int i = 0; i < list.length() && out.length() < MAX_IMPORTED_CONTROLS; i++) {
                 JSONObject b = list.optJSONObject(i);
                 if (b == null) continue;
-                // Skip completely hidden Pojav buttons (opacity == 0.0, e.g. hidden GUI/Mouse placeholders) so they don't clutter the HUD.
-                if (b.has("opacity") && b.optDouble("opacity", 1.0) <= 0.01) continue;
+                // Preserve opacity == 0.0 buttons: pro Crystal PvP / Pojav layouts intentionally play with invisible muscle-memory buttons.
                 out.put(convertPojavButtonObj(b, "ext_btn_" + i, screenW, screenH, density, scaleFactor, preferredScalePct, -1f, -1f));
             }
         }
@@ -763,7 +769,6 @@ public final class ImportManager {
                     for (int k = 0; k < subBtns.length() && out.length() < MAX_IMPORTED_CONTROLS; k++) {
                         JSONObject sb = subBtns.optJSONObject(k);
                         if (sb == null) continue;
-                        if (sb.has("opacity") && sb.optDouble("opacity", 1.0) <= 0.01) continue;
                         float stepX = (baseWDp + 4) * density * k;
                         float stepY = (baseHDp + 4) * density * k;
                         float fx = basePxX;
@@ -851,7 +856,7 @@ public final class ImportManager {
         if (b.has("strokeColor")) d.put("strokeColor", b.optInt("strokeColor", 0x88334155));
         d.put("strokeWidthDp", Math.max(0f, Math.min(10f, (float) b.optDouble("strokeWidth", 1.5))));
         d.put("cornerRadiusDp", Math.max(0f, Math.min(40f, (float) b.optDouble("cornerRadius", 10.0))));
-        d.put("opacity", Math.max(0.15f, Math.min(1f, (float) b.optDouble("opacity", 1.0))));
+        d.put("opacity", Math.max(0f, Math.min(1f, (float) b.optDouble("opacity", 1.0))));
         return d;
     }
 
@@ -973,7 +978,7 @@ public final class ImportManager {
                     if (b.has("opacity")) {
                         double op = b.optDouble("opacity", 1.0);
                         if (op > 1.0) op = op / 100.0;
-                        d.put("opacity", Math.max(0.15, Math.min(1.0, op)));
+                        d.put("opacity", Math.max(0.0, Math.min(1.0, op)));
                     }
                     out.put(d);
                 }
@@ -1009,6 +1014,34 @@ public final class ImportManager {
     /**
      * Device-independent final pass: layouts made on a tablet (or a very different aspect ratio)
      * are uniformly shrunk to fit the current screen. Relative positions and spacing are kept,
+    /**
+     * Softly clamps individual Pojav/Zalith dynamic controls inside the screen bounds without
+     * uniformly shrinking or pulling right-edge/bottom-edge anchored buttons inward.
+     */
+    private static void clampImportedControlsToScreen(JSONArray defs, float screenW, float screenH, float density) {
+        if (defs == null || defs.length() == 0 || density <= 0f) return;
+        float maxScreenW = Math.max(1f, screenW / density);
+        float maxScreenH = Math.max(1f, screenH / density);
+        for (int i = 0; i < defs.length(); i++) {
+            JSONObject d = defs.optJSONObject(i);
+            if (d == null) continue;
+            try {
+                int w = Math.max(18, Math.min((int) Math.floor(maxScreenW), d.optInt("wDp", 48)));
+                int h = Math.max(18, Math.min((int) Math.floor(maxScreenH), d.optInt("hDp", 48)));
+                float x = (float) d.optDouble("tx", 0);
+                float y = (float) d.optDouble("ty", 0);
+                float nx = Math.max(0f, Math.min(Math.max(0f, maxScreenW - w), x));
+                float ny = Math.max(0f, Math.min(Math.max(0f, maxScreenH - h), y));
+                d.put("wDp", w);
+                d.put("hDp", h);
+                d.put("tx", nx);
+                d.put("ty", ny);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /**
+     * Scales imported absolute-coordinate layouts down proportionally when needed
      * so an iPad layout no longer overlaps or runs off a phone. It never enlarges.
      */
     private static void fitImportedControlsToScreen(JSONArray defs, float screenW, float screenH, float density) {

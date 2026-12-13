@@ -95,7 +95,7 @@ public final class MinecraftInstaller {
         public int mouseMoveScalePct = 100;
         public int cursorSizePct = 100;
         public int renderScalePct = 80;
-        public boolean asyncSurface = true;
+        public boolean asyncSurface = false;
         public boolean showHotbar = false;
         public boolean showSprintSneak = true;
         public boolean showDebugKeys = true;
@@ -160,7 +160,7 @@ public final class MinecraftInstaller {
             s.mouseMoveScalePct = o.optInt("mouseMoveScalePct", 100);
             s.cursorSizePct = o.optInt("cursorSizePct", 100);
             s.renderScalePct = o.optInt("renderScalePct", 80);
-            s.asyncSurface = o.optBoolean("asyncSurface", true);
+            s.asyncSurface = o.optBoolean("asyncSurface", false);
             s.showHotbar = o.optBoolean("showHotbar", false);
             s.showSprintSneak = o.optBoolean("showSprintSneak", true);
             s.showDebugKeys = o.optBoolean("showDebugKeys", true);
@@ -2163,7 +2163,7 @@ public final class MinecraftInstaller {
             MinecraftEngine.writeEntityCrammingConfigs(profileDir, isLowSpec);
 
             File optFile = new File(profileDir, "options.txt");
-            File optMarker = new File(profileDir, ".mvx_fps_preset_v13");
+            File optMarker = new File(profileDir, ".mvx_fps_preset_v15");
             boolean applyPresetV5 = !optMarker.exists();
             if (!optFile.exists()) {
                 String defaults =
@@ -2173,7 +2173,7 @@ public final class MinecraftInstaller {
                     "inactivityFpsLimit:\"minimized\"\n" +
                     "graphicsMode:0\n" +
                     "ao:false\n" +
-                    "prioritizeChunkUpdates:0\n" +
+                    "prioritizeChunkUpdates:2\n" +
                     "renderDistance:" + targetRd + "\n" +
                     "simulationDistance:" + targetSim + "\n" +
                     "mipmapLevels:0\n" +
@@ -2199,7 +2199,7 @@ public final class MinecraftInstaller {
                     patched = upsertOption(patched, "inactivityFpsLimit", "\"minimized\"");
                     patched = upsertOption(patched, "graphicsMode", "0");
                     patched = upsertOption(patched, "ao", "false");
-                    patched = upsertOption(patched, "prioritizeChunkUpdates", "0");
+                    patched = upsertOption(patched, "prioritizeChunkUpdates", "2");
                     patched = upsertOption(patched, "renderDistance", Integer.toString(targetRd));
                     patched = upsertOption(patched, "simulationDistance", Integer.toString(targetSim));
                     patched = upsertOption(patched, "particles", "2");
@@ -2275,13 +2275,11 @@ public final class MinecraftInstaller {
                     + "  },\n"
                     + "  \"performance\": {\n"
                     + "    \"chunk_builder_threads\": " + chunkThreads + ",\n"
-                    + "    \"chunk_build_defer_mode\": \"ALWAYS\",\n"
-                    + "    \"always_defer_chunk_updates_v2\": true,\n"
                     + "    \"animate_only_visible_textures\": true,\n"
                     + "    \"use_entity_culling\": true,\n"
-                    + "    \"use_fog_occlusion\": true,\n"
+                    + "    \"use_fog_occlusion\": false,\n"
                     + "    \"use_block_face_culling\": true,\n"
-                    + "    \"use_no_error_g_l_context\": true,\n"
+                    + "    \"use_no_error_g_l_context\": false,\n"
                     + "    \"quad_splitting_mode\": \"OFF\"\n"
                     + "  },\n"
                     + "  \"advanced\": {\n"
@@ -2300,7 +2298,7 @@ public final class MinecraftInstaller {
                 writeString(sxCfg, "{\n"
                     + "  \"animation_settings\": { \"animation\": false, \"water\": false, \"lava\": false, \"fire\": false, \"portal\": false, \"block_animations\": false, \"sculk_sensor\": false },\n"
                     + "  \"particle_settings\": { \"particles\": false, \"rain_splash\": false, \"block_break\": false, \"block_breaking\": false },\n"
-                    + "  \"detail_settings\": { \"sky\": false, \"sun\": false, \"moon\": false, \"stars\": false, \"rain_snow\": false, \"biome_colors\": true, \"sky_colors\": true },\n"
+                    + "  \"detail_settings\": { \"sky\": true, \"sun\": true, \"moon\": true, \"stars\": true, \"rain_snow\": false, \"biome_colors\": true, \"sky_colors\": true },\n"
                     + "  \"render_settings\": { \"fog_distance\": 0, \"multi_dimension_fog_control\": false, \"light_updates\": true, \"item_frame\": true, \"armor_stand\": true, \"painting\": true, \"piston\": true, \"beacon_beam\": false, \"limit_beacon_beam_height\": true, \"enchanting_table_book\": false, \"item_frame_name_tag\": false, \"player_name_tag\": true },\n"
                     + "  \"extra_settings\": { \"overlay_corner\": \"TOP_LEFT\", \"text_contrast\": \"NONE\", \"show_fps\": false, \"show_f_p_s_extended\": false, \"show_coords\": false, \"reduce_resolution_on_mac\": true, \"use_adaptive_sync\": false, \"cloud_height\": 192, \"toasts\": true, \"advancement_toast\": true, \"recipe_toast\": false, \"system_toast\": true, \"tutorial_toast\": false, \"instant_sneak\": false, \"prevent_shaders\": false, \"steady_debug_hud\": true, \"steady_debug_hud_refresh_interval\": 1 }\n"
                     + "}\n");
