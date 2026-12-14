@@ -36,7 +36,8 @@ public abstract class PlayerSkinMixin {
             AssetInfo.TextureAsset body = customBody != null ? customBody : orig.body();
             AssetInfo.TextureAsset cape = customCape != null ? customCape : orig.cape();
             AssetInfo.TextureAsset elytra = customCape != null ? customCape : orig.elytra();
-            cir.setReturnValue(new SkinTextures(body, cape, elytra, orig.model(), orig.secure()));
+                cir.setReturnValue(new SkinTextures(body, cape, elytra,
+                    customBody != null ? MinevexSkinAndCosmetics.getCustomSkinModel(orig.model()) : orig.model(), orig.secure()));
             return;
         }
 

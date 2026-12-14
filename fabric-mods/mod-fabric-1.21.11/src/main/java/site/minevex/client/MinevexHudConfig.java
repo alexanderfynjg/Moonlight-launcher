@@ -468,12 +468,6 @@ public class MinevexHudConfig {
                 t.armorShowDurability = readBool(ts, "armorShowDurability", t.armorShowDurability);
                 t.menuBackgroundOpacity = readFloat(ts, "menuBackgroundOpacity", t.menuBackgroundOpacity);
             }
-            // Mobile users reported FPS and Server IP being off after older saved configs.
-            // These two readouts are the core overlay, so always keep them visible.
-            HudModule fps = modules.get("fps");
-            if (fps != null) fps.enabled = true;
-            HudModule server = modules.get("server");
-            if (server != null) server.enabled = true;
             this.toolSettings.clamp();
             syncToolFlags();
         } catch (Exception ignored) {

@@ -195,7 +195,7 @@ public final class RendererPluginHelper {
      * so the standalone MobileGlues companion app can edit config.json via SAF/Data Directory,
      * and also syncs /sdcard/MG/config.json if present and readable.
      */
-    public static File prepareMobileGluesConfigDir(Context ctx, long totalRamMb) {
+    public static File prepareMobileGluesConfigDir(Context ctx, long totalRamMb, boolean mc26x) {
         File extRoot = ctx != null ? ctx.getExternalFilesDir(null) : null;
         File mgDir = extRoot != null
                 ? new File(extRoot, "MG")
@@ -203,11 +203,14 @@ public final class RendererPluginHelper {
         if (!mgDir.exists()) mgDir.mkdirs();
 
         File mgCfg = new File(mgDir, "config.json");
-        File mgMarker = new File(mgDir, ".mg_cfg_v10");
+        // One marker per profile: switching between 1.21.x and 26.x regenerates config + shader cache.
+        final String profile = mc26x ? "v11-26" : "v11-21";
+        File mgMarker = new File(mgDir, ".mg_cfg_v11");
+        boolean stale = !profile.equals(readMarker(mgMarker));
 
         // On upgrade to v10 (bundling PR #65 MC 26.3 MobileGlues patch), wipe any stale cached
         // GLSL shaders (glsl_cache.tmp) so previously corrupted terrain shaders do not persist.
-        if (!mgMarker.exists()) {
+        if (stale) {
             try {
                 File[] mgFiles = mgDir.listFiles();
                 if (mgFiles != null) {
@@ -228,10 +231,10 @@ public final class RendererPluginHelper {
             if (sdMgCfg.isFile() && sdMgCfg.canRead() && sdMgCfg.length() > 8L) {
                 if (!mgCfg.isFile() || sdMgCfg.lastModified() > mgCfg.lastModified()) {
                     copyFile(sdMgCfg, mgCfg);
-                    if (!mgMarker.exists()) {
+                    if (stale) {
                         try {
                             FileOutputStream mf = new FileOutputStream(mgMarker);
-                            mf.write("v10-ext".getBytes(StandardCharsets.UTF_8));
+                            mf.write(profile.getBytes(StandardCharsets.UTF_8));
                             mf.close();
                         } catch (Throwable ignored) {}
                     }
@@ -240,13 +243,13 @@ public final class RendererPluginHelper {
             }
         } catch (Throwable ignored) {}
 
-        if (!mgCfg.exists() || !mgMarker.exists()) {
+        if (!mgCfg.exists() || stale) {
             try {
                 int glslCache = totalRamMb <= 4200 ? 48 : (totalRamMb < 6000 ? 96 : 128);
                 String cfgJson = "{\n"
                         + "  \"enableANGLE\": 0,\n"
-                        + "  \"enableNoError\": 0,\n"
-                        + "  \"enableExtGL43\": 0,\n"
+                        + "  \"enableNoError\": " + (mc26x ? 0 : 2) + ",\n"
+                        + "  \"enableExtGL43\": " + (mc26x ? 0 : 1) + ",\n"
                         + "  \"enableExtComputeShader\": 0,\n"
                         + "  \"enableExtTimerQuery\": 0,\n"
                         + "  \"maxGlslCacheSize\": " + glslCache + ",\n"
@@ -259,11 +262,27 @@ public final class RendererPluginHelper {
                 fos.close();
 
                 FileOutputStream mf = new FileOutputStream(mgMarker);
-                mf.write(("v10-" + glslCache).getBytes(StandardCharsets.UTF_8));
+                mf.write(profile.getBytes(StandardCharsets.UTF_8));
                 mf.close();
             } catch (Throwable ignored) {}
         }
         return mgDir;
+    }
+
+    private static String readMarker(File f) {
+        if (!f.isFile()) return "";
+        try {
+            FileInputStream in = new FileInputStream(f);
+            try {
+                byte[] b = new byte[16];
+                int n = in.read(b);
+                return n > 0 ? new String(b, 0, n, StandardCharsets.UTF_8) : "";
+            } finally {
+                in.close();
+            }
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static void copyFile(File src, File dst) throws Exception {

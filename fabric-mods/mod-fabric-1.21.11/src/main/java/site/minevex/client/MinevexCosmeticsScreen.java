@@ -190,8 +190,9 @@ public class MinevexCosmeticsScreen extends Screen {
                 MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_BTN_MUTED, bx, by, bw, 15);
                 ctx.drawCenteredTextWithShadow(this.textRenderer, "Coming Soon", bx + bw / 2, by + 4, 0xFFA1A1AA);
             } else {
-                int pillTile = equipped ? MinevexUiDraw.CHROME_BTN_MUTED
-                        : (hov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY);
+                // Violet = equipped/active, same rule as the mod menu pills.
+                int pillTile = equipped ? (hov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY)
+                        : MinevexUiDraw.CHROME_BTN_MUTED;
                 MinevexUiDraw.drawNineSlice(ctx, pillTile, bx, by, bw, 15);
                 ctx.drawCenteredTextWithShadow(this.textRenderer, equipped ? "Equipped" : "Equip",
                         bx + bw / 2, by + 4, equipped ? 0xFFA1A1AA : 0xFFFFFFFF);

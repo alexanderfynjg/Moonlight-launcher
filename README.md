@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.81"><img src="https://img.shields.io/badge/Windows-v1.0.81-8B5CF6?style=flat-square" alt="Windows v1.0.81" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.134"><img src="https://img.shields.io/badge/Android-v2.2.134-22C55E?style=flat-square" alt="Android v2.2.134" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.147"><img src="https://img.shields.io/badge/Android-v2.2.147-22C55E?style=flat-square" alt="Android v2.2.147" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/p8wYptHnX5"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -28,31 +28,31 @@ This repository contains the complete client and mod source code so players can 
   <tr>
     <td width="50%">
       <img src="docs/screenshots/versions.jpg" alt="Versions Manager" /><br />
-      <sub><strong>Versions</strong> — Isolated 1.21.11, 26.3, and 1.21.1 Fabric profiles</sub>
+      <sub><strong>Versions</strong> â€” Isolated 1.21.11, 26.3, and 1.21.1 Fabric profiles</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/mods.jpg" alt="Modrinth Mod Browser" /><br />
-      <sub><strong>Mods</strong> — Modrinth browser, installed manager, and stack sync</sub>
+      <sub><strong>Mods</strong> â€” Modrinth browser, installed manager, and stack sync</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/skins.jpg" alt="3D Skin Editor" /><br />
-      <sub><strong>3D Skin Editor</strong> — Interactive 360° preview with 64x64 outer layers</sub>
+      <sub><strong>3D Skin Editor</strong> â€” Interactive 360Â° preview with 64x64 outer layers</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/accounts.jpg" alt="Account Switcher" /><br />
-      <sub><strong>Accounts</strong> — Microsoft, Ely.by, and Offline profile management</sub>
+      <sub><strong>Accounts</strong> â€” Microsoft, Ely.by, and Offline profile management</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/imports.jpg" alt="Unified Import Hub" /><br />
-      <sub><strong>Import Hub</strong> — One-click import for mods, worlds, shaders, textures, and schematics</sub>
+      <sub><strong>Import Hub</strong> â€” One-click import for mods, worlds, shaders, textures, and schematics</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/quick-controls.jpg" alt="Mobile Quick Controls" /><br />
-      <sub><strong>Mobile Controls</strong> — Customizable touch layouts, HUD studio, and physical keyboard/mouse support</sub>
+      <sub><strong>Mobile Controls</strong> â€” Customizable touch layouts, HUD studio, and physical keyboard/mouse support</sub>
     </td>
   </tr>
 </table>
@@ -64,7 +64,7 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
 | Windows 10/11 (x64) | `v1.0.81` | [Minevex-Client-1.0.81-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.81) | 8.63 MB | `5bee5894edaf246d4d6b3ab28ca5c8f575fc56eb4696a06a77be00d0e21aef5a` |
-| Android 7.0–16 (ARM64) | `v2.2.134` | [Minevex-Launcher-2.2.134-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.134) | 24.14 MB | `93a3fcf5da7b0681592fad0198c0c2d3c3d00ff20cf8a8a5b5d9911012bc8f69` |
+| Android 7.0â€“16 (ARM64) | `v2.2.147` | [Minevex-Launcher-2.2.147-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.147) | 24.62 MB | `0db64ac0579716a3e8c60900c8640d181c41ccdb2f51ca1473fbe5d312d8f14d` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
@@ -72,16 +72,16 @@ See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SE
 
 `	ext
 .
-├── pc-client/                 # Windows desktop launcher (Rust + Tauri + React + TypeScript)
-├── android-launcher/          # Android ARM64 launcher (Java + Android SDK)
-├── fabric-mods/
-│   ├── mod-fabric-1.21.1/     # Minevex Client Core for Minecraft 1.21.1
-│   ├── mod-fabric-1.21.11/    # Minevex Client Core for Minecraft 1.21.11
-│   └── mod-fabric-26.3/       # Minevex Client Core for Minecraft 26.3
-├── docs/screenshots/          # Interface previews
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-└── SECURITY.md
+â”œâ”€â”€ pc-client/                 # Windows desktop launcher (Rust + Tauri + React + TypeScript)
+â”œâ”€â”€ android-launcher/          # Android ARM64 launcher (Java + Android SDK)
+â”œâ”€â”€ fabric-mods/
+â”‚   â”œâ”€â”€ mod-fabric-1.21.1/     # Minevex Client Core for Minecraft 1.21.1
+â”‚   â”œâ”€â”€ mod-fabric-1.21.11/    # Minevex Client Core for Minecraft 1.21.11
+â”‚   â””â”€â”€ mod-fabric-26.3/       # Minevex Client Core for Minecraft 26.3
+â”œâ”€â”€ docs/screenshots/          # Interface previews
+â”œâ”€â”€ CHANGELOG.md
+â”œâ”€â”€ CONTRIBUTING.md
+â””â”€â”€ SECURITY.md
 `
 
 ## Building from Source

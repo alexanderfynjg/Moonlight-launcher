@@ -1350,31 +1350,26 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (surf != null && surf.isValid() && Build.VERSION.SDK_INT >= 30) {
             try {
                 if (Build.VERSION.SDK_INT >= 31) {
-                    // Use FRAME_RATE_COMPATIBILITY_DEFAULT (0) + CHANGE_FRAME_RATE_ALWAYS (1)
-                    // so SurfaceFlinger runs the panel at full 90/120/144Hz without snapping down
-                    // to a 60Hz divisor whenever frame pacing fluctuates below exact 120.0 FPS.
+                    // Use FRAME_RATE_COMPATIBILITY_FIXED_SOURCE (1) + CHANGE_FRAME_RATE_ALWAYS (1)
+                    // so Infinix XOS / MediaTek / HyperOS lock the panel to 90/120/144Hz instead of dropping to 60Hz.
                     java.lang.reflect.Method m = Surface.class.getMethod("setFrameRate", float.class, int.class, int.class);
-                    m.invoke(surf, targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, 1);
-                    surfaceResult = "setFrameRate(" + targetHz + ", DEFAULT, ALWAYS)";
+                    m.invoke(surf, targetHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, 1);
+                    surfaceResult = "setFrameRate(" + targetHz + ", FIXED_SOURCE, ALWAYS)";
                 } else {
-                    surf.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-                    surfaceResult = "setFrameRate(" + targetHz + ", DEFAULT)";
+                    surf.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                    surfaceResult = "setFrameRate(" + targetHz + ", FIXED_SOURCE)";
                 }
             } catch (Throwable t) {
                 surfaceResult = "error:" + t.getMessage();
             }
         }
         String viewArrResult = "n/a";
-        if (Build.VERSION.SDK_INT >= 35) {
+        if (view != null && Build.VERSION.SDK_INT >= 35) {
             try {
-                // Android 15/16 (API 35+) Adaptive Refresh Rate (ARR): vote on BOTH the game surface view
-                // AND the window DecorView so idle HUD overlay views never pull the window back down to 60Hz.
+                // Android 15 (API 35) View.setRequestedFrameRate(float) for Adaptive Refresh Rate (ARR)
                 java.lang.reflect.Method vm = View.class.getMethod("setRequestedFrameRate", float.class);
-                if (view != null) vm.invoke(view, targetHz);
-                Window w = getWindow();
-                View decor = w != null ? w.getDecorView() : null;
-                if (decor != null && decor != view) vm.invoke(decor, targetHz);
-                viewArrResult = "setRequestedFrameRate(" + targetHz + "+decor)";
+                vm.invoke(view, targetHz);
+                viewArrResult = "setRequestedFrameRate(" + targetHz + ")";
             } catch (Throwable t) {
                 viewArrResult = "error:" + t.getMessage();
             }
@@ -2315,6 +2310,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 String[] toks = spec.versionJvmArgs.trim().split("\\s+");
                 for (int i = 0; i < toks.length; i++) {
                     String t = toks[i];
+                    // MC 26.x (Java 25) bundles JNA 7.0.4 in its own jar. The Mojang version JSON can pass
+                    // -Djna.boot.library.path=${natives_directory}, which points JNA at the launcher's old 6.1.6
+                    // libjnidispatch.so ("incompatible JNA native library", oshi/narrator fail). Drop it so JNA
+                    // unpacks its own matching native into jna.tmpdir.
+                    if (spec.jreHome != null && spec.jreHome.contains("jre25")
+                            && (t.startsWith("-Djna.boot.library.path=") || t.startsWith("-Djna.nosys="))) {
+                        continue;
+                    }
                     if (t.indexOf("${") < 0) { mcArgs.add(t); continue; }
                     boolean writableTmp = t.startsWith("-Djna.tmpdir=")
                             || t.startsWith("-Dio.netty.native.workdir=")

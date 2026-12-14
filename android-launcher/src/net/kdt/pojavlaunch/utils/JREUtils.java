@@ -531,7 +531,7 @@ public final class JREUtils {
             env.put("LIBGL_NAME", mgGlPath);
             env.put("DRIVER_PATH", mgNativeDir);
             File mgDir = site.minevex.launcher.RendererPluginHelper.prepareMobileGluesConfigDir(
-                    ctx, readTotalRamMb(ctx));
+                    ctx, readTotalRamMb(ctx), currentLaunchIsMc26);
             env.put("MG_DIR_PATH", mgDir.getAbsolutePath());
             trace("[Minevex] MobileGlues hook: source=" + (mg != null ? mg.sourceLabel : "fallback")
                     + " gl=" + mgGlPath + " egl=" + mgEglPath + " mgDir=" + mgDir.getAbsolutePath());
@@ -568,7 +568,7 @@ public final class JREUtils {
                 env.put("LIBGL_NAME", mgGlPath);
                 env.put("DRIVER_PATH", mgNativeDir);
                 File mgDir = site.minevex.launcher.RendererPluginHelper.prepareMobileGluesConfigDir(
-                        ctx, readTotalRamMb(ctx));
+                        ctx, readTotalRamMb(ctx), currentLaunchIsMc26);
                 env.put("MG_DIR_PATH", mgDir.getAbsolutePath());
                 env.remove("MESA_LOADER_DRIVER_OVERRIDE");
             }

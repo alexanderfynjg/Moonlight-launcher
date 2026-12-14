@@ -4049,12 +4049,37 @@ public final class MainActivity extends Activity {
         col.addView(makePcToggleRow(
                 "sliders",
                 "Capture-Friendly Surface (TextureView)",
-                "Needed for screen recording & TikTok Live. Turn off for Direct SurfaceView (90/120Hz).",
+                "Off by default. Only needed for screen recording & TikTok Live - turning it on can cap FPS to 60.",
                 store.isAsyncSurfaceEnabled(),
                 new UiKit.PillToggleView.OnCheckedChangeListener() {
-                    @Override public void onCheckedChanged(UiKit.PillToggleView view, boolean checked) {
-                        store.setAsyncSurfaceEnabled(checked);
-                        toast(checked ? "Switched to Async TextureView" : "Switched to Direct SurfaceView (90/120Hz)");
+                    @Override public void onCheckedChanged(final UiKit.PillToggleView view, boolean checked) {
+                        if (!checked) {
+                            store.setAsyncSurfaceEnabled(false);
+                            toast("Switched to Direct SurfaceView (90/120Hz+)");
+                            return;
+                        }
+                        // Turning it ON can cap the frame rate at 60 on many devices, so it needs
+                        // an explicit confirmation. The pill stays OFF until the user accepts.
+                        view.setChecked(false, false);
+                        new android.app.AlertDialog.Builder(MainActivity.this,
+                                android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("Capture-Friendly Surface")
+                            .setMessage("Turning this on can cap your FPS to 60 FPS.\n\n"
+                                    + "It is only needed for screen recording or TikTok Live. "
+                                    + "Keep it off for the highest FPS.")
+                            .setPositiveButton("Turn On Anyway", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, int w) {
+                                    store.setAsyncSurfaceEnabled(true);
+                                    view.setChecked(true, false);
+                                    toast("TextureView ON - FPS may be capped at 60");
+                                }
+                            })
+                            .setNegativeButton("Cancel", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, int w) {
+                                    view.setChecked(false, false);
+                                }
+                            })
+                            .show();
                     }
                 }));
 

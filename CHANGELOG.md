@@ -1,48 +1,48 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC — v1.0.81 (2026-12-14)
+## Windows PC â€” v1.0.81 (2026-12-14)
 - **Fixed (Crash-Safe DB Persistence & Auto-Recovery):** Upgraded `minevex-client-db.json` and `ms_tokens.json` to fsync atomic writes with Windows rename retry backoff, rolling `.bak` backups, corrupt-file quarantine, lenient per-record JSON recovery, `#[serde(default)]` schema resilience, and automatic re-registration of orphaned profile folders on disk (recovering all installed mods & HUD configs).
 - **Fixed (Brand Font):** Unblocked `MinevexClient-Regular.ttf` in Tauri CSP (`font-src 'self' data:`) so the top-bar Minevex Client brand renders in the custom Minevex font matching Mobile.
-- **Improved (Mods Search Bar):** Replaced the `mcVersion · loader` badge inside the Mods search box with a clean icon-only purple Search button.
+- **Improved (Mods Search Bar):** Replaced the `mcVersion Â· loader` badge inside the Mods search box with a clean icon-only purple Search button.
 
-## Android APK — v2.2.134 (2026-12-14)
+## Android APK â€” v2.2.147 (2026-12-14)
 - **Fixed (Mods Search Keyboard):** Pressing Done/Search on the Android soft keyboard or tapping the Search icon button in Mods Browse now properly dismisses the keyboard and clears input focus.
 
-## Android APK — v2.2.133 (2026-12-14)
+## Android APK â€” v2.2.133 (2026-12-14)
 - **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3) and auto-wiped stale `MG/glsl_cache*` files (`.mg_cfg_v10`).
 - **Fixed (Mobile Mods Browse 1-Result Blank Grid):** Fixed Modrinth search rows collapsing to 1px height when returning 1 result (or any odd count) by switching grid cards to `WRAP_CONTENT` height + `minLines=2`.
 - **Improved (Mods Search Bar):** Replaced the `Go` text button with a clean icon-only purple Search vector icon matching PC.
 
-## Windows PC — v1.0.80 (2026-12-14)
+## Windows PC â€” v1.0.80 (2026-12-14)
 - **Fixed:** Hooked top-bar, account switcher dropdown, and Accounts page skin heads directly to custom uploaded PNG skins & Skin Studio selections (live-updating immediately).
 - **Added:** Persistent **Add & Save** and **Add & Use** offline account storage (plus paging) inside the in-game Account Switcher across MC 1.21.1, 1.21.11, and 26.3.
 - **Fixed:** Rewrote the Main Menu player & cape showcase with true 3D orthographic projection and an unbroken cape quad across 1.21.1, 1.21.11, and 26.3 (fixes side-angle arm misalignment & cape emblem stair-stepping), plus smooth Gaussian radial-glow emissive auras matching `MinevexAuraRenderer`.
 - **Fixed:** MC 26.3 Main Menu HUD Editor `NullPointerException: Components not bound yet` crash when previewing Inventory, Equipment, and Totem HUDs before joining a world.
 - **Improved:** Translucent frosted-glass left & right vertical navigation docks, cleared bottom-left profile hero padding, and hid the floating PLAY button on non-Home tabs so Settings/Mods/Versions/Accounts use full height.
 
-## Android APK — v2.2.132 (2026-12-14)
+## Android APK â€” v2.2.132 (2026-12-14)
 - **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3).
 - **Fixed (Stale Shader Cache):** Bumped MobileGlues config migration to `.mg_cfg_v10` to automatically wipe corrupted `MG/glsl_cache*` files on first launch.
 
-## Android APK — v2.2.131 (2026-12-14)
-- **Fixed (90/120Hz FPS Unlock):** Fixed Android devices stuck at 60 FPS even with 120Hz + Game Space + VSync OFF + Unlimited FPS — switched default viewport from HWUI `TextureView` to Direct-Scanout `SurfaceView` (v131), added `res/xml/game_mode_config.xml` (`allowGameFpsOverride=false`, `supportsPerformanceGameMode=true`) to opt out of Android 15/16's 60Hz game default throttle, voted full refresh rate on both Surface & DecorView ARR, and enforced `eglSwapInterval(0)` after SDL3 `makeCurrent` (v5).
+## Android APK â€” v2.2.131 (2026-12-14)
+- **Fixed (90/120Hz FPS Unlock):** Fixed Android devices stuck at 60 FPS even with 120Hz + Game Space + VSync OFF + Unlimited FPS â€” switched default viewport from HWUI `TextureView` to Direct-Scanout `SurfaceView` (v131), added `res/xml/game_mode_config.xml` (`allowGameFpsOverride=false`, `supportsPerformanceGameMode=true`) to opt out of Android 15/16's 60Hz game default throttle, voted full refresh rate on both Surface & DecorView ARR, and enforced `eglSwapInterval(0)` after SDL3 `makeCurrent` (v5).
 - **Fixed (MC 26.3 Black Terrain):** Prioritized built-in **MobileGlues v2.0.1.1** over older external FCL plugins and auto-wiped stale `glsl_cache` files (v9) to resolve `minecraft:core/terrain` `Undeclared variable '_uniform'` shader compilation failures.
 - **Fixed (Crystal PvP Controls & Pojav Import):** Fixed Pojav/Zalith JSON control imports shrinking and pulling right-edge buttons inward on 720p phones or `scaledAt != 100` layouts, stopped dropping `opacity: 0.0` muscle-memory buttons (invisible in-game, clearly visible in Edit Mode), added zero-delay non-swipeable -> swipeable handoff + keyboard-before-mouse ordering + overlapping RMB `rightClickDelay` reset, and upgraded the Controls Editor sidebar to frosted glass.
 - **Fixed:** Hooked top-bar & Accounts skin heads to custom uploaded PNG skins & Skin Studio picks, removed the 58dp bottom cut-off on Settings/Mods/Versions/Accounts tabs, added persistent in-game offline account Add & Save / Add & Use, and bundled updated 1.21.1/1.21.11/26.3 core mods with true 3D Main Menu skin/cape preview & MC 26.3 HUD Editor crash fix.
 
-## Windows PC — v1.0.74 (2026-12-13)
+## Windows PC â€” v1.0.74 (2026-12-13)
 - **Added:** Built and bundled dedicated **Minevex Client Core Mod for Minecraft 1.21.1** alongside 1.21.11 & 26.3.
-- **Improved:** Full dedicated matte-obsidian + Minevex Purple In-Game UI rework across **1.21.1, 1.21.11 & 26.3**: top-left `V Minevex Client` lockup in `MinevexClient.ttf`, clean Main Menu without center title banner clutter, right-aligned ESC Pause Menu with live FPS/RAM & Player Profile cards, square Box-Card Mod Menu with 64x64 smooth custom vector icons, 3-line Sliders settings icon, Purple `ENABLE` / Gray `DISABLE` buttons, and Cosmetics Store Coming Soon (⊘) badges.
+- **Improved:** Full dedicated matte-obsidian + Minevex Purple In-Game UI rework across **1.21.1, 1.21.11 & 26.3**: top-left `V Minevex Client` lockup in `MinevexClient.ttf`, clean Main Menu without center title banner clutter, right-aligned ESC Pause Menu with live FPS/RAM & Player Profile cards, square Box-Card Mod Menu with 64x64 smooth custom vector icons, 3-line Sliders settings icon, Purple `ENABLE` / Gray `DISABLE` buttons, and Cosmetics Store Coming Soon (âŠ˜) badges.
 - **Added:** Minecraft 1.21.1 (Trial Chambers) with Fabric Loader 0.20.1 and full verified-compatible Fabric optimization stack (Sodium 0.8.15, Sodium Extra 0.9.7, Reese's Sodium Options 2.2.9, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, MoreCulling, Krypton, BadOptimizations, DynamicFPS, ThreadTweak, ModMenu, Cloth Config).
-- **Added:** `Others' Cosmetics: ON / OFF` visibility toggle in Cosmetics Wardrobe and Cosmetics Store Coming Soon (⊘) icon on launcher top utility bar.
+- **Added:** `Others' Cosmetics: ON / OFF` visibility toggle in Cosmetics Wardrobe and Cosmetics Store Coming Soon (âŠ˜) icon on launcher top utility bar.
 - **Fixed:** Grounded 3/4 front-facing 3D Home skin with constant-radius spherical spring-back rotation, Inventory dark theme alignment, Mod Menu UTF-8 text, Target HUD enemy skin head, Title Screen Friends icon overlap, and paused 2D head sync.
 
-## Android APK — v2.2.124 (2026-12-13)
+## Android APK â€” v2.2.124 (2026-12-13)
 - **Added:** Built and bundled dedicated **Minevex Client Core Mod for Minecraft 1.21.1** alongside 1.21.11 & 26.3.
-- **Improved:** Dedicated matte-obsidian + Minevex Purple In-Game UI rework across **1.21.1, 1.21.11 & 26.3** (top-left `V Minevex Client` font lockup, clean Main Menu, right-aligned ESC Pause Menu with live FPS/RAM/Profile cards, square Box-Card Mod Menu with 64x64 smooth icons, 3-line Sliders & Purple `ENABLE` / Gray `DISABLE`, Cosmetics Store Coming Soon ⊘ badges).
+- **Improved:** Dedicated matte-obsidian + Minevex Purple In-Game UI rework across **1.21.1, 1.21.11 & 26.3** (top-left `V Minevex Client` font lockup, clean Main Menu, right-aligned ESC Pause Menu with live FPS/RAM/Profile cards, square Box-Card Mod Menu with 64x64 smooth icons, 3-line Sliders & Purple `ENABLE` / Gray `DISABLE`, Cosmetics Store Coming Soon âŠ˜ badges).
 - **Fixed:** Android soft-keyboard chat preview backspace doubling (`test` -> `testtest`) via `setComposingRegion` & `KEYCODE_DEL` buffer synchronization.
 - **Fixed:** Mobile 3D Skin Viewer oversizing and Steve blue-sleeve bleed on 64x64 skins by rendering full outer layers (Jacket, Sleeves, Pants) and balancing character scale.
 - **Fixed:** Mods list jumping back to top when toggling Enable/Disable or deleting a mod (now preserves exact scroll position).
-- **Improved:** Unified Mobile icons with PC Lucide geometry (fixed Update/Refresh circular arrow, replaced raw Unicode `✓` checkmarks with Lucide vector Check icons, unified top bar icons + Cosmetics ⊘ Coming Soon button).
+- **Improved:** Unified Mobile icons with PC Lucide geometry (fixed Update/Refresh circular arrow, replaced raw Unicode `âœ“` checkmarks with Lucide vector Check icons, unified top bar icons + Cosmetics âŠ˜ Coming Soon button).
 - **Fixed:** Sodium 0.8.15+mc1.21.1 startup crash on Android via `config/sodium-mixins.properties` (`mixin.workarounds.context_creation=false`) + automatic recovery of Safe Mode disabled optimization mods.
 - **Fixed:** Home Profile Switcher dropdown clickability on 1.21.1, Full-Screen Matte-Obsidian Crash & Debug Logs Card, MobileGlues plugin dependency preloader (`libspirv-cross-c-shared.so`), Android 16 support, 120Hz/144Hz FPS unlock, 4GB RAM Boost, Realms support, and Unified Import Hub.

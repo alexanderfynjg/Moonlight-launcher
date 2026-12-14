@@ -20,6 +20,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +42,7 @@ public final class MinevexSkinAndCosmetics {
     private static volatile String activeSkinName = "";
     private static volatile String pendingSkinName = "";
     private static volatile ClientAsset.Texture loadedSkinAsset = null;
+    private static volatile Boolean loadedSkinSlim = null;
     private static volatile Identifier loadedSkinTextureId = null;
     private static volatile long profileSkinModified = Long.MIN_VALUE;
     private static volatile String profileSkinName = "";
@@ -82,6 +85,7 @@ public final class MinevexSkinAndCosmetics {
                 pendingSkinName = target;
                 activeSkinName = "";
                 loadedSkinAsset = null;
+                loadedSkinSlim = null;
                 SKIN_POOL.submit(() -> fetchAndRegisterSkinFile(target, uploadedSkin));
             }
             return loadedSkinAsset;
@@ -94,6 +98,8 @@ public final class MinevexSkinAndCosmetics {
             activeSkinName = "";
             pendingSkinName = "";
             loadedSkinAsset = null;
+            loadedSkinSlim = null;
+            loadedSkinTextureId = null;
             return null;
         }
         String target = "name:" + desired.toLowerCase(Locale.ROOT);
@@ -104,6 +110,7 @@ public final class MinevexSkinAndCosmetics {
             pendingSkinName = target;
             activeSkinName = "";
             loadedSkinAsset = null;
+            loadedSkinSlim = null;
             final String targetName = desired;
             SKIN_POOL.submit(() -> fetchAndRegisterSkin(target, targetName));
         }
@@ -137,39 +144,130 @@ public final class MinevexSkinAndCosmetics {
         return profileSkinName;
     }
 
+    private static boolean isSlimSkin(NativeImage image) {
+        if (image == null || image.getWidth() < 64 || image.getHeight() < 64) return false;
+        try {
+            return (image.getPixel(54, 20) >>> 24) < 16
+                    && (image.getPixel(55, 20) >>> 24) < 16
+                    && (image.getPixel(54, 31) >>> 24) < 16;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <T> T getCustomSkinModel(T defaultModel) {
+        if (defaultModel == null || loadedSkinSlim == null) return defaultModel;
+        try {
+            String wanted = loadedSkinSlim ? "SLIM" : "WIDE";
+            for (Object model : defaultModel.getClass().getEnumConstants()) {
+                if (wanted.equals(model.toString())) return (T) model;
+            }
+        } catch (Throwable ignored) {}
+        return defaultModel;
+    }
+
     private static void fetchAndRegisterSkin(String target, String playerName) {
         Path cacheDir = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache");
         Path cacheFile = cacheDir.resolve(playerName.toLowerCase(Locale.ROOT) + ".png");
+        byte[] cachedBytes = null;
         try {
             if (Files.isRegularFile(cacheFile) && Files.size(cacheFile) > 64L) {
-                try (InputStream in = Files.newInputStream(cacheFile)) {
-                    NativeImage cachedImg = NativeImage.read(in);
-                    registerSkinAsset(target, playerName, cachedImg);
-                    return;
-                }
+                cachedBytes = Files.readAllBytes(cacheFile);
+                NativeImage cachedImg = decodeSkin(cachedBytes);
+                if (cachedImg != null) registerSkinAsset(target, playerName, cachedImg);
             }
         } catch (Throwable ignored) {}
+        byte[] pngBytes = fetchLatestSkin(playerName);
+        if (pngBytes == null || Arrays.equals(cachedBytes, pngBytes)) return;
+        NativeImage img = decodeSkin(pngBytes);
+        if (img == null) return;
         try {
-            String url = "https://mc-heads.net/skin/" + URLEncoder.encode(playerName, StandardCharsets.UTF_8);
-            HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "MinevexClient/1.0.74");
-            if (conn.getResponseCode() != 200) return;
-            byte[] pngBytes;
-            try (InputStream in = conn.getInputStream()) {
-                pngBytes = in.readAllBytes();
-            } finally {
-                conn.disconnect();
-            }
-            if (pngBytes.length < 64) return;
             try {
                 Files.createDirectories(cacheDir);
                 Files.write(cacheFile, pngBytes);
             } catch (Throwable ignored) {}
-            NativeImage img = NativeImage.read(new ByteArrayInputStream(pngBytes));
             registerSkinAsset(target, playerName, img);
         } catch (Throwable ignored) {
+            img.close();
+        }
+    }
+
+    private static byte[] fetchLatestSkin(String playerName) {
+        String encoded = URLEncoder.encode(playerName, StandardCharsets.UTF_8);
+        try {
+            String profile = new String(fetchSkinUrl("https://api.mojang.com/users/profiles/minecraft/" + encoded), StandardCharsets.UTF_8);
+            JsonObject profileJson = JsonParser.parseString(profile).getAsJsonObject();
+            String uuid = profileJson.has("id") ? profileJson.get("id").getAsString() : "";
+            if (uuid.length() >= 32) {
+                String session = new String(fetchSkinUrl("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid), StandardCharsets.UTF_8);
+                JsonObject sessionJson = JsonParser.parseString(session).getAsJsonObject();
+                JsonElement properties = sessionJson.get("properties");
+                if (properties != null && properties.isJsonArray() && properties.getAsJsonArray().size() > 0) {
+                    String value = properties.getAsJsonArray().get(0).getAsJsonObject().get("value").getAsString();
+                    String decoded = new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
+                    JsonObject textures = JsonParser.parseString(decoded).getAsJsonObject().getAsJsonObject("textures");
+                    JsonObject skin = textures != null ? textures.getAsJsonObject("SKIN") : null;
+                    String skinUrl = skin != null ? skin.get("url").getAsString() : "";
+                    if (skinUrl.startsWith("http://")) skinUrl = "https://" + skinUrl.substring(7);
+                    if (skinUrl.startsWith("https://")) {
+                        byte[] bytes = fetchSkinUrl(skinUrl);
+                        NativeImage validation = decodeSkin(bytes);
+                        if (validation != null) {
+                            validation.close();
+                            return bytes;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        String[] urls = new String[] {
+            "https://skinsystem.ely.by/skins/" + encoded + ".png",
+            "https://mineskin.eu/skin/" + encoded,
+            "https://mc-heads.net/skin/" + encoded,
+            "https://minotar.net/skin/" + encoded
+        };
+        for (String url : urls) {
+            try {
+                byte[] bytes = fetchSkinUrl(url);
+                NativeImage validation = decodeSkin(bytes);
+                if (validation != null) {
+                    validation.close();
+                    return bytes;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    private static byte[] fetchSkinUrl(String url) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 MinevexLauncherAndroid");
+        try {
+            if (conn.getResponseCode() != 200) return null;
+            try (InputStream in = conn.getInputStream()) {
+                return in.readAllBytes();
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static NativeImage decodeSkin(byte[] bytes) {
+        if (bytes == null || bytes.length < 64) return null;
+        try {
+            NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
+            if (image.getWidth() != 64 || (image.getHeight() != 64 && image.getHeight() != 32)) {
+                image.close();
+                return null;
+            }
+            return image;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -186,6 +284,7 @@ public final class MinevexSkinAndCosmetics {
     }
 
     private static void registerSkinAsset(String target, String label, NativeImage img) {
+        final boolean slim = isSlimSkin(img);
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             img.close();
@@ -202,6 +301,7 @@ public final class MinevexSkinAndCosmetics {
                 mc.getTextureManager().register(id, tex);
                 loadedSkinTextureId = id;
                 loadedSkinAsset = new ClientAsset.ResourceTexture(id, id);
+                loadedSkinSlim = slim;
                 activeSkinName = target;
             } catch (Throwable ignored) {
                 img.close();

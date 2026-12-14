@@ -432,9 +432,37 @@ public final class LogcatCapture {
             }
         }
 
+        private int fatalPid = -1;
+        private int fatalLinesLeft = 0;
+
+        /** logcat prints each line of an AndroidRuntime crash as its own record; the classifier only
+         *  keeps the first one ("FATAL EXCEPTION: main"), so the stack trace was being lost.
+         *  Keep the following lines of the same crash (up to 90) in the launcher/game logs. */
+        private void captureAndroidFatalStack(LogRecord rec) {
+            if (!"AndroidRuntime".equals(rec.tag)) return;
+            String msg = rec.message == null ? "" : rec.message;
+            if (msg.startsWith("FATAL EXCEPTION")) {
+                String key = "[ANDROID_FATAL] " + rec.timestamp + " pid=" + rec.pid;
+                try {
+                    String tail = new String(readTail(LauncherLog.gameFile(ctx), 262144), "UTF-8");
+                    if (tail.contains(key)) { fatalPid = -1; fatalLinesLeft = 0; return; }
+                } catch (Throwable ignored) {
+                }
+                fatalPid = rec.pid;
+                fatalLinesLeft = 90;
+                recordDiagnostic(ctx, key + " " + msg);
+                return;
+            }
+            if (rec.pid == fatalPid && fatalLinesLeft > 0) {
+                fatalLinesLeft--;
+                recordDiagnostic(ctx, "[ANDROID_FATAL]   " + msg);
+            }
+        }
+
         private void process(LogRecord rec) {
             updateStages(rec.message);
             if (SELF_TAGS.contains(rec.tag)) return;
+            captureAndroidFatalStack(rec);
             inspectGameExit(ctx, rec, false);
             Kind kind = classify(rec);
             if (kind != null) recordFatal(ctx, rec, kind);
