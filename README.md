@@ -4,7 +4,7 @@
   <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
   <p>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.84"><img src="https://img.shields.io/badge/Windows-v1.0.84-8B5CF6?style=flat-square" alt="Windows v1.0.84" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.85"><img src="https://img.shields.io/badge/Windows-v1.0.85-8B5CF6?style=flat-square" alt="Windows v1.0.85" /></a>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.154"><img src="https://img.shields.io/badge/Android-v2.2.154-22C55E?style=flat-square" alt="Android v2.2.152" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
@@ -63,7 +63,7 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.84` | [Minevex-Client-1.0.84-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.84) | 8.66 MB | `355d4b15ba7558a4de695f5ee2f5a934be826bd88272d31c9ee9e2fc4b1a18e5` |
+| Windows 10/11 (x64) | `v1.0.84` | [Minevex-Client-1.0.85-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.85) | 8.66 MB | `778287d6ee7c9bd44d870749a549759db5b257ac65cb35c7226f2a6fdfeccb82` |
 | Android 7.0â€“16 (ARM64) | `v2.2.154` | [Minevex-Launcher-2.2.154-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.154) | 55.98 MB | `54c5ddf938680804086188e6255a1a5fe2f00788f9790ad20cd10abb13c80261` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.

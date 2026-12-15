@@ -1,5 +1,11 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.85 (2026-12-15)
+- **Fixed (Per-Account Skin Sync):** Each account now keeps its own skin slot (uploaded PNG + skin name, stored per account). Launching syncs the launching account's own skin â€” previously the launch step merely re-tagged whichever skin was saved last, so one account wore another account's black skin in single-player and multiplayer. The legacy profile skin is migrated into its owner's slot first, so nothing is lost.
+- **Fixed (Pet Bubble):** The speech bubble now sits right above the fox (it was anchored to the top of the pet's 196px box, floating far above the 40px fox).
+- **Added (Pet Stay Mode):** Say "stay where you are" (text or voice) or use the right-click "Stay here" menu item â€” Vexo stays in place across client restarts until called back.
+- **Improved (Mods):** Bundled Minevex client mods rebuilt from current sources (toggle pill + skin fixes are actually in the shipped jars now).
+
 ## Windows PC â€” v1.0.84 (2026-12-15)
 - **Fixed (Updater Host Block):** The in-app updater now accepts the official GitHub Releases host for this project (with a single validated redirect to GitHub's signed asset CDN) â€” updates no longer fail with "refused to download update from an untrusted host" now that downloads are served from GitHub Releases.
 

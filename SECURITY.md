@@ -8,8 +8,8 @@ Every release published on [minevex.site](https://minevex.site/client/download) 
 
 | Artifact | Version | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `Minevex-Client-1.0.84-Setup.exe` | `v1.0.84` | 8.66 MB | `355d4b15ba7558a4de695f5ee2f5a934be826bd88272d31c9ee9e2fc4b1a18e5` |
-| `Minevex-Client-1.0.84-win64.exe.gz` | `v1.0.84` | 14.93 MB | `0b6acdf85f6b18399a860769b8c854c15e0a0cb2996bf41769060a89d3fad236` |
+| `Minevex-Client-1.0.85-Setup.exe` | `v1.0.84` | 8.66 MB | `778287d6ee7c9bd44d870749a549759db5b257ac65cb35c7226f2a6fdfeccb82` |
+| `Minevex-Client-1.0.85-win64.exe.gz` | `v1.0.84` | 14.94 MB | `cc496de6fcf0a1fdd20963742f4308f696e92e24324810155c6ac87ce3970d37` |
 | `Minevex-Launcher-2.2.154-Android.apk` | `v2.2.154` | 55.98 MB | `54c5ddf938680804086188e6255a1a5fe2f00788f9790ad20cd10abb13c80261` |
 
 ## Account Safety
