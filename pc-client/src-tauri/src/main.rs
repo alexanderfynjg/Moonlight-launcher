@@ -423,9 +423,17 @@ fn profiles_save_skin(
     } else {
         None
     };
-    let skin_username = db.get_kv("active_account_id")
-        .and_then(|aid| db.list_accounts().into_iter().find(|a| a.id == aid).map(|a| a.username))
-        .unwrap_or_default();
+    let active_aid = db.get_kv("active_account_id").unwrap_or_default();
+    let skin_username = if active_aid.is_empty() {
+        String::new()
+    } else {
+        db.list_accounts().into_iter().find(|a| a.id == active_aid).map(|a| a.username).unwrap_or_default()
+    };
+    // Remember the choice in the ACTIVE account's own slot so launching a
+    // different account later never inherits this skin (and vice versa).
+    if !active_aid.is_empty() {
+        minecraft::store_account_skin_slot(&db, &active_aid, &skin_name, skin_png.as_deref());
+    }
     minecraft::sync_skin_to_profile(&p, &skin_username, &skin_name, skin_png.as_deref())
 }
 
@@ -600,9 +608,10 @@ async fn launcher_play(app: AppHandle, db: State<'_, AppDb>, launcher: State<'_,
     let acc = db.list_accounts().into_iter().find(|a| a.id == active_acc).ok_or("Active account not found.")?;
     let settings = db.get_settings();
     let root = settings.minecraft_root_dir;
-    // Skin sync: tag the profile's skin metadata with the launching account so SP/MP
-    // wear this account's skin, never a previous account's uploaded PNG/name override.
-    minecraft::retag_skin_metadata(&p, &acc.username);
+    // Skin sync: write the LAUNCHING account's own saved skin slot into the
+    // profile (or clear the override when it has none), so SP/MP never wear
+    // another account's uploaded PNG / skin-name.
+    minecraft::sync_launching_account_skin(&db, &p, &acc);
     p.last_played_at = Some(Utc::now().to_rfc3339());
     let _ = db.upsert_profile(&p);
     minecraft::launch_minecraft(app, launcher.inner().clone(), root, p, acc, server_address).await

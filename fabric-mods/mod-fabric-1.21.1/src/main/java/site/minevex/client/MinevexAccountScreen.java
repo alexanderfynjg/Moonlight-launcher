@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -498,15 +499,15 @@ public class MinevexAccountScreen extends Screen {
         int tabY = cardY + 38;
         int tabW = (cardW - 40) / 3;
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("profiles".equals(mode) ? "• Profiles" : "Profiles"),
+                Text.literal("profiles".equals(mode) ? "â€¢ Profiles" : "Profiles"),
                 b -> { mode = "profiles"; init(); }
         ).dimensions(cardX + 16, tabY, tabW, 18).build());
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("offline".equals(mode) ? "• + Offline" : "+ Offline"),
+                Text.literal("offline".equals(mode) ? "â€¢ + Offline" : "+ Offline"),
                 b -> { mode = "offline"; init(); }
         ).dimensions(cardX + 20 + tabW, tabY, tabW, 18).build());
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("elyby".equals(mode) ? "• Ely.by" : "Ely.by"),
+                Text.literal("elyby".equals(mode) ? "â€¢ Ely.by" : "Ely.by"),
                 b -> { mode = "elyby"; init(); }
         ).dimensions(cardX + 24 + tabW * 2, tabY, tabW, 18).build());
 
@@ -619,7 +620,7 @@ public class MinevexAccountScreen extends Screen {
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
         ctx.drawTextWithShadow(this.textRenderer, "Switch Account", cardX + 16, cardY + 12, 0xFFFAFAFA);
-        ctx.drawTextWithShadow(this.textRenderer, "Current: " + cur + " · Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA);
+        ctx.drawTextWithShadow(this.textRenderer, "Current: " + cur + " Â· Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA);
 
         if ("profiles".equals(mode)) {
             int bodyY = cardY + 63;

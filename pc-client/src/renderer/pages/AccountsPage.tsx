@@ -173,7 +173,9 @@ export default function AccountsPage({
 
                   {active ? (
                     <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#A78BFA]/50 bg-[#8B5CF6]/25 px-3 text-[11.5px] font-bold text-[#E9D5FF]">
-                      <Check size={12} strokeWidth={3} /> Active
+                      <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white shadow-[0_0_0_2px_rgba(167,139,250,0.35)]">
+                        <Check size={11} strokeWidth={4} className="text-[#7C3AED]" />
+                      </span> Active
                     </span>
                   ) : (
                     <button

@@ -1213,33 +1213,88 @@ pub fn sync_skin_to_profile(profile: &ProfileRecord, username: &str, skin_name: 
     Ok(())
 }
 
-/// Re-tags an existing profile skin metadata file with the account that is about to
-/// launch, preserving the saved skinName/customSkinPath. Called at launch so the
-/// in-game skin always belongs to the launching account (single-player & multiplayer).
-pub fn retag_skin_metadata(profile: &ProfileRecord, username: &str) {
-    let cfg_dir = Path::new(&profile.game_dir).join("config");
-    let meta_file = cfg_dir.join("minevex-skin.json");
-    let png_file = cfg_dir.join("minevex-custom-skin.png");
-    let mut skin_name = String::new();
-    let mut custom_path = String::new();
-    if let Ok(raw) = fs::read_to_string(&meta_file) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-            skin_name = v.get("skinName").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            custom_path = v.get("customSkinPath").and_then(|x| x.as_str()).unwrap_or("").to_string();
+/// Per-account skin slot: uploaded PNG bytes live at
+/// <appData>/account-skins/<accountId>.png and the skin-name choice under kv
+/// `account_skin_name:<accountId>`. Mirrors the mobile launcher's per-username
+/// storage (getCustomSkinFile/getSavedSkinName) so each account keeps its own
+/// skin instead of inheriting whoever saved a skin last on this profile.
+pub fn account_skin_png_path(account_id: &str) -> PathBuf {
+    let safe: String = account_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
+        .collect();
+    crate::db::app_data_dir().join("account-skins").join(format!("{}.png", safe))
+}
+
+pub fn store_account_skin_slot(db: &crate::db::AppDb, account_id: &str, skin_name: &str, skin_png: Option<&[u8]>) {
+    let _ = db.set_kv(&format!("account_skin_name:{}", account_id), skin_name.trim());
+    let path = account_skin_png_path(account_id);
+    match skin_png {
+        Some(bytes) => {
+            if let Some(parent) = path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::write(&path, bytes);
+        }
+        None => {
+            let _ = fs::remove_file(&path);
         }
     }
-    if custom_path.is_empty() && png_file.is_file() {
-        custom_path = "minevex-custom-skin.png".to_string();
+}
+
+pub fn load_account_skin_slot(db: &crate::db::AppDb, account_id: &str) -> (String, Option<Vec<u8>>) {
+    let name = db.get_kv(&format!("account_skin_name:{}", account_id)).unwrap_or_default();
+    let png = fs::read(account_skin_png_path(account_id)).ok().filter(|b| b.len() > 64);
+    (name, png)
+}
+
+/// Launch-time skin sync for the account that is about to launch.
+///
+/// The previous implementation merely re-stamped the username tag onto the
+/// profile's existing skinName/customSkinPath — so launching account B wore
+/// account A's uploaded PNG/name override (the reported "white skin shows as
+/// the other account's black skin in SP/MP" bug). Instead, the launching
+/// account's OWN slot is synced; when it has none, the profile metadata is
+/// cleared so the mod falls back to that account's own skin. A one-time
+/// migration first seeds the previous owner's slot from the legacy
+/// profile-global files before anything is overwritten.
+pub fn sync_launching_account_skin(db: &crate::db::AppDb, profile: &ProfileRecord, account: &crate::models::AccountRecord) {
+    let cfg_dir = Path::new(&profile.game_dir).join("config");
+    let (mut skin_name, mut skin_png) = load_account_skin_slot(db, &account.id);
+
+    if skin_name.trim().is_empty() && skin_png.is_none() {
+        if let Ok(raw) = fs::read_to_string(cfg_dir.join("minevex-skin.json")) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let meta_user = v.get("username").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let meta_name = v.get("skinName").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let custom = v.get("customSkinPath").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let mut meta_png: Option<Vec<u8>> = None;
+                if !custom.is_empty() {
+                    if let Ok(bytes) = fs::read(cfg_dir.join(&custom)) {
+                        if bytes.len() > 64 {
+                            meta_png = Some(bytes);
+                        }
+                    }
+                }
+                if !meta_user.is_empty() && (!meta_name.is_empty() || meta_png.is_some()) {
+                    let owner = db
+                        .list_accounts()
+                        .into_iter()
+                        .find(|a| a.username.eq_ignore_ascii_case(&meta_user));
+                    if let Some(owner) = owner {
+                        let owner_id = owner.id.clone();
+                        store_account_skin_slot(db, &owner_id, &meta_name, meta_png.as_deref());
+                        if owner_id == account.id {
+                            skin_name = meta_name;
+                            skin_png = meta_png;
+                        }
+                    }
+                }
+            }
+        }
     }
-    if skin_name.is_empty() && custom_path.is_empty() && !meta_file.is_file() {
-        return; // nothing synced yet — nothing to retag
-    }
-    let meta = serde_json::json!({
-        "username": username.trim(),
-        "skinName": skin_name,
-        "customSkinPath": custom_path,
-    });
-    let _ = fs::write(&meta_file, serde_json::to_vec_pretty(&meta).unwrap_or_default());
+
+    let _ = sync_skin_to_profile(profile, &account.username, &skin_name, skin_png.as_deref());
 }
 
 pub fn apply_options_preset(profile: &ProfileRecord, preset_id: &str) -> Result<usize, String> {

@@ -10,6 +10,11 @@
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
 
+## Android APK â€” v2.2.154 (2026-12-15)
+- **Fixed (Black Screen on Return):** Exiting the game no longer lands on a black screen. The exit diagnostics screen loads its log on a background thread (it previously scanned the whole files directory, including the extracted JRE tree, on the UI thread before its first frame, leaving the window on its near-black theme background) and skips itself entirely on clean exits; the launcher also re-asserts the current page visibility and clears the game's display-mode vote on resume.
+- **Added (Pet Stay Mode):** Say "stay where you are" (text or voice) or use the long-press menu: Vexo stops and stays in place, persisted across launcher restarts, until you say "come here" / "follow me" or choose "Wander again".
+- **Fixed (Vulkan on Mali):** Automatic detection: with a Mali GPU and Vulkan requested, the launcher switches the launch to the supported MobileGlues renderer and auto-disables Vulkan renderer mods instead of crashing with "Failed to find a suitable GPU" every launch. Non-Vulkan launches keep their default renderer.
+
 ## Android APK â€” v2.2.153 (2026-12-15)
 - **Fixed (Pet Chat):** Greetings are answered instantly by name (no more lingering "..." thinking template), the pet stops walking/bobbing while you type in its chat, and voice chat asks for the microphone right away (replies stay as text bubbles).
 - **Improved (Pet):** Tiny 40dp transparent pixel fox with visible feet, alternating walk-cycle paw frames, stepping bob, sit pauses, blink frames, and hop-on-PLAY jumps; opt-in from Settings (BETA badge), renameable default name Vexo.

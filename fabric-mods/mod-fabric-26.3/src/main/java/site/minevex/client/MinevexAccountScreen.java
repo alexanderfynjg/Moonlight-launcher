@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -499,15 +500,15 @@ public class MinevexAccountScreen extends Screen {
         int tabY = cardY + 38;
         int tabW = (cardW - 40) / 3;
         this.addRenderableWidget(Button.builder(
-                Component.literal("profiles".equals(mode) ? "• Profiles" : "Profiles"),
+                Component.literal("profiles".equals(mode) ? "â€¢ Profiles" : "Profiles"),
                 b -> { mode = "profiles"; init(); }
         ).bounds(cardX + 16, tabY, tabW, 18).build());
         this.addRenderableWidget(Button.builder(
-                Component.literal("offline".equals(mode) ? "• + Offline" : "+ Offline"),
+                Component.literal("offline".equals(mode) ? "â€¢ + Offline" : "+ Offline"),
                 b -> { mode = "offline"; init(); }
         ).bounds(cardX + 20 + tabW, tabY, tabW, 18).build());
         this.addRenderableWidget(Button.builder(
-                Component.literal("elyby".equals(mode) ? "• Ely.by" : "Ely.by"),
+                Component.literal("elyby".equals(mode) ? "â€¢ Ely.by" : "Ely.by"),
                 b -> { mode = "elyby"; init(); }
         ).bounds(cardX + 24 + tabW * 2, tabY, tabW, 18).build());
 
@@ -620,7 +621,7 @@ public class MinevexAccountScreen extends Screen {
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
         ctx.text(this.font, "Switch Account", cardX + 16, cardY + 12, 0xFFFAFAFA, true);
-        ctx.text(this.font, "Current: " + cur + " · Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA, true);
+        ctx.text(this.font, "Current: " + cur + " Â· Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA, true);
 
         if ("profiles".equals(mode)) {
             int bodyY = cardY + 63;

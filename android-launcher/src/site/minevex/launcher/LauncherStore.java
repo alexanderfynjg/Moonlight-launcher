@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.153";
+    public static final String APP_VERSION = "2.2.154";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -491,6 +491,14 @@ public final class LauncherStore {
             obj.put("profiles", prefs.getString("profiles", "[]"));
             obj.put("active_profile", prefs.getString("active_profile", ""));
             obj.put("accounts_v2", prefs.getString("accounts_v2", "[]"));
+            // The in-game account switcher (Minevex mod) reads a real "accounts"
+            // ARRAY from this file (same shape as the PC launcher DB). Without
+            // it the switcher sees no launcher accounts on mobile at all.
+            try {
+                obj.put("accounts", new JSONArray(prefs.getString("accounts_v2", "[]")));
+            } catch (Throwable ignored) {
+                obj.put("accounts", new JSONArray());
+            }
             obj.put("active_account_id", prefs.getString("active_account_id", ""));
             obj.put("username", prefs.getString("username", "MinevexPlayer"));
             obj.put("heap_mb", prefs.getInt("heap_mb", 1024));

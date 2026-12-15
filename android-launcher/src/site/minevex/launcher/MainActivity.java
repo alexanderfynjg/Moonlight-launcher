@@ -446,6 +446,37 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Return-from-game guarantees (the game runs in :game and votes for its
+        // own high-refresh display mode; both effects must not stick here):
+        // 1) our window carries no preferred-mode vote,
+        // 2) the current tab page is actually visible (a GONE page over the
+        //    black decor background is exactly the reported black screen),
+        // 3) log the resulting sizes/mode so any recurrence is provable.
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (lp != null) {
+                lp.preferredDisplayModeId = 0;
+                lp.preferredRefreshRate = 0f;
+                getWindow().setAttributes(lp);
+            }
+        } catch (Throwable ignored) {}
+        if (currentTab >= 0 && currentTab < pages.length && pages[currentTab] != null
+                && pages[currentTab].getVisibility() != View.VISIBLE) {
+            pages[currentTab].setVisibility(View.VISIBLE);
+        }
+        try {
+            int modeId = -1;
+            if (Build.VERSION.SDK_INT >= 23 && getWindowManager() != null
+                    && getWindowManager().getDefaultDisplay() != null
+                    && getWindowManager().getDefaultDisplay().getMode() != null) {
+                modeId = getWindowManager().getDefaultDisplay().getMode().getModeId();
+            }
+            LauncherLog.append(this, "RESUME", "root=" + (appOverlayRoot == null ? -1 : appOverlayRoot.getWidth())
+                    + "x" + (appOverlayRoot == null ? -1 : appOverlayRoot.getHeight())
+                    + " tab=" + currentTab + " pageVis=" + (currentTab >= 0 && currentTab < pages.length && pages[currentTab] != null
+                            ? pages[currentTab].getVisibility() : -99)
+                    + " displayModeId=" + modeId);
+        } catch (Throwable ignored) {}
         // Returning from GameActivity (:game): re-assert window attrs and force a
         // relayout so a stale dark/black surface or old window size cannot stick.
         applyFullscreenMode();
@@ -604,7 +635,7 @@ public final class MainActivity extends Activity {
         try {
             w.setStatusBarColor(0xFF000000);
             w.setNavigationBarColor(0xFF000000);
-            w.getDecorView().setBackgroundColor(0xFF000000);
+            w.getDecorView().setBackgroundColor(UiKit.BG_BASE);
         } catch (Throwable ignored) {}
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = w.getAttributes();

@@ -48,16 +48,27 @@ public final class ExitActivity extends Activity {
         int code = getIntent().getIntExtra(EXTRA_EXIT_CODE, -1);
         boolean isSignal = getIntent().getBooleanExtra(EXTRA_IS_SIGNAL, false);
 
+        // Clean game exit: skip this diagnostics screen entirely and land straight
+        // back on the launcher (the native exit hook also fires for plain quits).
+        try {
+            org.json.JSONObject marker = site.minevex.launcher.CrossProcessFlags.read(
+                    this, site.minevex.launcher.CrossProcessFlags.SESSION_FILE);
+            if (marker != null && "CLEAN_EXIT".equals(marker.optString("status", ""))) {
+                finish();
+                return;
+            }
+        } catch (Throwable ignored) {}
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(UiKit.BG_BASE);
         int pad = UiKit.dp(this, 18);
         root.setPadding(pad, UiKit.dp(this, 28), pad, UiKit.dp(this, 20));
 
-        String log = readLogTail(findNewestLog(getFilesDir()));
-        String lowerLog = log.toLowerCase();
-        boolean modFailure = lowerLog.contains("fabric") || lowerLog.contains("mod") || lowerLog.contains("mixin");
-        String category = modFailure ? "Incompatible Mod Detected" : "Game Process Exited Unexpectedly";
+        // The log tail loads on a background thread below. Scanning filesDir on
+        // the UI thread before the first frame left this window sitting on its
+        // near-black theme background — the "black screen" after exiting a game.
+        String category = "Game Process Exited Unexpectedly";
 
         TextView title = new TextView(this);
         title.setText(category);
@@ -92,7 +103,7 @@ public final class ExitActivity extends Activity {
         root.addView(fixLabel, fixLp);
 
         TextView diagnosis = new TextView(this);
-        diagnosis.setText(diagnose(code, log));
+        diagnosis.setText("Loading diagnostics…");
         diagnosis.setTextColor(0xFFCBD5E1);
         diagnosis.setTextSize(12f);
         diagnosis.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 9));
@@ -112,7 +123,7 @@ public final class ExitActivity extends Activity {
         ScrollView scroller = new ScrollView(this);
         scroller.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 9));
         TextView logView = new TextView(this);
-        logView.setText(log.length() == 0 ? "No log file was written for this session." : log);
+        logView.setText("Loading log…");
         logView.setTextColor(0xFFCBD5E1);
         logView.setTextSize(10f);
         logView.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -125,7 +136,7 @@ public final class ExitActivity extends Activity {
         actions.setGravity(Gravity.END);
         actions.setPadding(0, UiKit.dp(this, 12), 0, 0);
         TextView copyBtn = button("Copy Error Report", true);
-        copyBtn.setOnClickListener(new CopyLogClickListener(this, category + "\n" + diagnose(code, log) + "\n\n" + log));
+        // Copy listener is attached once the background log load completes.
         TextView closeBtn = button("Close", false);
         closeBtn.setOnClickListener(new CloseClickListener(this));
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -135,6 +146,27 @@ public final class ExitActivity extends Activity {
         root.addView(actions);
 
         setContentView(root);
+
+        // Load the log tail off the UI thread, then fill in the diagnostics.
+        final int exitCode = code;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String log = readLogTail(findNewestLog(getFilesDir()));
+                String lowerLog = log.toLowerCase(java.util.Locale.US);
+                final boolean modFailure = lowerLog.contains("fabric") || lowerLog.contains("mod") || lowerLog.contains("mixin");
+                final String cat = modFailure ? "Incompatible Mod Detected" : "Game Process Exited Unexpectedly";
+                final String diag = diagnose(exitCode, log);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
+                        title.setText(cat);
+                        diagnosis.setText(diag);
+                        logView.setText(log.length() == 0 ? "No log file was written for this session." : log);
+                        copyBtn.setOnClickListener(new CopyLogClickListener(ExitActivity.this, cat + "\n" + diag + "\n\n" + log));
+                    }
+                });
+            }
+        }, "exitactivity-log").start();
     }
 
     private TextView button(String text, boolean primary) {
@@ -152,14 +184,27 @@ public final class ExitActivity extends Activity {
     }
 
     private static File findNewestLog(File dir) {
-        if (dir == null || !dir.isDirectory()) return null;
+        // Fast path: the capture writes latest_minevex.log at the top of filesDir.
+        if (dir != null) {
+            File direct = new File(dir, "latest_minevex.log");
+            if (direct.isFile()) return direct;
+        }
+        return findNewestLog(dir, 0);
+    }
+
+    private static File findNewestLog(File dir, int depth) {
+        if (dir == null || !dir.isDirectory() || depth > 3) return null;
         File[] children = dir.listFiles();
         if (children == null) return null;
         File best = null;
         for (int i = 0; i < children.length; i++) {
             File f = children[i];
             if (f.isDirectory()) {
-                File nested = findNewestLog(f);
+                String n = f.getName();
+                // The extracted JRE tree ("runtimes") is huge, never contains the
+                // log, and recursing into it blocked this screen's first frame.
+                if ("runtimes".equals(n) || "runtime".equals(n)) continue;
+                File nested = findNewestLog(f, depth + 1);
                 if (nested != null && (best == null || nested.lastModified() > best.lastModified())) best = nested;
             } else if ("latest_minevex.log".equals(f.getName())) {
                 if (best == null || f.lastModified() > best.lastModified()) best = f;

@@ -24,19 +24,20 @@ type PetPos = { x: number; y: number }
 type HeartBit = { id: number; left: number }
 type Mood = 'happy' | 'excited' | 'sleepy' | 'hungry'
 
-function loadPetState(): { hunger: number; lastDecay: number; pos: PetPos | null } {
+function loadPetState(): { hunger: number; lastDecay: number; pos: PetPos | null; stay: boolean } {
   try {
     const raw = localStorage.getItem(PET_STORE_KEY)
     if (raw) {
-      const p = JSON.parse(raw) as { hunger?: number; lastDecay?: number; pos?: PetPos | null }
+      const p = JSON.parse(raw) as { hunger?: number; lastDecay?: number; pos?: PetPos | null; stay?: boolean }
       return {
         hunger: typeof p.hunger === 'number' ? p.hunger : 85,
         lastDecay: typeof p.lastDecay === 'number' ? p.lastDecay : Date.now(),
         pos: p.pos && typeof p.pos.x === 'number' && typeof p.pos.y === 'number' ? p.pos : null,
+        stay: p.stay === true,
       }
     }
   } catch { /* ignore */ }
-  return { hunger: 85, lastDecay: Date.now(), pos: null }
+  return { hunger: 85, lastDecay: Date.now(), pos: null, stay: false }
 }
 
 function loadPrefsMirror(): { enabled?: boolean; petName?: string } {
@@ -100,6 +101,10 @@ export default function PetCompanion() {
   } | null>(null)
   const chatOpenRef = useRef(false)
   useEffect(() => { chatOpenRef.current = chatOpen }, [chatOpen])
+  // Persistent "stay where you are" mode (survives client restarts).
+  const [staying, setStayingState] = useState(initial.stay)
+  const stayingRef = useRef(initial.stay)
+  useEffect(() => { stayingRef.current = staying }, [staying])
   const flingRef = useRef<number | null>(null)
   const hideTimer = useRef<number | null>(null)
   const hungerRef = useRef(hunger)
@@ -119,6 +124,7 @@ export default function PetCompanion() {
         hunger: h,
         lastDecay: lastDecayRef.current,
         pos: p,
+        stay: stayingRef.current,
       }))
     } catch { /* best effort */ }
   }, [])
@@ -227,7 +233,7 @@ export default function PetCompanion() {
     let timer = 0
     const schedule = (delay: number) => {
       timer = window.setTimeout(() => {
-        if (!alive || dragRef.current || flingRef.current !== null || chatOpenRef.current) { schedule(4000); return }
+        if (!alive || dragRef.current || flingRef.current !== null || chatOpenRef.current || stayingRef.current) { schedule(4000); return }
         if (Math.random() < 0.15) {
           doJump()
           if (Math.random() < 0.5) showBubble(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], 3000)
@@ -452,6 +458,42 @@ export default function PetCompanion() {
     return 'Got it! By the way, tap PLAY when you\'re ready to jump in.'
   }
 
+  const normalizeCmd = (msg: string): string =>
+    msg.trim().toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+
+  const isStayCommand = (msg: string): boolean => {
+    const q = normalizeCmd(msg)
+    return q === 'stay' || q.startsWith('stay ') || q.includes('stay where')
+      || q.includes('stay here') || q.includes('stay put') || q.includes('stay still')
+      || q.includes('stay lang') || q.includes('dont move') || q.includes('do not move')
+      || q.includes('stop moving') || q.includes('tigil ka')
+      || q.includes('wag kang gumalaw') || q.includes('huwag kang gumalaw')
+  }
+
+  const isMoveCommand = (msg: string): boolean => {
+    const q = normalizeCmd(msg)
+    return q.includes('come here') || q.includes('follow me') || q.includes('you can move')
+      || q.includes('start moving') || q.includes('move around') || q.includes('ok move')
+      || q.includes('wander') || q.includes('gumala ka') || q.includes('sige gumalaw')
+  }
+
+  // Toggles persistent stay mode; saved so it survives client restarts.
+  const setStaying = useCallback((v: boolean) => {
+    stayingRef.current = v
+    setStayingState(v)
+    if (v) {
+      stopFling()
+      setWalking(false)
+      savePetState(hungerRef.current, posRef.current)
+      excite(2500)
+      showBubble("Okay! I'll stay right here until you say move.", 4000)
+    } else {
+      savePetState(hungerRef.current, posRef.current)
+      excite(2500)
+      showBubble('Yay, I can wander again!', 3500)
+    }
+  }, [savePetState, stopFling, excite, showBubble])
+
   const isGreeting = (msg: string): boolean => {
     const q = msg.trim().toLowerCase()
     return q === 'hi' || q === 'hello' || q === 'hey' || q === 'yo'
@@ -473,6 +515,14 @@ export default function PetCompanion() {
   const askAi = async (raw: string) => {
     const msg = raw.trim()
     if (!msg) return
+    if (isStayCommand(msg)) {
+      setStaying(true)
+      return
+    }
+    if (isMoveCommand(msg)) {
+      setStaying(false)
+      return
+    }
     if (isGreeting(msg)) {
       // Greetings are answered instantly by name — never leave the player
       // staring at a "..." thinking bubble for a simple hello.
@@ -578,7 +628,7 @@ export default function PetCompanion() {
 
       {/* Speech bubble */}
       <div
-        className={`absolute right-0 top-0 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute bottom-[58px] right-0 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible ? 'opacity-100' : 'opacity-0'}`}
       >
         {bubble || '...'}
       </div>
@@ -597,6 +647,9 @@ export default function PetCompanion() {
           </button>
           <button type="button" onClick={() => { setMenuOpen(false); void startVoice() }} className="rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-white hover:bg-white/10">
             Talk — voice (AI)
+          </button>
+          <button type="button" onClick={() => { setMenuOpen(false); setStaying(!stayingRef.current) }} className="rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-white hover:bg-white/10">
+            {staying ? 'Wander again' : 'Stay here'}
           </button>
         </div>
       )}
@@ -672,7 +725,7 @@ export default function PetCompanion() {
           draggable={false}
           className="w-full select-none"
           style={{
-            animation: chatOpen
+            animation: chatOpen || staying
               ? 'none'
               : jumping
                 ? 'mvx-pet-hop 420ms ease-out'

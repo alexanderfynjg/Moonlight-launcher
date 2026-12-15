@@ -90,6 +90,8 @@ public final class PetCompanion {
     private int foxFrame = FRAME_IDLE;
     private Runnable blinkTask;
     private boolean chatOpen;
+    /** Persistent "stay where you are" mode (survives launcher restarts). */
+    private boolean staying;
 
     private Runnable hideBubbleTask;
     private Runnable idleTask;
@@ -179,8 +181,10 @@ public final class PetCompanion {
         bubble.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
         bubble.setBackground(UiKit.rounded(act, 0xF2111114, UiKit.ACCENT, 12));
         bubble.setVisibility(View.INVISIBLE);
+        // BOTTOM gravity (not TOP): bottomMargin is ignored under TOP gravity,
+        // which left the bubble at the top of the 196dp box, ~150dp above the fox.
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         blp.bottomMargin = UiKit.dp(act, FOX_DP + 6);
         box.addView(bubble, blp);
 
@@ -266,7 +270,8 @@ public final class PetCompanion {
                 }
                 applyDecay();
                 refreshMood(true);
-                startBob();
+                staying = prefs.getBoolean("stay", false);
+                if (!staying) startBob();
                 if (!prefs.getBoolean("greeted_v1", false)) {
                     prefs.edit().putBoolean("greeted_v1", true).apply();
                     showBubble("Hi! I'm " + petName() + ", your Minevex AI pet! Drag or throw me anywhere, tap me to talk, hold me for snacks.", 5600);
@@ -349,6 +354,11 @@ public final class PetCompanion {
                 if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
                 if (chatOpen) {
                     // Paused while the user is typing in the chat dialog.
+                    scheduleWander(4000);
+                    return;
+                }
+                if (staying) {
+                    // "Stay where you are" mode (persisted): never wander off.
                     scheduleWander(4000);
                     return;
                 }
@@ -468,6 +478,12 @@ public final class PetCompanion {
     private void startBob() {
         if (fox == null) return;
         if (bobAnimator != null) bobAnimator.cancel();
+        if (staying) {
+            // Stay mode: planted in place, no idle bobbing.
+            fox.setTranslationY(0f);
+            fox.setRotation(0f);
+            return;
+        }
         float amp = mood == MOOD_SLEEPY ? UiKit.dp(act, 2) : mood == MOOD_EXCITED ? UiKit.dp(act, 7) : UiKit.dp(act, 4);
         long dur = mood == MOOD_SLEEPY ? 1700L : mood == MOOD_EXCITED ? 480L : 900L;
         bobAnimator = ObjectAnimator.ofFloat(fox, "translationY", 0f, -amp);
@@ -669,12 +685,14 @@ public final class PetCompanion {
         menu.getMenu().add(0, 2, 0, "Pet " + petName());
         menu.getMenu().add(0, 3, 0, "Talk to " + petName() + " — type (AI)");
         menu.getMenu().add(0, 4, 0, "Talk to " + petName() + " — voice (AI)");
+        menu.getMenu().add(0, 5, 0, staying ? "Wander again" : "Stay here");
         menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                 if (item.getItemId() == 1) feed();
                 else if (item.getItemId() == 2) petVexy();
                 else if (item.getItemId() == 3) talkDialog();
                 else if (item.getItemId() == 4) startVoice();
+                else if (item.getItemId() == 5) setStaying(!staying);
                 return true;
             }
         });
@@ -868,8 +886,60 @@ public final class PetCompanion {
         });
     }
 
+    private String normalizeCmd(String msg) {
+        return msg.trim().toLowerCase(Locale.US).replaceAll("[^a-z ]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private boolean isStayCommand(String msg) {
+        String q = normalizeCmd(msg);
+        return q.equals("stay") || q.startsWith("stay ") || q.contains("stay where")
+                || q.contains("stay here") || q.contains("stay put") || q.contains("stay still")
+                || q.contains("stay lang") || q.contains("dont move") || q.contains("do not move")
+                || q.contains("stop moving") || q.contains("tigil ka")
+                || q.contains("wag kang gumalaw") || q.contains("huwag kang gumalaw");
+    }
+
+    private boolean isMoveCommand(String msg) {
+        String q = normalizeCmd(msg);
+        return q.contains("come here") || q.contains("follow me") || q.contains("you can move")
+                || q.contains("start moving") || q.contains("move around") || q.contains("ok move")
+                || q.contains("wander") || q.contains("gumala ka") || q.contains("sige gumalaw");
+    }
+
+    /** Toggles persistent stay mode; saved to prefs so it survives restarts. */
+    private void setStaying(boolean v) {
+        staying = v;
+        prefs.edit().putBoolean("stay", v).apply();
+        if (v) {
+            stopWalkAndFling();
+            if (bobAnimator != null) bobAnimator.cancel();
+            if (fox != null) { fox.setTranslationY(0f); fox.setRotation(0f); }
+            setFoxFrame(FRAME_IDLE);
+            savePos();
+            bounce();
+            showBubble("Okay! I'll stay right here until you say move.", 4000);
+        } else {
+            bounce();
+            showBubble("Yay, I can wander again!", 3500);
+            if (!chatOpen) startBob();
+            scheduleWander(2500);
+        }
+    }
+
     private void askAi(final String rawMsg) {
         final String userText = rawMsg.length() > 300 ? rawMsg.substring(0, 300) : rawMsg;
+        if (isStayCommand(userText)) {
+            setStaying(true);
+            setMood(MOOD_EXCITED, 3000);
+            setTimeoutRefreshMood(3500);
+            return;
+        }
+        if (isMoveCommand(userText)) {
+            setStaying(false);
+            setMood(MOOD_EXCITED, 3000);
+            setTimeoutRefreshMood(3500);
+            return;
+        }
         if (isGreeting(userText)) {
             // Greetings are answered instantly by name — never leave the player
             // staring at a "..." thinking bubble for a simple hello.
