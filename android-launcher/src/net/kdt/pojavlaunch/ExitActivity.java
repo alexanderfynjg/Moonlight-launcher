@@ -178,8 +178,10 @@ public final class ExitActivity extends Activity {
     /** True when any profile has a crash report from the last 15 minutes (this session). */
     private boolean hasFreshCrashReport(org.json.JSONObject marker) {
         try {
-            long since = marker != null ? marker.optLong("timestamp", 0L) - 120000L : 0L;
-            long cutoff = Math.max(since, System.currentTimeMillis() - 15L * 60L * 1000L);
+            long markerTs = marker != null ? marker.optLong("timestamp", 0L) : 0L;
+            // Only reports written during THIS session count: a crash from a
+            // previous session minutes ago must not hijack a clean exit now.
+            long cutoff = markerTs > 0 ? markerTs - 5000L : System.currentTimeMillis() - 15L * 60L * 1000L;
             File ext = getExternalFilesDir(null);
             if (ext == null) return false;
             File profiles = new File(new File(ext, ".minecraft"), "profiles");

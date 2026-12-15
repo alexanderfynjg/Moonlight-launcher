@@ -1,6 +1,6 @@
 [package]
 name = "minevex-client"
-version = "1.0.87"
+version = "1.0.88"
 description = "Minevex Client - Built for Performance. Designed for PvP."
 authors = ["Minevex"]
 edition = "2021"

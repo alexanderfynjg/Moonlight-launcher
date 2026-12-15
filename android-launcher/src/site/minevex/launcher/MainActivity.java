@@ -632,6 +632,10 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             try { w.setDecorFitsSystemWindows(false); } catch (Throwable ignored) {}
         }
+        // Toggle the flag so WindowManager re-runs layout/frame assignment on
+        // resume (a no-change setFlags can leave a stale black surface after
+        // the game window's display/insets changes).
+        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         w.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         try {
             w.setStatusBarColor(0xFF000000);

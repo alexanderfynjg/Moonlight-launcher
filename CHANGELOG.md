@@ -1,5 +1,8 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.88 (2026-12-15)
+- **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.
+
 ## Windows PC â€” v1.0.87 (2026-12-15)
 - **Fixed (Pet Speech):** Vexo only speaks when tapped or chatting â€” spontaneous idle lines that buried her replies were removed.
 - **Fixed (Throwing):** Drag/fling bounds now use the 40px fox itself instead of her 184x196px box, so she can be thrown right up to any screen edge.
@@ -25,6 +28,10 @@
 
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
+
+## Android APK â€” v2.2.157 (2026-12-15)
+- **Fixed (Skin):** HD skins (128px) are now accepted everywhere: the launcher no longer rejects them at save time, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game.
+- **Fixed (Black Screen on Return):** The exit diagnostics screen now only appears for crashes from THIS session (fresh crash-report window tightened to the session start), and the launcher toggles the fullscreen window flag on resume to force a fresh window layout.
 
 ## Android APK â€” v2.2.156 (2026-12-15)
 - **Fixed (Black Screen on Return):** The game no longer votes for a physical panel display mode (window preferredDisplayModeId / preferred refresh rate removed). That vote switched the panel to the game's high-refresh mode and back on exit, leaving the launcher window on a stale black surface on XOS devices. High-refresh rendering still uses the per-surface frame-rate vote only.

@@ -1180,8 +1180,8 @@ pub fn sync_skin_to_profile(profile: &ProfileRecord, username: &str, skin_name: 
         }
         let width = u32::from_be_bytes(bytes[16..20].try_into().map_err(|_| "Invalid skin PNG width.")?);
         let height = u32::from_be_bytes(bytes[20..24].try_into().map_err(|_| "Invalid skin PNG height.")?);
-        if width != 64 || (height != 64 && height != 32) {
-            return Err(format!("Skin PNG must be 64x64 or 64x32 (received {}x{}).", width, height));
+        if !(width == 64 || width == 128) || !(height == width || height == width / 2) {
+            return Err(format!("Skin PNG must be 64x64, 64x32, 128x128 or 128x64 (received {}x{}).", width, height));
         }
         fs::write(&skin_file, bytes).map_err(|e| format!("Failed saving custom skin PNG: {}", e))?;
     } else {

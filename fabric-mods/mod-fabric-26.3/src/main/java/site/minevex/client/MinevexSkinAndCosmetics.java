@@ -293,11 +293,15 @@ public final class MinevexSkinAndCosmetics {
         }
     }
 
+    private static boolean isSkinSize(int w, int h) {
+        return w >= 64 && w % 64 == 0 && (h == w || h == w / 2);
+    }
+
     private static NativeImage decodeSkin(byte[] bytes) {
         if (bytes == null || bytes.length < 64) return null;
         try {
             NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
-            if (image.getWidth() != 64 || (image.getHeight() != 64 && image.getHeight() != 32)) {
+            if (!isSkinSize(image.getWidth(), image.getHeight())) {
                 image.close();
                 return null;
             }
@@ -307,14 +311,30 @@ public final class MinevexSkinAndCosmetics {
         }
     }
 
-    /** Converts legacy 64x32 skins to the modern 64x64 layout (left arm/leg are
-     *  mirrored copies of the right ones). Modern-format images pass through. */
+    /** Normalizes a skin image to the modern 64px layout: HD skins (128px) are
+     *  downscaled by nearest-neighbour sampling, then legacy 64x32 skins are
+     *  converted (left arm/leg are mirrored copies of the right ones). */
     private static NativeImage convertLegacyIfNeeded(NativeImage img) {
-        if (img == null || img.getHeight() != 32) return img;
+        if (img == null) return null;
+        NativeImage cur = img;
+        int w = cur.getWidth();
+        if (w != 64 && w > 64 && w % 64 == 0) {
+            int factor = w / 64;
+            int nh = Math.max(1, cur.getHeight() / factor);
+            NativeImage scaled = new NativeImage(64, nh, true);
+            for (int y = 0; y < nh; y++) {
+                for (int x = 0; x < 64; x++) {
+                    scaled.setPixel(x, y, cur.getPixel(x * factor, y * factor));
+                }
+            }
+            cur.close();
+            cur = scaled;
+        }
+        if (cur.getHeight() != 32) return cur;
         NativeImage out = new NativeImage(64, 64, true);
         for (int y = 0; y < 32; y++) {
             for (int x = 0; x < 64; x++) {
-                int c = img.getPixel(x, y);
+                int c = cur.getPixel(x, y);
                 out.setPixel(x, y, c);
                 if (y >= 16) {
                     if (x >= 40 && x < 56) out.setPixel(87 - x, y + 32, c); // right arm -> left arm (mirrored)
@@ -322,14 +342,14 @@ public final class MinevexSkinAndCosmetics {
                 }
             }
         }
-        img.close();
+        cur.close();
         return out;
     }
 
     private static void fetchAndRegisterSkinFile(String target, File file) {
         try (InputStream in = new FileInputStream(file)) {
             NativeImage img = NativeImage.read(in);
-            if (img.getWidth() != 64 || (img.getHeight() != 64 && img.getHeight() != 32)) {
+            if (!isSkinSize(img.getWidth(), img.getHeight())) {
                 img.close();
                 return;
             }
