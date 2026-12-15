@@ -1344,6 +1344,13 @@ public final class MinecraftInstaller {
         // config/minevex-saved-accounts.json, so write it fresh every launch
         // instead of relying on state-file path hunting.
         writeSavedAccountsFallback(store, profileDir);
+        // Every account's skin override (not just the launching account's) so the
+        // in-game switcher heads match the 3D skin viewer / Accounts page sync.
+        try {
+            java.util.List<String> skinUsers = new java.util.ArrayList<>();
+            for (LauncherStore.Account a : store.getAccounts()) skinUsers.add(a.username);
+            SkinViewer3DView.syncAllProfileSkins(store.getContext(), profileDir, skinUsers);
+        } catch (Throwable ignored) {}
         // Mali detection: VulkanMod needs VK_KHR_dynamic_rendering, which Mali
         // drivers (Vulkan 1.1) lack — auto-disable the Vulkan renderer mods so
         // the game starts on MobileGlues instead of crashing on every launch.

@@ -123,8 +123,17 @@ public final class LauncherLog {
         }
     }
 
+    // SimpleDateFormat is not thread-safe and was allocated per line; one per
+    // thread keeps identical output with no allocation on the logging hot path.
+    private static final ThreadLocal<SimpleDateFormat> STAMP =
+            new ThreadLocal<SimpleDateFormat>() {
+                @Override protected SimpleDateFormat initialValue() {
+                    return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
+                }
+            };
+
     private static String stamp() {
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(new Date());
+        return STAMP.get().format(new Date());
     }
 
     /** Shared line prefix: timestamp [processLabel] [pid=<pid>] [thread=<name>] [TAG] message.

@@ -4207,63 +4207,163 @@ public final class MainActivity extends Activity {
                     }
                 }));
 
-        col.addView(makePcToggleRow(
-                "paw",
-                "AI Pet Fox (Vexo) · BETA",
-                "Off by default. Turn on to show your pet companion over the launcher — she walks around, jumps onto PLAY, gets hungry, and chats by text or voice.",
-                store.isPetEnabled(),
-                new UiKit.PillToggleView.OnCheckedChangeListener() {
-                    @Override public void onCheckedChanged(UiKit.PillToggleView view, boolean checked) {
-                        store.setPetEnabled(checked);
-                        if (checked) {
-                            PetCompanion.attach(MainActivity.this, appOverlayRoot);
-                            toast("Your pet is awake! Long-press for food and chat.");
-                        } else {
-                            PetCompanion.detach();
-                            toast("Pet tucked away. Turn this on anytime to bring her back.");
-                        }
-                    }
-                }));
-
-        // Pet rename row (name is used in her bubbles, menus, and AI persona).
+        // AI Pet Fox — one PC-identical glass (.mvx-card) box: paw icon, title
+        // with the live pet name + BETA badge, inline name input (PC
+        // .mvx-input styling, no popup), toggle, and an inline chat preview
+        // whose bubble updates in place. Same box, same styling as PC.
         {
-            LinearLayout renameRow = new LinearLayout(this);
-            renameRow.setOrientation(LinearLayout.HORIZONTAL);
-            renameRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView renameLabel = makeText("Pet name", 11f, UiKit.TEXT, true);
-            renameRow.addView(renameLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView renameBtn = makeCompactButton("Rename", false);
-            renameBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
-                    String cur = getSharedPreferences("minevex_pet_v1", MODE_PRIVATE).getString("pet_name", "Vexo");
-                    input.setText(cur != null ? cur : "Vexo");
-                    input.setSingleLine(true);
-                    input.setSelection(input.getText().length());
-                    new android.app.AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Rename your pet")
-                            .setView(input)
-                            .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
-                                @Override public void onClick(android.content.DialogInterface d, int w) {
-                                    String nm = input.getText().toString().trim();
-                                    if (nm.length() > 16) nm = nm.substring(0, 16);
-                                    if (nm.isEmpty()) nm = "Vexo";
-                                    getSharedPreferences("minevex_pet_v1", MODE_PRIVATE)
-                                            .edit().putString("pet_name", nm).apply();
-                                    PetCompanion.refreshName();
-                                    toast("Your pet is now called " + nm + "!");
-                                }
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
+            final LinearLayout petCard = makePcSettingCard();
+            petCard.setBackground(UiKit.glassCardBg(this));
+
+            LinearLayout petHead = new LinearLayout(this);
+            petHead.setOrientation(LinearLayout.HORIZONTAL);
+            petHead.setGravity(Gravity.CENTER_VERTICAL);
+            UiKit.VectorIconView pawIc = new UiKit.VectorIconView(this, "paw", UiKit.MUTED);
+            LinearLayout.LayoutParams pawLp = new LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18));
+            pawLp.rightMargin = UiKit.dp(this, 12);
+            petHead.addView(pawIc, pawLp);
+
+            String curPetName = getSharedPreferences("minevex_pet_v1", MODE_PRIVATE)
+                    .getString("pet_name", "Vexo");
+            if (curPetName == null || curPetName.trim().length() == 0) curPetName = "Vexo";
+            curPetName = curPetName.trim();
+            LinearLayout petCopy = new LinearLayout(this);
+            petCopy.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout petTitleRow = new LinearLayout(this);
+            petTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+            petTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+            final TextView petTitle = makeText("AI Pet Fox (" + curPetName + ")", 13.5f, UiKit.TEXT, true);
+            petTitleRow.addView(petTitle);
+            TextView betaBadge = makeText("BETA", 8f, 0xFFFBBF24, true);
+            betaBadge.setBackground(UiKit.rounded(this, 0x1AF59E0B, 0x66F59E0B, 6));
+            betaBadge.setPadding(UiKit.dp(this, 5), UiKit.dp(this, 1), UiKit.dp(this, 5), UiKit.dp(this, 1));
+            LinearLayout.LayoutParams betaLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            betaLp.leftMargin = UiKit.dp(this, 6);
+            petTitleRow.addView(betaBadge, betaLp);
+            petCopy.addView(petTitleRow);
+            petCopy.addView(makeText(
+                    "Off by default. Turn on to show your pet companion over the launcher — she walks around, jumps onto PLAY, gets hungry, and chats by text or voice. Rename her anytime.",
+                    10.5f, UiKit.MUTED_LOW, false));
+            petHead.addView(petCopy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            UiKit.PillToggleView petToggle = new UiKit.PillToggleView(this, store.isPetEnabled());
+            petToggle.setTag(UiKit.TOGGLE_TAG);
+            petToggle.setOnCheckedChangeListener(new UiKit.PillToggleView.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(UiKit.PillToggleView view, boolean checked) {
+                    store.setPetEnabled(checked);
+                    if (checked) {
+                        PetCompanion.attach(MainActivity.this, appOverlayRoot);
+                        toast("Your pet is awake! Long-press for food and chat.");
+                    } else {
+                        PetCompanion.detach();
+                        toast("Pet tucked away. Turn this on anytime to bring her back.");
+                    }
                 }
             });
-            renameRow.addView(renameBtn);
-            LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams petToggleLp = new LinearLayout.LayoutParams(
+                    UiKit.dp(this, UiKit.PillToggleView.TRACK_WIDTH_DP),
+                    UiKit.dp(this, UiKit.PillToggleView.TRACK_HEIGHT_DP));
+            petToggleLp.leftMargin = UiKit.dp(this, 12);
+            petToggle.setLayoutParams(petToggleLp);
+            petHead.addView(petToggle, petToggleLp);
+            petCard.addView(petHead, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // Chat preview bubble (PC speech-bubble styling): shows the live
+            // pet reply right here in the settings box — no extra popup.
+            final TextView petPreview = makeText(
+                    "Hi! I'm " + curPetName + ", your Minevex AI pet!", 11f, 0xFFFFFFFF, false);
+            petPreview.setBackground(UiKit.rounded(this, 0xF2111114, 0x808B5CF6, 12));
+            petPreview.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 7), UiKit.dp(this, 10), UiKit.dp(this, 7));
+            LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rrLp.topMargin = UiKit.dp(this, 6);
-            rrLp.bottomMargin = UiKit.dp(this, 4);
-            col.addView(renameRow, rrLp);
+            previewLp.topMargin = UiKit.dp(this, 10);
+            petCard.addView(petPreview, previewLp);
+
+            // Inline name input + chat row, PC inputs (dark #0E0E11, rounded-lg).
+            LinearLayout petInputs = new LinearLayout(this);
+            petInputs.setOrientation(LinearLayout.HORIZONTAL);
+            petInputs.setGravity(Gravity.CENTER_VERTICAL);
+            final android.widget.EditText petNameInput = new android.widget.EditText(this);
+            petNameInput.setText(curPetName);
+            petNameInput.setHint("Pet name");
+            petNameInput.setSingleLine(true);
+            petNameInput.setTextSize(12f);
+            petNameInput.setTextColor(0xFFFFFFFF);
+            petNameInput.setHintTextColor(UiKit.DIM);
+            petNameInput.setBackground(UiKit.petInputBg(this));
+            petNameInput.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 12), UiKit.dp(this, 8));
+            petNameInput.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    String nm = s.toString();
+                    if (nm.length() > 16) {
+                        nm = nm.substring(0, 16);
+                        petNameInput.setText(nm);
+                        petNameInput.setSelection(nm.length());
+                        return;
+                    }
+                    String shown = nm.trim().length() > 0 ? nm.trim() : "Vexo";
+                    getSharedPreferences("minevex_pet_v1", MODE_PRIVATE)
+                            .edit().putString("pet_name", shown).apply();
+                    PetCompanion.refreshName();
+                    petTitle.setText("AI Pet Fox (" + shown + ")");
+                    petPreview.setText("Hi! I'm " + shown + ", your Minevex AI pet!");
+                }
+            });
+            petInputs.addView(petNameInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            final android.widget.EditText petChatInput = new android.widget.EditText(this);
+            petChatInput.setHint("Ask me anything...");
+            petChatInput.setSingleLine(true);
+            petChatInput.setTextSize(12f);
+            petChatInput.setTextColor(0xFFFFFFFF);
+            petChatInput.setHintTextColor(UiKit.DIM);
+            petChatInput.setBackground(UiKit.petInputBg(this));
+            petChatInput.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 12), UiKit.dp(this, 8));
+            petChatInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+            final Runnable sendPetChat = new Runnable() {
+                @Override public void run() {
+                    String msg = petChatInput.getText().toString().trim();
+                    if (msg.length() == 0) return;
+                    petChatInput.setText("");
+                    boolean routed = PetCompanion.askAiPreview(msg, new PetCompanion.PreviewReplyListener() {
+                        @Override public void onReply(String reply) { petPreview.setText(reply); }
+                    });
+                    if (!routed) {
+                        petPreview.setText("Turn on AI Pet Fox above, then talk to me here!");
+                    }
+                }
+            };
+            petChatInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent e) {
+                    if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                        sendPetChat.run();
+                        return true;
+                    }
+                    return false;
+                }
+            });
+            LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f);
+            chatLp.leftMargin = UiKit.dp(this, 8);
+            petInputs.addView(petChatInput, chatLp);
+
+            TextView petSendBtn = makeCompactButton("Send", true);
+            petSendBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { sendPetChat.run(); }
+            });
+            LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sendLp.leftMargin = UiKit.dp(this, 8);
+            petInputs.addView(petSendBtn, sendLp);
+
+            LinearLayout.LayoutParams inputsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            inputsLp.topMargin = UiKit.dp(this, 10);
+            petCard.addView(petInputs, inputsLp);
+            col.addView(petCard);
         }
 
         col.addView(makePcToggleRow(
@@ -5910,7 +6010,9 @@ public final class MainActivity extends Activity {
             LinearLayout badgesRow = new LinearLayout(this);
             badgesRow.setOrientation(LinearLayout.HORIZONTAL);
             badgesRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView relBadge = makeText(is263 ? "Latest" : (is1211 ? "Trial Chambers" : "Recommended"), 8.5f, 0xFFFAFAFA, true);
+            // 1.21.11 = Recommended (latest stable); 1.21.1 = Best FPS (lightest
+            // on mobile GPUs, the pick for low-end devices chasing max FPS).
+            TextView relBadge = makeText(is263 ? "Latest" : (is1211 ? "Best FPS" : "Recommended"), 8.5f, 0xFFFAFAFA, true);
             relBadge.setBackground(UiKit.rounded(this, 0xB809090B, 0x24FFFFFF, 999));
             relBadge.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 2), UiKit.dp(this, 8), UiKit.dp(this, 2));
             badgesRow.addView(relBadge);
@@ -5933,7 +6035,7 @@ public final class MainActivity extends Activity {
             fabricTag.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 1), UiKit.dp(this, 6), UiKit.dp(this, 1));
             metaRow.addView(fabricTag);
             metaRow.addView(makeText(
-                is263 ? " · Java 25 · Synced Stack" : (is1211 ? " · Java 21 · Synced Stack" : " · Java 21 · Vulkan & Realms"),
+                is263 ? " · Java 25 · Synced Stack" : (is1211 ? " · Java 21 · Best FPS" : " · Java 21 · Vulkan & Realms"),
                 9f, 0xFFA1A1AA, false
             ));
             LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

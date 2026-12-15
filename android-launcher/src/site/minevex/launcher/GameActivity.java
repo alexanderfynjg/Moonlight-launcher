@@ -112,6 +112,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // to latest.log so a silent native death can be located by its last recorded stage.
     private long onCreateStartNano = 0L;
     private volatile boolean surfaceCallbackSeen = false;
+    // Resume recovery: set when the surface was destroyed while the JVM is live
+    // (full native window rebind needed) or when we were paused while live
+    // (resize kick needed). Claimed exactly once by whichever path runs first
+    // (surface callback or window-focus kick) so a return never rebinds twice.
+    private volatile boolean surfaceDestroyedWhileLive = false;
+    private volatile boolean resumeKickPending = false;
+    private String lastLoggedDisplayKey = "";
 
     private FrameLayout overlayRoot;
     private FrameLayout gameStage;
@@ -1117,6 +1124,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     protected void onPause() {
+        // Home/back/recents: remember the game was live so the return path can
+        // kick the native window even if no surface callback fires (kept-alive
+        // SurfaceView) or the size is unchanged (callbacks below skip resends).
+        if (jvmStarted) resumeKickPending = true;
         super.onPause();
         unregisterGyro();
         if (editor != null) {
@@ -1159,6 +1170,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             updateEdgeGestureExclusion();
             if (logoBtn != null) applyLogoPosition(logoBtn);
             syncHardwarePointerCapture();
+            // Return-from-home/back recovery, ordered AFTER surface callbacks:
+            // onResume's size send can race ahead of surface recreation and be
+            // dropped by the dying native window, leaving a black SurfaceView
+            // (controls/logo still draw, MC does not). A short delayed kick
+            // claims the pending flags once the surface has settled.
+            if ((surfaceDestroyedWhileLive || resumeKickPending) && gameSurfaceView != null) {
+                gameSurfaceView.postDelayed(new Runnable() {
+                    @Override public void run() { kickSurfaceAfterResume(); }
+                }, 150L);
+            }
         } else {
             if (editor != null) editor.releaseAllHeldKeys();
             handleSurfacePointerCancel();
@@ -1374,9 +1395,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     }
                 }
             } catch (Throwable ignored) {}
-            LauncherLog.append(this, "FPS_DIAG", "Display modes=[" + detectedDisplayModesSummary
-                    + "] active=" + (active != null ? Math.round(active.getRefreshRate()) + "Hz(id=" + active.getModeId() + ")" : "?")
-                    + " requested=" + Math.round(detectedMaxRefreshRateHz) + "Hz(id=" + detectedBestDisplayModeId + ")");
+            // This runs on every resume/focus/attach; only pay the file write
+            // when the display facts actually changed (perf: no log spam/jank).
+            String displayKey = detectedDisplayModesSummary + "|"
+                    + (active != null ? active.getModeId() + "@" + Math.round(active.getRefreshRate()) : "?");
+            if (!displayKey.equals(lastLoggedDisplayKey)) {
+                lastLoggedDisplayKey = displayKey;
+                LauncherLog.append(this, "FPS_DIAG", "Display modes=[" + detectedDisplayModesSummary
+                        + "] active=" + (active != null ? Math.round(active.getRefreshRate()) + "Hz(id=" + active.getModeId() + ")" : "?")
+                        + " requested=" + Math.round(detectedMaxRefreshRateHz) + "Hz(id=" + detectedBestDisplayModeId + ")");
+            }
         } catch (Throwable t) {
             LauncherLog.append(this, "FPS_DIAG", "applyMaxDisplayRefreshRate error: " + t.getMessage());
         }
@@ -1532,6 +1560,42 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
+    /**
+     * One-time return-from-background recovery. If the surface was destroyed
+     * while the JVM stayed live, the native EGL window is gone and must be
+     * re-bound to the current Surface before any resize is meaningful.
+     * If the surface merely survived the pause, a same-size resize re-send is
+     * enough to wake the native loop into drawing again. Flags are claimed
+     * atomically so the surface-callback path and this path never both run.
+     */
+    private void kickSurfaceAfterResume() {
+        if (!jvmStarted || activeSurface == null || !activeSurface.isValid()) return;
+        boolean fullRebind;
+        synchronized (surfaceLock) {
+            if (surfaceDestroyedWhileLive) {
+                surfaceDestroyedWhileLive = false;
+                resumeKickPending = false;
+                fullRebind = true;
+            } else if (resumeKickPending) {
+                resumeKickPending = false;
+                fullRebind = false;
+            } else {
+                return; // already handled by the surface callback path
+            }
+            if (fullRebind) {
+                try {
+                    JREUtils.setupBridgeWindow(activeSurface);
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (lastBufferW > 0 && lastBufferH > 0) {
+            CallbackBridge.sendUpdateWindowSize(lastBufferW, lastBufferH);
+        }
+        if (gameSurfaceView != null) gameSurfaceView.invalidate();
+        LauncherLog.append(this, "STAGE", "[SURFACE] resume kick fullRebind=" + fullRebind
+                + " buffer=" + lastBufferW + "x" + lastBufferH);
+    }
+
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         surfaceCallbackSeen = true;
@@ -1630,8 +1694,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             CallbackBridge.windowHeight = scaledH;
 
             boolean prevSameSurface;
+            boolean forcedRebind = false;
             synchronized (surfaceLock) {
-                prevSameSurface = (jvmStarted && activeSurface == surf && surf != null && surf.isValid());
+                // A surface destroyed while paused can come back as the same Java
+                // Surface object (SurfaceView reuses it on some OEMs) while the
+                // native window behind it is gone — identity alone must not skip
+                // the rebind, or the game stays black until relaunch.
+                if (jvmStarted && surfaceDestroyedWhileLive) {
+                    forcedRebind = true;
+                    surfaceDestroyedWhileLive = false;
+                    resumeKickPending = false;
+                }
+                prevSameSurface = (!forcedRebind && jvmStarted && activeSurface == surf && surf != null && surf.isValid());
                 activeSurface = surf;
                 if (!prevSameSurface) {
                     JREUtils.trace("[Minevex] " + kind + " ready (" + physW + "x" + physH + " -> render " + scaledW + "x" + scaledH + ") session=" + launchSessionId);
@@ -1641,7 +1715,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     LauncherLog.appendStage(this, "STAGE", bridgeStartNano, "after JREUtils.setupBridgeWindow");
                 }
             }
-            if (!prevSameSurface || CallbackBridge.windowWidth != scaledW || CallbackBridge.windowHeight != scaledH) {
+            if (!prevSameSurface || forcedRebind || CallbackBridge.windowWidth != scaledW || CallbackBridge.windowHeight != scaledH) {
                 LauncherLog.append(this, "STAGE", "before CallbackBridge.sendUpdateWindowSize");
                 long sizeStartNano = System.nanoTime();
                 CallbackBridge.sendUpdateWindowSize(scaledW, scaledH);
@@ -1699,6 +1773,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             jvmLive = jvmThreadStarted;
         }
         LauncherLog.append(this, "STAGE", "[SURFACE] surfaceDestroyed jvmLive=" + jvmLive + " session=" + launchSessionId);
+        // JVM stays alive across Home/back: remember the native window died so
+        // the next surface/focus claims exactly one full rebind (see above).
+        if (jvmLive) surfaceDestroyedWhileLive = true;
         if (!jvmLive) {
             synchronized (surfaceLock) {
                 try {

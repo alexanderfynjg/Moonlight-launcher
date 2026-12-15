@@ -464,7 +464,7 @@ export default function PetCompanion() {
   // --- AI chat (real endpoint with local fallback) ---
   const localReply = (qRaw: string): string => {
     const q = qRaw.toLowerCase()
-    if (q.includes('hello') || q.includes('hi') || q.includes('hey')) return greetingLine()
+    if (q.includes('hello') || q.includes('hi') || q.includes('hey') || q.includes('kamusta') || q.includes('kumusta') || q.includes('musta')) return greetingLine()
     if (q.includes('who are you') || q.includes('your name')) return `I'm ${petName} — your Minevex AI pet fox. I float, I snack, I cheer you on.`
     if (q.includes('play') || q.includes('game') || q.includes('minecraft')) return "Hit the big PLAY button and let's go!"
     if (q.includes('fps') || q.includes('lag') || q.includes('slow')) return 'For more FPS: lower the render scale a bit, use MobileGlues on 1.21.11, and keep only the mods you need.'
@@ -530,8 +530,10 @@ export default function PetCompanion() {
   const isGreeting = (msg: string): boolean => {
     const q = msg.trim().toLowerCase()
     return q === 'hi' || q === 'hello' || q === 'hey' || q === 'yo'
-      || q.startsWith('hi ') || q.startsWith('hello') || q.startsWith('hey ')
-      || q.startsWith('good morning') || q.startsWith('good afternoon') || q.startsWith('good evening')
+      || q === 'kamusta' || q === 'kumusta' || q === 'musta'
+      || q.startsWith('hi ') || q.startsWith('hello') || q.startsWith('hey ') || q.startsWith('yo ')
+      || q.startsWith('kamusta') || q.startsWith('kumusta') || q.startsWith('musta ')
+      || q.startsWith('good morning') || q.startsWith('good afternoon') || q.startsWith('good evening') || q.startsWith('good day')
   }
 
   const greetingReply = (): string => {
@@ -659,9 +661,10 @@ export default function PetCompanion() {
         @keyframes mvx-pet-heart { 0% { transform: translateY(0) scale(0.7); opacity: 0 } 20% { opacity: 1 } 100% { transform: translateY(-44px) scale(1.15); opacity: 0 } }
       `}</style>
 
-      {/* Speech bubble */}
+      {/* Speech bubble — lifts above the chat/care panel while either is open
+          so replies never render on top of the input row (reported overlap). */}
       <div
-        className={`absolute bottom-[58px] right-0 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible && !quickOpen ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute right-0 z-10 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${chatOpen || menuOpen ? 'bottom-[152px]' : 'bottom-[58px]'} ${bubbleVisible && !quickOpen ? 'opacity-100' : 'opacity-0'}`}
       >
         {renderBubbleText(bubble || '...')}
       </div>
@@ -710,7 +713,7 @@ export default function PetCompanion() {
 
       {/* Chat panel */}
       {chatOpen && (
-        <div className="pointer-events-auto absolute right-0 top-[52px] w-[232px] rounded-xl border border-[#8B5CF6]/50 bg-[#111114]/97 p-2 shadow-xl">
+        <div className="pointer-events-auto absolute right-0 top-[52px] z-20 w-[232px] rounded-xl border border-[#8B5CF6]/50 bg-[#111114]/97 p-2 shadow-xl">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[11px] font-bold text-white">Talk to {petName}</span>
             <button type="button" onClick={() => setChatOpen(false)} className="text-[#94A3B8] hover:text-white" aria-label="Close chat">

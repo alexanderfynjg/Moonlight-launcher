@@ -1248,6 +1248,46 @@ pub fn load_account_skin_slot(db: &crate::db::AppDb, account_id: &str) -> (Strin
     (name, png)
 }
 
+/// Syncs EVERY account's skin slot into the profile config so the in-game
+/// account switcher can show each row's real synced head (same precedence as
+/// the launcher Accounts page / SkinViewer: uploaded PNG > skinName > own):
+///   config/minevex-skins.json       { "<lower-username>": {"skinName": "...",
+///                                     "png": "minevex-skin-cache/<lower>.png"} }
+///   config/minevex-skin-cache/<lower>.png  (uploaded PNG bytes, when present)
+/// Only accounts WITH an override get an entry; the mod falls back to the
+/// active-account meta (minevex-skin.json) and then mc-heads for the rest.
+pub fn sync_all_account_skins_to_profile(db: &crate::db::AppDb, profile: &ProfileRecord) {
+    let cfg_dir = Path::new(&profile.game_dir).join("config");
+    let cache_dir = cfg_dir.join("minevex-skin-cache");
+    if fs::create_dir_all(&cache_dir).is_err() {
+        return;
+    }
+    let mut map = serde_json::Map::new();
+    for acc in db.list_accounts() {
+        let key = acc.username.trim().to_lowercase();
+        if key.is_empty() {
+            continue;
+        }
+        let (skin_name, skin_png) = load_account_skin_slot(db, &acc.id);
+        let mut entry = serde_json::Map::new();
+        if let Some(bytes) = &skin_png {
+            if fs::write(cache_dir.join(format!("{}.png", key)), bytes).is_ok() {
+                entry.insert("png".into(), serde_json::Value::String(format!("minevex-skin-cache/{}.png", key)));
+            }
+        }
+        if !skin_name.trim().is_empty() {
+            entry.insert("skinName".into(), serde_json::Value::String(skin_name.trim().to_string()));
+        }
+        if !entry.is_empty() {
+            map.insert(key, serde_json::Value::Object(entry));
+        }
+    }
+    let _ = fs::write(
+        cfg_dir.join("minevex-skins.json"),
+        serde_json::to_vec_pretty(&serde_json::Value::Object(map)).unwrap_or_default(),
+    );
+}
+
 /// Writes config/minevex-saved-accounts.json from the launcher accounts so the
 /// in-game account switcher always lists exactly the launcher's accounts
 /// (the mod reads this file from the game config dir on every platform).
@@ -1335,6 +1375,9 @@ pub fn sync_launching_account_skin(db: &crate::db::AppDb, profile: &ProfileRecor
     }
 
     let _ = sync_skin_to_profile(profile, &account.username, &skin_name, skin_png.as_deref());
+    // Also sync every OTHER account's skin slot so the in-game switcher heads
+    // match the launcher Accounts page (per-account PNG/name), not just mc-heads.
+    sync_all_account_skins_to_profile(db, profile);
 }
 
 pub fn apply_options_preset(profile: &ProfileRecord, preset_id: &str) -> Result<usize, String> {
@@ -2302,7 +2345,7 @@ pub async fn launch_minecraft(
         }
     }
     let has_minevex_mod = profile.mod_loader.eq_ignore_ascii_case("fabric")
-        && matches!(profile.mc_version.trim(), "1.21.11" | "26.3")
+        && matches!(profile.mc_version.trim(), "1.21.11" | "26.3" | "1.21.1")
         && std::fs::read_dir(game_dir.join("mods"))
             .ok()
             .map(|rd| {

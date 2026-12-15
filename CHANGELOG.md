@@ -1,5 +1,16 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC Beta - v1.0.89-beta (2026-12-15)
+- **Fixed (1.21.1 Gate):** 1.21.1 was detected as a disabled version on PC because the renderer gate omitted it while the Rust backend already supported it; the gate now matches (26.3, 1.21.11, 1.21.1).
+- **Fixed (Vexo Chat):** the speech bubble lifted above the chat panel instead of rendering over the input, and the AI endpoint gained CORS preflight/headers so PC chat gets real replies instead of the generic fallback.
+- **Added (Per-Account Skin Sync):** all accounts' skin overrides are synced into the profile at launch (config/minevex-skins.json + minevex-skin-cache), so in-game switcher heads match the Accounts page / skin viewer precedence.
+
+## Android Beta - v2.2.158-beta (2026-12-15)
+- **Fixed (Black Screen on Return):** returning from Home/Back rebinds the native game surface exactly once (destroyed-surface full rebind / kept-surface resize kick) instead of a black viewport with visible controls.
+- **Fixed (Account Switcher 1.21.1):** heads and names are visible again (1.21.1 renderBackground no longer paints over custom rows); rows show each account's synced skin head and highlight the active account, matching the PC Accounts page.
+- **Added (Best FPS):** 1.21.1 version card badged "Best FPS" (1.21.11 stays "Recommended").
+- **Improved (Pet Settings):** one PC-identical glass card with inline name input and live chat preview (no popup); pet Talk is an in-box panel like PC.
+
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.
 

@@ -204,6 +204,51 @@ public final class SkinViewer3DView extends View {
         }
     }
 
+    /**
+     * Syncs EVERY account's skin override into the profile config so the in-game
+     * account switcher shows each row's real synced head (same precedence as
+     * this viewer: uploaded PNG > saved skinName > account's own skin):
+     *   config/minevex-skins.json  { "<lower>": {"skinName": "...",
+     *                                "png": "minevex-skin-cache/<lower>.png"} }
+     *   config/minevex-skin-cache/<lower>.png  (uploaded PNG copy, when present)
+     * Only accounts WITH an override get an entry; the mod falls back to the
+     * active-account meta (minevex-skin.json) and then mc-heads for the rest.
+     * Mirrors PC sync_all_account_skins_to_profile (same file contract).
+     */
+    public static void syncAllProfileSkins(Context ctx, File profileDir, java.util.List<String> usernames) {
+        try {
+            if (profileDir == null || usernames == null) return;
+            File cfgDir = new File(profileDir, "config");
+            File cacheDir = new File(cfgDir, "minevex-skin-cache");
+            if (!cacheDir.exists()) cacheDir.mkdirs();
+            org.json.JSONObject map = new org.json.JSONObject();
+            for (String user : usernames) {
+                if (user == null || user.trim().isEmpty()) continue;
+                String key = user.trim().toLowerCase(java.util.Locale.US).replaceAll("[^a-z0-9_\\-]", "_");
+                org.json.JSONObject entry = new org.json.JSONObject();
+                File custom = getCustomSkinFile(ctx, user);
+                if (custom.isFile() && custom.length() > 64) {
+                    try {
+                        Files.copy(custom.toPath(), new File(cacheDir, key + ".png").toPath(),
+                                StandardCopyOption.REPLACE_EXISTING);
+                        entry.put("png", "minevex-skin-cache/" + key + ".png");
+                    } catch (Throwable ignored) {}
+                }
+                String skinName = getSavedSkinName(ctx, user);
+                if (skinName != null && !skinName.trim().isEmpty()) {
+                    entry.put("skinName", skinName.trim());
+                }
+                if (entry.length() > 0) map.put(key, entry);
+            }
+            FileOutputStream fos = new FileOutputStream(new File(cfgDir, "minevex-skins.json"));
+            try {
+                fos.write(map.toString(2).getBytes(StandardCharsets.UTF_8));
+            } finally {
+                fos.close();
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static void writeProfileSkinMeta(Context ctx, File profileDir, String username,
                                             String skinName, String customPngPath) {
         try {

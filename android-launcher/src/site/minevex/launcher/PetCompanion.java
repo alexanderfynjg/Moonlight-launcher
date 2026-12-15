@@ -66,6 +66,14 @@ public final class PetCompanion {
     private ImageView fox;
     private TextView bubble;
     private LinearLayout quickRow;
+    private LinearLayout chatPanel;
+    private android.widget.EditText chatInput;
+    private TextView chatTitle;
+
+    /** Settings chat-preview sink: receives the same reply the bubble shows. */
+    public interface PreviewReplyListener {
+        void onReply(String reply);
+    }
     private int hunger = 85;
     private long lastDecayMs;
     private int mood = MOOD_HAPPY;
@@ -221,6 +229,15 @@ public final class PetCompanion {
             @Override public void run() { talkDialog(); }
         }));
         box.addView(quickRow);
+
+        // Inline chat panel (PC parity): lives inside the pet box itself, so
+        // typing and the reply bubble share one surface — no separate popup.
+        chatPanel = buildChatPanel();
+        FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(
+                UiKit.dp(act, 232), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        cpLp.topMargin = UiKit.dp(act, 52);
+        chatPanel.setLayoutParams(cpLp);
+        box.addView(chatPanel);
 
         fox.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -609,6 +626,7 @@ public final class PetCompanion {
         if (current != null && current.fox != null) {
             current.fox.setContentDescription(current.petName()
                     + ", your Minevex AI pet. Tap to talk, drag or throw me anywhere, long-press for food and care.");
+            current.refreshChatLabels();
         }
     }
 
@@ -934,51 +952,157 @@ public final class PetCompanion {
 
     // ---------- chat: real AI endpoint with local fallback ----------
 
+    /** PC-style chat panel inside the pet box: title + close, input, Send, Mic. */
+    private LinearLayout buildChatPanel() {
+        LinearLayout panel = new LinearLayout(act);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(UiKit.rounded(act, 0xF2111114, 0x808B5CF6, 12));
+        panel.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 8), UiKit.dp(act, 8), UiKit.dp(act, 8));
+        panel.setVisibility(View.GONE);
+        panel.setClickable(true);
+        panel.setFocusable(true);
+
+        LinearLayout head = new LinearLayout(act);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        chatTitle = new TextView(act);
+        chatTitle.setText("Talk to " + petName());
+        chatTitle.setTextColor(0xFFFFFFFF);
+        chatTitle.setTextSize(11f);
+        chatTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        head.addView(chatTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView closeBtn = new TextView(act);
+        closeBtn.setText("✕");
+        closeBtn.setTextColor(0xFF94A3B8);
+        closeBtn.setTextSize(12f);
+        closeBtn.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 2), UiKit.dp(act, 6), UiKit.dp(act, 2));
+        closeBtn.setClickable(true);
+        closeBtn.setFocusable(true);
+        closeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { closeInlineChat(); }
+        });
+        head.addView(closeBtn);
+        panel.addView(head);
+
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        chatInput = new android.widget.EditText(act);
+        chatInput.setHint("Ask " + petName() + " anything...");
+        chatInput.setSingleLine(true);
+        chatInput.setTextSize(11f);
+        chatInput.setTextColor(0xFFFFFFFF);
+        chatInput.setHintTextColor(0xFF71717A);
+        chatInput.setBackground(UiKit.petInputBg(act));
+        chatInput.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
+        chatInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView tv, int actionId, android.view.KeyEvent event) {
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    sendInlineChat();
+                    return true;
+                }
+                return false;
+            }
+        });
+        row.addView(chatInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView sendBtn = new TextView(act);
+        sendBtn.setText("Send");
+        sendBtn.setTextColor(0xFFFFFFFF);
+        sendBtn.setTextSize(11f);
+        sendBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        sendBtn.setGravity(Gravity.CENTER);
+        sendBtn.setBackground(UiKit.rounded(act, 0xFF7C3AED, 0, 8));
+        sendBtn.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
+        sendBtn.setClickable(true);
+        sendBtn.setFocusable(true);
+        sendBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { sendInlineChat(); }
+        });
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sbLp.leftMargin = UiKit.dp(act, 6);
+        row.addView(sendBtn, sbLp);
+
+        TextView micBtn = new TextView(act);
+        micBtn.setText("Mic");
+        micBtn.setTextColor(0xFFE4E4E7);
+        micBtn.setTextSize(11f);
+        micBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        micBtn.setGravity(Gravity.CENTER);
+        micBtn.setBackground(UiKit.rounded(act, 0x1AFFFFFF, 0x24FFFFFF, 8));
+        micBtn.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
+        micBtn.setClickable(true);
+        micBtn.setFocusable(true);
+        micBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                closeInlineChat();
+                startVoice();
+            }
+        });
+        LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mbLp.leftMargin = UiKit.dp(act, 6);
+        row.addView(micBtn, mbLp);
+
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = UiKit.dp(act, 6);
+        panel.addView(row, rowLp);
+        return panel;
+    }
+
+    /** Opens the in-box chat panel (same entry points as the old popup). */
     private void talkDialog() {
-        android.widget.EditText input = new android.widget.EditText(act);
-        input.setHint("Ask " + petName() + " anything...");
-        input.setSingleLine(true);
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
-                .setTitle("Talk to " + petName() + " (AI Pet)")
-                .setView(input)
-                .setPositiveButton("Send", null)
-                .setNeutralButton("Voice", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(android.content.DialogInterface d) {
-                chatOpen = false;
-                startBob();
-            }
-        });
-        dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
-            @Override public void onShow(android.content.DialogInterface d) {
-                // Stop bobbing/wandering while the user is typing to the pet.
-                chatOpen = true;
-                if (bobAnimator != null) bobAnimator.cancel();
-                dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String msg = input.getText().toString().trim();
-                        dlg.dismiss();
-                        if (msg.length() > 0) askAi(msg);
-                    }
-                });
-                dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        dlg.dismiss();
-                        startVoice();
-                    }
-                });
-            }
-        });
-        dlg.show();
+        if (chatPanel == null || chatInput == null) return;
+        chatOpen = true;
+        if (bobAnimator != null) bobAnimator.cancel();
+        hideQuickActions();
+        if (bubble != null) bubble.setVisibility(View.INVISIBLE);
+        refreshChatLabels();
+        chatPanel.setVisibility(View.VISIBLE);
+        chatInput.requestFocus();
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+                act.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(chatInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private void closeInlineChat() {
+        chatOpen = false;
+        if (chatPanel != null) chatPanel.setVisibility(View.GONE);
+        if (chatInput != null) chatInput.setText("");
+        startBob();
+    }
+
+    private void sendInlineChat() {
+        String msg = chatInput != null ? chatInput.getText().toString().trim() : "";
+        closeInlineChat(); // reply lands in the bubble right above the fox
+        if (msg.length() > 0) askAi(msg);
+    }
+
+    private void refreshChatLabels() {
+        if (chatTitle != null) chatTitle.setText("Talk to " + petName());
+        if (chatInput != null) chatInput.setHint("Ask " + petName() + " anything...");
+    }
+
+    /** Settings preview: routes a message through the live pet (if attached)
+     *  and mirrors the bubble reply to the caller. Returns false when the pet
+     *  is not attached (Settings toggle OFF), so callers can say so inline. */
+    public static boolean askAiPreview(String msg, PreviewReplyListener preview) {
+        PetCompanion pet = current;
+        if (pet == null || msg == null || msg.trim().length() == 0) return false;
+        pet.askAi(msg.trim(), preview);
+        return true;
     }
 
     private boolean isGreeting(String msg) {
         String q = msg.trim().toLowerCase(Locale.US);
         return q.equals("hi") || q.equals("hello") || q.equals("hey") || q.equals("yo")
-                || q.startsWith("hi ") || q.startsWith("hello") || q.startsWith("hey ")
-                || q.startsWith("good morning") || q.startsWith("good afternoon") || q.startsWith("good evening");
+                || q.equals("kamusta") || q.equals("kumusta") || q.equals("musta")
+                || q.startsWith("hi ") || q.startsWith("hello") || q.startsWith("hey ") || q.startsWith("yo ")
+                || q.startsWith("kamusta") || q.startsWith("kumusta") || q.startsWith("musta ")
+                || q.startsWith("good morning") || q.startsWith("good afternoon") || q.startsWith("good evening")
+                || q.startsWith("good day");
     }
 
     private String greetingReply() {
@@ -1034,17 +1158,23 @@ public final class PetCompanion {
     }
 
     private void askAi(final String rawMsg) {
+        askAi(rawMsg, null);
+    }
+
+    private void askAi(final String rawMsg, final PreviewReplyListener preview) {
         final String userText = rawMsg.length() > 300 ? rawMsg.substring(0, 300) : rawMsg;
         if (isStayCommand(userText)) {
             setStaying(true);
             setMood(MOOD_EXCITED, 3000);
             setTimeoutRefreshMood(3500);
+            notifyPreview(preview, "Okay! I'll stay right here until you say move.");
             return;
         }
         if (isMoveCommand(userText)) {
             setStaying(false);
             setMood(MOOD_EXCITED, 3000);
             setTimeoutRefreshMood(3500);
+            notifyPreview(preview, "Yay, I can wander again!");
             return;
         }
         if (isGreeting(userText)) {
@@ -1053,10 +1183,13 @@ public final class PetCompanion {
             bounce();
             setMood(MOOD_EXCITED, 3000);
             setTimeoutRefreshMood(3500);
-            showBubble(greetingReply(), 4500);
+            String greeting = greetingReply();
+            showBubble(greeting, 4500);
+            notifyPreview(preview, greeting);
             return;
         }
         showBubble("...", 16000);
+        notifyPreview(preview, "...");
         bounce();
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
@@ -1070,12 +1203,17 @@ public final class PetCompanion {
                         setMood(MOOD_EXCITED, 4000);
                         setTimeoutRefreshMood(4500);
                         showBubble(local, 7000);
+                        notifyPreview(preview, local);
                     }
                 });
             }
         }, "minevex-pet-ai");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static void notifyPreview(PreviewReplyListener preview, String reply) {
+        if (preview != null && reply != null) preview.onReply(reply);
     }
 
     /** Repairs broken page fragments the AI sometimes emits, e.g. "(download/mobile)". */
@@ -1125,7 +1263,8 @@ public final class PetCompanion {
     }
 
     private String localReply(String q) {
-        if (q.contains("hello") || q.contains("hi") || q.contains("hey") || q.contains("yo")) {
+        if (q.contains("hello") || q.contains("hi") || q.contains("hey") || q.contains("yo")
+                || q.contains("kamusta") || q.contains("kumusta") || q.contains("musta")) {
             return greetingReply();
         }
         if (q.contains("who are you") || q.contains("your name")) {

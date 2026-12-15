@@ -190,7 +190,7 @@ export default function App() {
     return () => { alive = false; offStatus(); offLog(); offDl(); offUpd() }
   }, [loadAccounts, loadProfiles])
 
-  const isSupportedMc = (v?: string | null) => v === '26.3' || v === '1.21.11'
+  const isSupportedMc = (v?: string | null) => v === '26.3' || v === '1.21.11' || v === '1.21.1'
   const activeAccount = accounts.find(a => a.id === activeAccountId) ?? accounts[0] ?? null
   const activeProfile =
     profiles.find(p => p.id === activeProfileId && isSupportedMc(p.mcVersion)) ??
@@ -201,7 +201,7 @@ export default function App() {
   const handleSelectProfile = async (id: string) => {
     const target = profiles.find(p => p.id === id)
     if (target && !isSupportedMc(target.mcVersion)) {
-      notify('info', 'Version Disabled', `MC ${target.mcVersion} is disabled. Supported versions: Minecraft 26.3 and 1.21.11.`)
+      notify('info', 'Version Disabled', `MC ${target.mcVersion} is disabled. Supported versions: Minecraft 26.3, 1.21.11 and 1.21.1.`)
       return
     }
     await mvx().profiles.setActive(id)
@@ -222,7 +222,7 @@ export default function App() {
       return
     }
     if (!isSupportedMc(activeProfile.mcVersion)) {
-      notify('error', 'Unsupported Version', `MC ${activeProfile.mcVersion} is disabled. Supported versions: Minecraft 26.3 and 1.21.11.`)
+      notify('error', 'Unsupported Version', `MC ${activeProfile.mcVersion} is disabled. Supported versions: Minecraft 26.3, 1.21.11 and 1.21.1.`)
       return
     }
     if (!activeAccount) {

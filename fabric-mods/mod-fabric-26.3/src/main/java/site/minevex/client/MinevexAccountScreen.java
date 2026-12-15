@@ -318,6 +318,28 @@ public class MinevexAccountScreen extends Screen {
                 // what will actually be worn in single-player and multiplayer.
                 String effectiveName = username;
                 Path uploadedSkin = null;
+                // Per-account skin sync for ALL accounts (launcher writes
+                // config/minevex-skins.json + minevex-skin-cache/<lower>.png at
+                // launch): uploaded PNG > skinName > own skin — same precedence
+                // as the launcher skin viewer / Accounts page heads.
+                try {
+                    Path mapPath = FabricLoader.getInstance().getConfigDir().resolve("minevex-skins.json");
+                    if (Files.isRegularFile(mapPath)) {
+                        JsonObject mapRoot = JsonParser.parseString(Files.readString(mapPath, StandardCharsets.UTF_8)).getAsJsonObject();
+                        if (mapRoot.has(key) && mapRoot.get(key).isJsonObject()) {
+                            JsonObject entry = mapRoot.getAsJsonObject(key);
+                            String pngRel = entry.has("png") && entry.get("png").isJsonPrimitive() ? entry.get("png").getAsString() : "";
+                            String entryName = entry.has("skinName") && entry.get("skinName").isJsonPrimitive() ? entry.get("skinName").getAsString() : "";
+                            if (!pngRel.trim().isEmpty()) {
+                                Path pngFile = FabricLoader.getInstance().getConfigDir().resolve(pngRel.trim());
+                                if (Files.isRegularFile(pngFile)) uploadedSkin = pngFile;
+                            }
+                            if (uploadedSkin == null && !entryName.trim().isEmpty()) effectiveName = entryName.trim();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                // Active-account meta (single slot) only when no per-account entry matched.
+                if (uploadedSkin == null && username.equals(effectiveName)) {
                 try {
                     Path metaPath = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin.json");
                     if (Files.isRegularFile(metaPath)) {
@@ -331,6 +353,7 @@ public class MinevexAccountScreen extends Screen {
                         }
                     }
                 } catch (Throwable ignored) {}
+                }
                 try {
                     Path localSkin = uploadedSkin != null ? uploadedSkin
                             : FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache")
@@ -494,7 +517,7 @@ public class MinevexAccountScreen extends Screen {
         int startIdx = profilePage * pageSize;
         int visibleSaved = Math.min(pageSize, Math.max(0, savedAccounts.size() - startIdx));
         boolean showPager = "profiles".equals(mode) && totalPages > 1;
-        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31 + (showPager ? 24 : 0)) : 186;
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 36 + (showPager ? 24 : 0)) : 186;
         int cardY = Math.max(36, (this.height - cardH) / 2);
 
         int tabY = cardY + 38;
@@ -518,29 +541,29 @@ public class MinevexAccountScreen extends Screen {
                     ? this.minecraft.getUser().getName() : "";
             int rowX = cardX + 16;
             int rowW = cardW - 32;
-            int delW = 48;
+            int delW = 28;
             int useW = 46;
             for (int i = 0; i < visibleSaved; i++) {
                 SavedAccount acc = savedAccounts.get(startIdx + i);
                 boolean isCurrent = acc.username.equalsIgnoreCase(currentName);
-                int rowY = bodyY + i * 31;
+                int rowY = bodyY + i * 36;
                 int delX = rowX + rowW - delW - 5;
                 int useX = delX - useW - 5;
 
                 Button useBtn = Button.builder(
                         Component.literal(isCurrent ? "Active" : "Use"),
                         btn -> applyAccountSwitch(acc.username, acc.uuid, savedTokens.get(acc.id))
-                ).bounds(useX, rowY + 5, useW, 18).build();
+                ).bounds(useX, rowY + 7, useW, 18).build();
                 useBtn.active = !isCurrent;
                 this.addRenderableWidget(useBtn);
 
                 this.addRenderableWidget(Button.builder(
-                        Component.literal("Delete"),
+                        Component.literal("×"),
                         btn -> deleteSavedAccount(acc)
-                ).bounds(delX, rowY + 5, delW, 18).build());
+                ).bounds(delX, rowY + 7, delW, 18).build());
             }
             if (showPager) {
-                int pagerY = bodyY + visibleSaved * 31 + 2;
+                int pagerY = bodyY + visibleSaved * 36 + 2;
                 Button prevBtn = Button.builder(Component.literal("< Prev"), b -> { profilePage--; init(); })
                         .bounds(rowX, pagerY, 64, 18).build();
                 prevBtn.active = profilePage > 0;
@@ -616,7 +639,7 @@ public class MinevexAccountScreen extends Screen {
         int startIdx = safePage * pageSize;
         int visibleSaved = Math.min(pageSize, Math.max(0, savedAccounts.size() - startIdx));
         boolean showPager = "profiles".equals(mode) && totalPages > 1;
-        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 31 + (showPager ? 24 : 0)) : 186;
+        int cardH = "profiles".equals(mode) ? Math.max(176, 102 + visibleSaved * 36 + (showPager ? 24 : 0)) : 186;
         int cardY = Math.max(36, (this.height - cardH) / 2);
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
@@ -632,24 +655,28 @@ public class MinevexAccountScreen extends Screen {
             }
             for (int i = 0; i < visibleSaved; i++) {
                 SavedAccount acc = savedAccounts.get(startIdx + i);
-                int rowY = bodyY + i * 31;
-                MinevexUiDraw.drawNineSlice(ctx, MinevexUiDraw.CHROME_CARD, rowX, rowY, rowW, 28);
+                int rowY = bodyY + i * 36;
+                // Screenshot-parity row: purple-outlined tile for the active
+                // account, 22px synced skin head, bold name, type line below.
+                MinevexUiDraw.drawNineSlice(ctx,
+                        acc.username.equalsIgnoreCase(cur) ? MinevexUiDraw.CHROME_CARD_ACTIVE : MinevexUiDraw.CHROME_CARD,
+                        rowX, rowY, rowW, 32);
 
-                int hx = rowX + 6;
+                int hx = rowX + 7;
                 int hy = rowY + 5;
                 Identifier headTex = HEAD_CACHE.get(acc.username.toLowerCase());
                 if (headTex != null) {
-                    ctx.blit(RenderPipelines.GUI_TEXTURED, headTex, hx, hy, 0f, 0f, 18, 18, 18, 18);
+                    ctx.blit(RenderPipelines.GUI_TEXTURED, headTex, hx, hy, 0f, 0f, 22, 22, 18, 18);
                 } else {
-                    ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 8f, 8f, 18, 18, 8, 8, 64, 64);
-                    ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 40f, 8f, 18, 18, 8, 8, 64, 64);
+                    ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 8f, 8f, 22, 22, 8, 8, 64, 64);
+                    ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 40f, 8f, 22, 22, 8, 8, 64, 64);
                 }
 
-                String typeLabel = "microsoft".equals(acc.type) ? "Microsoft" : ("elyby".equals(acc.type) ? "Ely.by" : "Offline");
+                String typeLabel = "microsoft".equals(acc.type) ? "Microsoft" : ("elyby".equals(acc.type) ? "Ely.by" : "Offline Mode");
                 int maxNameW = Math.max(60, rowW - 140);
                 String dispName = this.font.plainSubstrByWidth(acc.username, maxNameW);
-                ctx.text(this.font, dispName, rowX + 30, rowY + 5, 0xFFFAFAFA, true);
-                ctx.text(this.font, typeLabel, rowX + 30, rowY + 15, 0xFF94A3B8, true);
+                ctx.text(this.font, dispName, rowX + 36, rowY + 6, 0xFFFAFAFA, true);
+                ctx.text(this.font, typeLabel, rowX + 36, rowY + 18, 0xFF94A3B8, true);
             }
         }
 

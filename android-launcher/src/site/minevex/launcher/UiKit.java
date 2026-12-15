@@ -111,6 +111,18 @@ public final class UiKit {
         return rounded(ctx, BG_CARD, BORDER, RADIUS_CARD_DP);
     }
 
+    /** PC .mvx-card glass: #141417 at 90% alpha, white/9% hairline, rounded-2xl.
+     *  Android has no backdrop-blur for plain views, so the translucent fill over
+     *  the launcher background is the closest stable equivalent (no extra layer). */
+    public static GradientDrawable glassCardBg(Context ctx) {
+        return rounded(ctx, 0xE6141417, 0x17FFFFFF, 16f);
+    }
+
+    /** PC pet name input: #0E0E11 fill, white/8% hairline, rounded-lg. */
+    public static GradientDrawable petInputBg(Context ctx) {
+        return rounded(ctx, 0xFF0E0E11, 0x14FFFFFF, 8f);
+    }
+
     /** mvx-panel / mvx-input: #101827 surface, #243047 hairline, rounded-xl. */
     public static GradientDrawable surfaceBg(Context ctx) {
         return rounded(ctx, BG_SURFACE, BORDER, RADIUS_PANEL_DP);

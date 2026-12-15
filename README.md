@@ -4,8 +4,8 @@
   <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
   <p>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.88"><img src="https://img.shields.io/badge/Windows-v1.0.88-8B5CF6?style=flat-square" alt="Windows v1.0.88" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.157"><img src="https://img.shields.io/badge/Android-v2.2.157-22C55E?style=flat-square" alt="Android v2.2.152" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.89-beta"><img src="https://img.shields.io/badge/Windows-v1.0.89-beta-8B5CF6?style=flat-square" alt="Windows v1.0.88" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.158-beta"><img src="https://img.shields.io/badge/Android-v2.2.158-beta-22C55E?style=flat-square" alt="Android v2.2.158-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/tAKNvErDND"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.88` | [Minevex-Client-1.0.88-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.88) | 8.68 MB | `cbf3e0ba996c00534656523e26ea9c4bffacae8d5f4ab348e433cbb33136c524` |
-| Android 7.0â€“16 (ARM64) | `v2.2.157` | [Minevex-Launcher-2.2.157-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.157) | 55.98 MB | `f2c829319df0a55e76ec695b12e421a2350cbd575500538281fed96e46df0c73` |
+| Windows 10/11 (x64) | `v1.0.89` | [Minevex-Client-1.0.89-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.89-beta) | 8.68 MB | `36e66685f6c0a8e4889dcfec13cb6aeb32aa6d633146030d6331ea5202e62967` |
+| Android 7.0â€“16 (ARM64) | `v2.2.158` | [Minevex-Launcher-2.2.158-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.158-beta) | 55.99 MB | `993a6c3492685989f9c899fee015a07890ae745d1971b59a8755339301b23985` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
