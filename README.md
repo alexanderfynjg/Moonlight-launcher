@@ -4,7 +4,7 @@
   <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
   <p>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.90"><img src="https://img.shields.io/badge/Windows-v1.0.90-8B5CF6" alt="Windows v1.0.88" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.90"><img src="https://img.shields.io/badge/Windows-v1.0.90-8B5CF6" alt="Windows v1.0.90" /></a>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.159"><img src="https://img.shields.io/badge/Android-v2.2.159-22C55E" alt="Android v2.2.159-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
