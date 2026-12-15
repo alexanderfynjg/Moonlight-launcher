@@ -114,10 +114,17 @@ export default function PetCompanion() {
   const lastDecayRef = useRef(initial.lastDecay)
   const greetedRef = useRef(false)
 
+  // Bounds are for the FOX itself (bottom-right 40px of the 184x196 box), not
+  // the whole box: clamping by the box stopped throws ~150px before the fox
+  // visually reached any screen edge ("nabangga agad").
   const clampPos = useCallback((x: number, y: number): PetPos => {
-    const maxX = Math.max(0, window.innerWidth - BOX_W)
-    const maxY = Math.max(0, window.innerHeight - BOX_H)
-    return { x: Math.max(0, Math.min(maxX, x)), y: Math.max(0, Math.min(maxY, y)) }
+    const foxLeft = BOX_W - 40
+    const foxTop = BOX_H - 50
+    const minX = -foxLeft
+    const minY = -foxTop
+    const maxX = Math.max(minX, window.innerWidth - foxLeft - 40)
+    const maxY = Math.max(minY, window.innerHeight - foxTop - 50)
+    return { x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) }
   }, [])
 
   const savePetState = useCallback((h: number, p: PetPos | null) => {
@@ -220,10 +227,9 @@ export default function PetCompanion() {
       const h = applyDecay()
       savePetState(h, posRef.current)
       if (chatOpenRef.current) return // stay still and quiet while the user is typing
-      const m = refreshMood(h)
-      if (m === 'hungry') showBubble(HUNGRY_LINES[Math.floor(Math.random() * HUNGRY_LINES.length)], 4200)
-      else if (m === 'sleepy' && Math.random() < 0.6) showBubble('Zzz... so sleepy...', 2600)
-      else if (Math.random() < 0.55) showBubble(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], 4200)
+      refreshMood(h)
+      // Speech is tap/chat-triggered only: decay + mood still refresh here,
+      // but no spontaneous lines (they buried her chat replies).
     }, 18000)
     return () => window.clearInterval(tick)
   }, [enabled, applyDecay, refreshMood, savePetState, showBubble])
@@ -238,7 +244,6 @@ export default function PetCompanion() {
         if (!alive || dragRef.current || flingRef.current !== null || chatOpenRef.current || stayingRef.current) { schedule(4000); return }
         if (Math.random() < 0.15) {
           doJump()
-          if (Math.random() < 0.5) showBubble(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], 3000)
           schedule(7000 + Math.random() * 7000)
           return
         }
@@ -268,7 +273,6 @@ export default function PetCompanion() {
             if (toPlay) {
               doJump()
               excite(3000)
-              showBubble('Ready when you are — tap PLAY!', 3200)
             } else if (Math.random() < 0.35) {
               doJump()
             }
@@ -337,16 +341,20 @@ export default function PetCompanion() {
       last = now
       px += cvx * dt
       py += cvy * dt
-      const maxX = Math.max(0, window.innerWidth - BOX_W)
-      const maxY = Math.max(0, window.innerHeight - BOX_H)
-      if (px < 0) { px = 0; cvx = Math.abs(cvx) * 0.55 }
+      const foxLeft = BOX_W - 40
+      const foxTop = BOX_H - 50
+      const minX = -foxLeft
+      const minY = -foxTop
+      const maxX = Math.max(minX, window.innerWidth - foxLeft - 40)
+      const maxY = Math.max(minY, window.innerHeight - foxTop - 50)
+      if (px < minX) { px = minX; cvx = Math.abs(cvx) * 0.55 }
       if (px > maxX) { px = maxX; cvx = -Math.abs(cvx) * 0.55 }
-      if (py < 0) { py = 0; cvy = Math.abs(cvy) * 0.55 }
+      if (py < minY) { py = minY; cvy = Math.abs(cvy) * 0.55 }
       if (py > maxY) { py = maxY; cvy = -Math.abs(cvy) * 0.55 }
       posRef.current = { x: px, y: py }
       setPos({ x: px, y: py })
       setRotation(Math.max(-26, Math.min(26, cvx * 14)))
-      const decay = Math.pow(0.35, dt / 1000)
+      const decay = Math.pow(0.5, dt / 1000)
       cvx *= decay
       cvy *= decay
       if (Math.hypot(cvx, cvy) < 0.035) {

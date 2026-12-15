@@ -1356,15 +1356,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             detectedMaxRefreshRateHz = Math.max(60f, best.getRefreshRate());
             detectedDisplayModesSummary = sb.toString();
 
-            Window w = getWindow();
-            if (w != null) {
-                WindowManager.LayoutParams lp = w.getAttributes();
-                if (lp != null) {
-                    lp.preferredDisplayModeId = detectedBestDisplayModeId;
-                    lp.preferredRefreshRate = detectedMaxRefreshRateHz;
-                    w.setAttributes(lp);
+            // Deliberately NO window-level preferredDisplayModeId /
+            // preferredRefreshRate vote here: those switch the physical panel
+            // mode while the game is on top, and switching back on exit left
+            // the launcher window on a stale black surface (reported on
+            // Infinix/XOS every return from game). The per-surface
+            // Surface.setFrameRate vote in applySurfaceHighRefreshRate still
+            // requests the high rate without ever switching the panel mode.
+            try {
+                Window w = getWindow();
+                if (w != null) {
+                    WindowManager.LayoutParams lp = w.getAttributes();
+                    if (lp != null && (lp.preferredDisplayModeId != 0 || lp.preferredRefreshRate != 0f)) {
+                        lp.preferredDisplayModeId = 0;
+                        lp.preferredRefreshRate = 0f;
+                        w.setAttributes(lp);
+                    }
                 }
-            }
+            } catch (Throwable ignored) {}
             LauncherLog.append(this, "FPS_DIAG", "Display modes=[" + detectedDisplayModesSummary
                     + "] active=" + (active != null ? Math.round(active.getRefreshRate()) + "Hz(id=" + active.getModeId() + ")" : "?")
                     + " requested=" + Math.round(detectedMaxRefreshRateHz) + "Hz(id=" + detectedBestDisplayModeId + ")");

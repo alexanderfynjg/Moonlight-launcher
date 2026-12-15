@@ -1248,6 +1248,46 @@ pub fn load_account_skin_slot(db: &crate::db::AppDb, account_id: &str) -> (Strin
     (name, png)
 }
 
+/// Writes config/minevex-saved-accounts.json from the launcher accounts so the
+/// in-game account switcher always lists exactly the launcher's accounts
+/// (the mod reads this file from the game config dir on every platform).
+pub fn write_saved_accounts_fallback(profile: &ProfileRecord, accounts: &[crate::models::AccountRecord]) {
+    let cfg_dir = Path::new(&profile.game_dir).join("config");
+    if fs::create_dir_all(&cfg_dir).is_err() {
+        return;
+    }
+    let tokens: std::collections::HashMap<String, String> = fs::read_to_string(crate::db::app_data_dir().join("ms_tokens.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .map(|obj| {
+            obj.into_iter()
+                .filter_map(|(k, v)| v.get("mc_access_token").and_then(|t| t.as_str()).map(|t| (k, t.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let arr: Vec<serde_json::Value> = accounts
+        .iter()
+        .map(|a| {
+            let mut o = serde_json::json!({
+                "id": a.id,
+                "username": a.username,
+                "uuid": a.uuid,
+                "type": a.account_type,
+            });
+            if let Some(tok) = tokens.get(&a.id) {
+                o["accessToken"] = serde_json::Value::String(tok.clone());
+            }
+            o
+        })
+        .collect();
+    let root = serde_json::json!({ "accounts": arr });
+    let _ = fs::write(
+        cfg_dir.join("minevex-saved-accounts.json"),
+        serde_json::to_vec_pretty(&root).unwrap_or_default(),
+    );
+}
+
 /// Launch-time skin sync for the account that is about to launch.
 ///
 /// The previous implementation merely re-stamped the username tag onto the

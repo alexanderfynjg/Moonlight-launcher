@@ -1297,6 +1297,30 @@ public final class MinecraftInstaller {
     }
 
     /** Ensures the bundled Minevex mod & full PC optimization stack load cleanly with mod safety checks. */
+    /** Writes config/minevex-saved-accounts.json from the launcher accounts so the
+     *  in-game account switcher always lists exactly the launcher's accounts. */
+    private static void writeSavedAccountsFallback(LauncherStore store, File profileDir) {
+        try {
+            File cfg = new File(profileDir, "config");
+            if (!cfg.exists()) cfg.mkdirs();
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (LauncherStore.Account a : store.getAccounts()) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", a.id);
+                o.put("username", a.username);
+                o.put("uuid", a.uuid);
+                o.put("type", a.type);
+                if (a.accessToken != null && !a.accessToken.isEmpty() && !"0".equals(a.accessToken)) {
+                    o.put("accessToken", a.accessToken);
+                }
+                arr.put(o);
+            }
+            org.json.JSONObject root = new org.json.JSONObject();
+            root.put("accounts", arr);
+            writeString(new File(cfg, "minevex-saved-accounts.json"), root.toString(2));
+        } catch (Throwable ignored) {}
+    }
+
     public static void syncMinevexOptimizationStack(LauncherStore store, LauncherStore.Profile profile, InstallProgress cb) throws Exception {
         if (!"fabric".equals(profile.loader)) return;
         File profileDir = store.getProfileDir(profile);
@@ -1316,6 +1340,10 @@ public final class MinecraftInstaller {
         }
         // A truncated shader zip can crash Iris during resource reload, so quarantine corrupt packs.
         sanitizeShaderpacks(store.getContext(), profileDir);
+        // Canonical account list for the in-game switcher: the mod always reads
+        // config/minevex-saved-accounts.json, so write it fresh every launch
+        // instead of relying on state-file path hunting.
+        writeSavedAccountsFallback(store, profileDir);
         // Mali detection: VulkanMod needs VK_KHR_dynamic_rendering, which Mali
         // drivers (Vulkan 1.1) lack — auto-disable the Vulkan renderer mods so
         // the game starts on MobileGlues instead of crashing on every launch.

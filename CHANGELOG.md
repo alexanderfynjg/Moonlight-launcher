@@ -1,5 +1,10 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.87 (2026-12-15)
+- **Fixed (Pet Speech):** Vexo only speaks when tapped or chatting â€” spontaneous idle lines that buried her replies were removed.
+- **Fixed (Throwing):** Drag/fling bounds now use the 40px fox itself instead of her 184x196px box, so she can be thrown right up to any screen edge.
+- **Fixed (Skin Match):** In-game skin fetch now uses mc-heads first (the same source as the launcher preview) and converts legacy 64x32 skins, so the worn skin matches the preview. The launcher also writes config/minevex-saved-accounts.json every launch so the in-game switcher always lists the launcher accounts.
+
 ## Windows PC â€” v1.0.86 (2026-12-15)
 - **Improved (Pet Controls):** Double-tap Vexo for Feed (food icon) and Talk (message icon) quick actions. Voice talk was removed from the hold/right-click menu (voice remains inside the chat panel).
 - **Fixed (Pet Links):** Links in pet replies are repaired to full https://minevex.site URLs and rendered as clickable links in the bubble.
@@ -20,6 +25,13 @@
 
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
+
+## Android APK â€” v2.2.156 (2026-12-15)
+- **Fixed (Black Screen on Return):** The game no longer votes for a physical panel display mode (window preferredDisplayModeId / preferred refresh rate removed). That vote switched the panel to the game's high-refresh mode and back on exit, leaving the launcher window on a stale black surface on XOS devices. High-refresh rendering still uses the per-surface frame-rate vote only.
+- **Fixed (Pet Speech):** Vexo now only speaks when tapped or chatting â€” spontaneous idle lines that buried her replies were removed (both platforms).
+- **Fixed (Throwing):** Drag/fling bounds now use the 40dp fox itself instead of her 184x196dp box, so she can be thrown right up to any screen edge instead of stopping ~150dp early.
+- **Improved (Quick Actions):** Double-tap shows an in-place mini box above the fox (Feed food-icon + Talk chat-icon, same look as PC) instead of a system dialog.
+- **Fixed (Skin Match + Accounts):** In-game skin fetch now uses mc-heads first (the same source as the launcher preview) and converts legacy 64x32 skins; the launcher also writes config/minevex-saved-accounts.json every launch so the in-game switcher always lists the launcher accounts.
 
 ## Android APK â€” v2.2.155 (2026-12-15)
 - **Improved (Pet Controls):** Double-tap Vexo for big Feed (food icon) and Talk (message icon) quick actions. Voice talk was removed from the long-press menu (voice remains inside the chat dialog).

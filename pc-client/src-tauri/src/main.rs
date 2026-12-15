@@ -612,6 +612,7 @@ async fn launcher_play(app: AppHandle, db: State<'_, AppDb>, launcher: State<'_,
     // profile (or clear the override when it has none), so SP/MP never wear
     // another account's uploaded PNG / skin-name.
     minecraft::sync_launching_account_skin(&db, &p, &acc);
+    minecraft::write_saved_accounts_fallback(&p, &db.list_accounts());
     p.last_played_at = Some(Utc::now().to_rfc3339());
     let _ = db.upsert_profile(&p);
     minecraft::launch_minecraft(app, launcher.inner().clone(), root, p, acc, server_address).await

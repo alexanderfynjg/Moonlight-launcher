@@ -208,7 +208,7 @@ public final class MinevexSkinAndCosmetics {
             if (Files.isRegularFile(cacheFile) && Files.size(cacheFile) > 64L) {
                 cachedBytes = Files.readAllBytes(cacheFile);
                 NativeImage cachedImg = decodeSkin(cachedBytes);
-                if (cachedImg != null) registerSkinAsset(target, playerName, cachedImg);
+                if (cachedImg != null) registerSkinAsset(target, playerName, convertLegacyIfNeeded(cachedImg));
             }
         } catch (Throwable ignored) {}
         byte[] pngBytes = fetchLatestSkin(playerName);
@@ -220,7 +220,7 @@ public final class MinevexSkinAndCosmetics {
                 Files.createDirectories(cacheDir);
                 Files.write(cacheFile, pngBytes);
             } catch (Throwable ignored) {}
-            registerSkinAsset(target, playerName, img);
+            registerSkinAsset(target, playerName, convertLegacyIfNeeded(img));
         } catch (Throwable ignored) {
             img.close();
         }
@@ -256,10 +256,13 @@ public final class MinevexSkinAndCosmetics {
         } catch (Throwable ignored) {}
 
         String[] urls = new String[] {
-            "https://skinsystem.ely.by/skins/" + encoded + ".png",
-            "https://mineskin.eu/skin/" + encoded,
+            // mc-heads first: it is the exact source the launcher preview uses,
+            // so the in-game skin matches the preview. (ely.by served a
+            // different user's skin for the same name when tried first.)
             "https://mc-heads.net/skin/" + encoded,
-            "https://minotar.net/skin/" + encoded
+            "https://minotar.net/skin/" + encoded,
+            "https://mineskin.eu/skin/" + encoded,
+            "https://skinsystem.ely.by/skins/" + encoded + ".png"
         };
         for (String url : urls) {
             try {
@@ -304,6 +307,25 @@ public final class MinevexSkinAndCosmetics {
         }
     }
 
+    /** Converts legacy 64x32 skins to the modern 64x64 layout (left arm/leg are
+     *  mirrored copies of the right ones). Modern-format images pass through. */
+    private static NativeImage convertLegacyIfNeeded(NativeImage img) {
+        if (img == null || img.getHeight() != 32) return img;
+        NativeImage out = new NativeImage(64, 64, true);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 64; x++) {
+                int c = img.getPixel(x, y);
+                out.setPixel(x, y, c);
+                if (y >= 16) {
+                    if (x >= 40 && x < 56) out.setPixel(87 - x, y + 32, c); // right arm -> left arm (mirrored)
+                    if (x >= 4 && x < 20) out.setPixel(39 - x, y + 32, c);  // right leg -> left leg (mirrored)
+                }
+            }
+        }
+        img.close();
+        return out;
+    }
+
     private static void fetchAndRegisterSkinFile(String target, File file) {
         try (InputStream in = new FileInputStream(file)) {
             NativeImage img = NativeImage.read(in);
@@ -311,7 +333,7 @@ public final class MinevexSkinAndCosmetics {
                 img.close();
                 return;
             }
-            registerSkinAsset(target, "custom", img);
+            registerSkinAsset(target, "custom", convertLegacyIfNeeded(img));
         } catch (Throwable ignored) {
         }
     }

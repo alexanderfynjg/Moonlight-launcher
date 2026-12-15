@@ -65,6 +65,7 @@ public final class PetCompanion {
     private FrameLayout box;
     private ImageView fox;
     private TextView bubble;
+    private LinearLayout quickRow;
     private int hunger = 85;
     private long lastDecayMs;
     private int mood = MOOD_HAPPY;
@@ -196,8 +197,30 @@ public final class PetCompanion {
         fox.setScaleType(ImageView.ScaleType.FIT_CENTER);
         fox.setContentDescription(petName() + ", your Minevex AI pet. Tap to talk, drag or throw me anywhere, long-press for food and care.");
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-                UiKit.dp(act, BOX_W_DP), UiKit.dp(act, FOX_DP), Gravity.BOTTOM | Gravity.END);
+                UiKit.dp(act, FOX_DP), UiKit.dp(act, FOX_DP), Gravity.BOTTOM | Gravity.END);
         box.addView(fox, flp);
+
+        // Double-tap quick actions: in-place mini box above the fox (Feed food
+        // icon + Talk chat icon), same look as PC — no system dialog.
+        quickRow = new LinearLayout(act);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        quickRow.setGravity(Gravity.CENTER);
+        quickRow.setVisibility(View.GONE);
+        FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        qlp.bottomMargin = UiKit.dp(act, FOX_DP + 8);
+        quickRow.setLayoutParams(qlp);
+        LinearLayout.LayoutParams q1 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        q1.rightMargin = UiKit.dp(act, 8);
+        quickRow.addView(quickActionButton("food", "Feed", new Runnable() {
+            @Override public void run() { feed(); }
+        }), q1);
+        quickRow.addView(quickActionButton("chat", "Talk", new Runnable() {
+            @Override public void run() { talkDialog(); }
+        }));
+        box.addView(quickRow);
 
         fox.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -207,6 +230,7 @@ public final class PetCompanion {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         stopWalkAndFling();
+                        hideQuickActions();
                         dragging = true;
                         downRawX = rx;
                         downRawY = ry;
@@ -295,14 +319,33 @@ public final class PetCompanion {
 
     // ---------- positioning / motion ----------
 
+    // Bounds are computed for the FOX itself (bottom-end of the 184x196dp box),
+    // not the whole box: clamping by the box made throws stop/bounce ~150dp
+    // before the fox visually reached any screen edge ("nabangga agad").
+    private float foxLeftInBox() {
+        int boxW = box != null ? box.getWidth() : UiKit.dp(act, BOX_W_DP);
+        int foxW = fox != null && fox.getWidth() > 0 ? fox.getWidth() : UiKit.dp(act, FOX_DP);
+        return Math.max(0, boxW - foxW);
+    }
+
+    private float foxTopInBox() {
+        int boxH = box != null ? box.getHeight() : UiKit.dp(act, BOX_H_DP);
+        int foxH = fox != null && fox.getHeight() > 0 ? fox.getHeight() : UiKit.dp(act, FOX_DP);
+        return Math.max(0, boxH - foxH);
+    }
+
     private float clampX(float x) {
-        int max = Math.max(0, root.getWidth() - (box != null ? box.getWidth() : UiKit.dp(act, BOX_W_DP)));
-        return Math.max(0f, Math.min(max, x));
+        float minX = -foxLeftInBox();
+        float foxW = fox != null && fox.getWidth() > 0 ? fox.getWidth() : UiKit.dp(act, FOX_DP);
+        float maxX = Math.max(minX, root.getWidth() - foxLeftInBox() - foxW);
+        return Math.max(minX, Math.min(maxX, x));
     }
 
     private float clampY(float y) {
-        int max = Math.max(0, root.getHeight() - (box != null ? box.getHeight() : UiKit.dp(act, BOX_H_DP)));
-        return Math.max(0f, Math.min(max, y));
+        float minY = -foxTopInBox();
+        float foxH = fox != null && fox.getHeight() > 0 ? fox.getHeight() : UiKit.dp(act, FOX_DP);
+        float maxY = Math.max(minY, root.getHeight() - foxTopInBox() - foxH);
+        return Math.max(minY, Math.min(maxY, y));
     }
 
     private void savePos() {
@@ -330,16 +373,22 @@ public final class PetCompanion {
                 lastFrame[0] = now;
                 float nx = box.getTranslationX() + v[0] * dt;
                 float ny = box.getTranslationY() + v[1] * dt;
-                float maxX = Math.max(0f, root.getWidth() - box.getWidth());
-                float maxY = Math.max(0f, root.getHeight() - box.getHeight());
-                if (nx < 0) { nx = 0; v[0] = Math.abs(v[0]) * 0.55f; }
+                float foxLeft = foxLeftInBox();
+                float foxTop = foxTopInBox();
+                float foxW = fox != null && fox.getWidth() > 0 ? fox.getWidth() : UiKit.dp(act, FOX_DP);
+                float foxH = fox != null && fox.getHeight() > 0 ? fox.getHeight() : UiKit.dp(act, FOX_DP);
+                float minX = -foxLeft;
+                float minY = -foxTop;
+                float maxX = Math.max(minX, root.getWidth() - foxLeft - foxW);
+                float maxY = Math.max(minY, root.getHeight() - foxTop - foxH);
+                if (nx < minX) { nx = minX; v[0] = Math.abs(v[0]) * 0.55f; }
                 if (nx > maxX) { nx = maxX; v[0] = -Math.abs(v[0]) * 0.55f; }
-                if (ny < 0) { ny = 0; v[1] = Math.abs(v[1]) * 0.55f; }
+                if (ny < minY) { ny = minY; v[1] = Math.abs(v[1]) * 0.55f; }
                 if (ny > maxY) { ny = maxY; v[1] = -Math.abs(v[1]) * 0.55f; }
                 box.setTranslationX(nx);
                 box.setTranslationY(ny);
                 box.setRotation(Math.max(-26f, Math.min(26f, v[0] * 14f)));
-                double decay = Math.pow(0.35, dt / 1000.0);
+                double decay = Math.pow(0.5, dt / 1000.0);
                 v[0] *= decay;
                 v[1] *= decay;
                 if (Math.hypot(v[0], v[1]) < 0.035) {
@@ -376,7 +425,7 @@ public final class PetCompanion {
                     if (rnd.nextFloat() < 0.15f) {
                         // Sit and look around like a real pet instead of walking.
                         jump();
-                        if (rnd.nextFloat() < 0.5f) showBubble(pick(IDLE_LINES), 3000);
+
                         scheduleWander(7000 + rnd.nextInt(7000));
                         return;
                     }
@@ -454,7 +503,7 @@ public final class PetCompanion {
                         jump();
                         setMood(MOOD_EXCITED, 3000);
                         setTimeoutRefreshMood(3500);
-                        showBubble("Ready when you are — tap PLAY!", 3200);
+
                     } else if (rnd.nextFloat() < 0.35f) jump();
                 }
             }
@@ -623,15 +672,8 @@ public final class PetCompanion {
                 if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
                 applyDecay();
                 refreshMood(false);
-                if (chatOpen) {
-                    // User is typing to the pet: stay still and quiet until they finish.
-                } else if (mood == MOOD_HUNGRY) {
-                    showBubble(pick(HUNGRY_LINES), 4200);
-                } else if (mood == MOOD_SLEEPY && rnd.nextFloat() < 0.6f) {
-                    showBubble("Zzz... so sleepy...", 2600);
-                } else if (rnd.nextFloat() < 0.55f) {
-                    showBubble(pick(IDLE_LINES), 4200);
-                }
+                // Speech is tap/chat-triggered only: decay + mood still refresh
+                // here, but no spontaneous lines (they buried her chat replies).
                 handler.postDelayed(this, 16000 + rnd.nextInt(12000));
             }
         };
@@ -698,59 +740,50 @@ public final class PetCompanion {
                 "Good evening! One more world before bed?", "Night gaming hits different, right?" });
     }
 
-    private android.view.View quickActionButton(String icon, String label, final Runnable action,
-                                                final android.app.AlertDialog dlg) {
+    private android.view.View quickActionButton(String icon, String label, final Runnable action) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(UiKit.dp(act, 20), UiKit.dp(act, 14), UiKit.dp(act, 20), UiKit.dp(act, 14));
-        col.setMinimumWidth(UiKit.dp(act, 92));
-        UiKit.VectorIconView iv = new UiKit.VectorIconView(act, icon, 0xFFE9D5FF);
-        iv.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(act, 32), UiKit.dp(act, 32)));
+        col.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        UiKit.VectorIconView iv = new UiKit.VectorIconView(act, icon, 0xFFFFFFFF);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(act, 26), UiKit.dp(act, 26)));
         col.addView(iv);
         TextView tv = new TextView(act);
         tv.setText(label);
         tv.setTextColor(0xFFFFFFFF);
-        tv.setTextSize(12f);
+        tv.setTextSize(11f);
+        tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = UiKit.dp(act, 6);
+        tlp.topMargin = UiKit.dp(act, 4);
         tv.setLayoutParams(tlp);
         col.addView(tv);
-        col.setBackground(UiKit.rounded(act, 0xFF1B1B22, UiKit.ACCENT, 14));
+        col.setBackground(UiKit.rounded(act, 0xE6111114, UiKit.ACCENT, 14));
         col.setClickable(true);
         col.setFocusable(true);
         col.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                try { dlg.dismiss(); } catch (Throwable ignored) {}
+                hideQuickActions();
                 action.run();
             }
         });
         return col;
     }
 
-    /** Double-tap quick actions: big Feed (food icon) + Talk (message icon) buttons. */
+    private void hideQuickActions() {
+        if (quickRow != null) quickRow.setVisibility(View.GONE);
+    }
+
+    /** Double-tap: in-place mini box above the fox (Feed food-icon + Talk chat-icon), same look as PC. */
     private void showQuickActions() {
-        LinearLayout row = new LinearLayout(act);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        int pad = UiKit.dp(act, 12);
-        row.setPadding(pad, pad, pad, pad);
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
-                .setTitle("Say hi to " + petName() + "!")
-                .setView(row)
-                .create();
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp1.rightMargin = UiKit.dp(act, 12);
-        row.addView(quickActionButton("food", "Feed", new Runnable() {
-            @Override public void run() { feed(); }
-        }, dlg), lp1);
-        row.addView(quickActionButton("chat", "Talk", new Runnable() {
-            @Override public void run() { talkDialog(); }
-        }, dlg));
-        dlg.show();
+        if (quickRow == null) return;
+        if (quickRow.getVisibility() == View.VISIBLE) {
+            quickRow.setVisibility(View.GONE);
+            return;
+        }
+        if (bubble != null) bubble.setVisibility(View.INVISIBLE);
+        quickRow.setVisibility(View.VISIBLE);
     }
 
     private void showCareMenu() {
