@@ -8,9 +8,9 @@ Every release published on [minevex.site](https://minevex.site/client/download) 
 
 | Artifact | Version | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `Minevex-Client-1.0.92-Setup.exe` | `v1.0.92` | 8.68 MB | `092bbeb4b6db71efe77c1ccfdde16dc9c31ea4bda9c4ac674d74777ceb0d4b95` |
-| `Minevex-Client-1.0.92-win64.exe.gz` | `v1.0.92` | 15.24 MB | `73e4d6378059b5d57d6d53740f1f1c85a38226d76a1efcce481990ec571f751b` |
-| `Minevex-Launcher-2.2.161-Android.apk` | `v2.2.161` | 55.99 MB | `d446919cf018803891d3d0ea61ada8fb185b0ac9dbc7463cbcc8df9f924cfd8a` |
+| `Minevex-Client-1.0.93-Setup.exe` | `v1.0.93` | 8.67 MB | `1033f6ef873aafdd6933c8667b0330cc42bec745ebbfafb7fa84827f39b22418` |
+| `Minevex-Client-1.0.93-win64.exe.gz` | `v1.0.93` | 15.24 MB | `4d46c506962d0f3474e74ea713d43d44ca454a15acc6191fcb199bb4556d5a53` |
+| `Minevex-Launcher-2.2.162-Android.apk` | `v2.2.162` | 55.99 MB | `1802b1f7a940604fad0f39285b132914b80fd9cf9809a567ed33206eb0c94dca` |
 
 ## Account Safety
 - Microsoft OAuth tokens and Ely.by credentials stay strictly local on the user's device and are never transmitted to third-party servers.

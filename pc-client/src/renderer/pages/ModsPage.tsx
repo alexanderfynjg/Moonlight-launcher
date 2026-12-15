@@ -705,7 +705,9 @@ export default function ModsPage({
       ) : filteredInstalled.length === 0 ? (
         <div className="mvx-card p-10 text-center text-xs text-[#94A3B8]">
           {installed.length === 0 ? (
-            <>No {kind}s installed in <b className="text-[#F8FAFC]">{activeProfile.name}</b> yet. Click <b>Sync Minevex Mods</b> above.</>
+            kind === 'mod'
+              ? <>No mods installed in <b className="text-[#F8FAFC]">{activeProfile.name}</b> yet. Click <b>Sync Minevex Mods</b> above.</>
+              : <>No {kind}s installed in <b className="text-[#F8FAFC]">{activeProfile.name}</b> yet. Add some from <b>Browse</b> above or the <b>Import</b> button.</>
           ) : (
             <>No installed mods match the <b className="text-[#F8FAFC]">{category}</b> category.</>
           )}

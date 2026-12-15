@@ -1,12 +1,12 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC - v1.0.92 (2026-12-15)
-- **Fixed (Dynamic FPS Crash):** launcher writing of dynamic_fps.json is removed entirely. Shipped Dynamic FPS builds differ in config schema across Minecraft versions (frame_rate_target number vs object; PowerState members such as OCCLUDED missing on 26.3), so any launcher-written config could crash startup with a Gson error. Configs previously written by this launcher (all states unlimited) are cleaned up automatically on launch so affected profiles self-heal, and the mod regenerates its own defaults.
-- Includes the v1.0.91 fixes: Vexo AI via Rust backend + in-panel replies, Installed Browse-style cards, Discord top bar, More FPS badge, per-account skin sync.
+## Windows PC Beta - v1.0.93-beta (2026-12-15)
+- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and Mods/Packs/Textures/Shaders (kind) are now independent axes â€” switching kind keeps your mode, so Installed then Shaders shows installed shaders instead of jumping to Modrinth browse; searching in Installed live-filters locally.
+- Includes the v1.0.92 fixes: Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend + in-panel replies, Installed Browse-style cards, Discord top bar, More FPS badge.
 
-## Android - v2.2.161 (2026-12-15)
-- **Fixed (Dynamic FPS Crash):** launcher writing of dynamic_fps.json is removed entirely (schema differs across shipped Dynamic FPS builds and crashed 26.3 launches at startup). Previously written all-unlimited configs are cleaned up automatically on launch so affected profiles self-heal.
-- Includes the v2.2.160 fixes: installed Browse-style cards, glass pet chat panel with on-screen anchoring, resume black-screen rebind, Vulkan Mali GL_RENDERER probe, switcher heads/names, Best FPS badge, Discord top bar.
+## Android Beta - v2.2.162-beta (2026-12-15)
+- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and kind are now independent â€” switching to Textures/Shaders from Installed shows that kind's installed section (scroll resets to its top) instead of jumping to Modrinth search or staying on the mods list.
+- Includes the v2.2.161 fixes: Dynamic FPS config-writing removal with cleanup, Installed Browse-style cards, glass pet panel, resume black-screen rebind, Vulkan Mali probe.
 
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.

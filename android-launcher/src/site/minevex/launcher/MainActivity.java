@@ -6202,6 +6202,7 @@ public final class MainActivity extends Activity {
         if (kindMode == MODS_SCHEMATICS) {
             switchModsMode(MODS_SCHEMATICS);
         } else if (modsMode == MODS_INSTALLED) {
+            pendingModsScrollY = -1; // land at the top of this kind's section, not mid-mods-list
             switchModsMode(MODS_INSTALLED); // stay installed; sections include this kind
         } else {
             switchModsMode(kindMode); // browsing this kind
@@ -6660,7 +6661,10 @@ public final class MainActivity extends Activity {
             modsListContainer.addView(warnBanner, wbLp);
         }
 
-        if (mods.isEmpty()) {
+        // Kind-filtered Installed view (PC parity): picking Textures/Shaders while
+        // in Installed shows only that kind's section, not the full stack.
+        boolean showModsSection = modsKind == MODS_BROWSE;
+        if (mods.isEmpty() && showModsSection) {
             LinearLayout empty = new LinearLayout(this);
             empty.setOrientation(LinearLayout.VERTICAL);
             empty.setGravity(Gravity.CENTER);
@@ -6696,7 +6700,7 @@ public final class MainActivity extends Activity {
 
         // 2-column Box Card Grid for installed mods (same look as Browse cards).
         LinearLayout installedRow = null;
-        for (int i = 0; i < visibleMods.size(); i++) {
+        for (int i = 0; showModsSection && i < visibleMods.size(); i++) {
             MinecraftEngine.InstalledMod m = visibleMods.get(i);
             if (i % 2 == 0) {
                 installedRow = new LinearLayout(this);
@@ -6718,7 +6722,7 @@ public final class MainActivity extends Activity {
             if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
             installedRow.addView(card, cardLp);
         }
-        if (visibleMods.size() % 2 == 1 && installedRow != null) {
+        if (showModsSection && visibleMods.size() % 2 == 1 && installedRow != null) {
             installedRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
@@ -6750,7 +6754,7 @@ public final class MainActivity extends Activity {
                 if (!pit.next().getName().toLowerCase(java.util.Locale.US).contains(installedQuery)) pit.remove();
             }
         }
-        if (packs.size() > 0) {
+        if (packs.size() > 0 && (modsKind == MODS_BROWSE || modsKind == MODS_TEXTURES)) {
             TextView rpHdr = makeText("INSTALLED TEXTURE PACKS (" + packs.size() + ")", UiKit.TEXT_CAPTION_SP, UiKit.ACCENT_SOFT, true);
             UiKit.styleSectionLabel(rpHdr);
             LinearLayout.LayoutParams rhLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -6811,7 +6815,7 @@ public final class MainActivity extends Activity {
                 if (!sit.next().getName().toLowerCase(java.util.Locale.US).contains(installedQuery)) sit.remove();
             }
         }
-        if (shaders.size() > 0) {
+        if (shaders.size() > 0 && (modsKind == MODS_BROWSE || modsKind == MODS_SHADERS)) {
             TextView spHdr = makeText("INSTALLED SHADER PACKS (" + shaders.size() + ")", UiKit.TEXT_CAPTION_SP, UiKit.ACCENT_SOFT, true);
             UiKit.styleSectionLabel(spHdr);
             LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
