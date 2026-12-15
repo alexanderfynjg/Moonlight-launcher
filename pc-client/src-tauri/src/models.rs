@@ -163,6 +163,10 @@ pub struct InstalledMod {
     pub kind: String,
     pub compatible: bool,
     pub warning: Option<String>,
+    /// Real icon extracted from inside the jar/zip (fabric.mod.json "icon"
+    /// path, or pack.png) as a data: URL, so Installed cards show the actual
+    /// mod art like Browse instead of letter tiles. None when absent.
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

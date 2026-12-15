@@ -6446,10 +6446,74 @@ public final class MainActivity extends Activity {
         engine.scanInstalledMods(p, new InstalledModsCb(this));
     }
 
+    /** Centered empty state for a kind with nothing installed: folder icon +
+     *  "This folder doesn't have any ..." text, instead of a blank list. */
+    private LinearLayout buildEmptyKindView(String kindLabel, String hint) {
+        LinearLayout empty = new LinearLayout(this);
+        empty.setOrientation(LinearLayout.VERTICAL);
+        empty.setGravity(Gravity.CENTER_HORIZONTAL);
+        empty.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 36), UiKit.dp(this, 16), UiKit.dp(this, 24));
+        UiKit.VectorIconView folderIc = new UiKit.VectorIconView(this, "folder", UiKit.MUTED);
+        folderIc.setAlpha(0.55f);
+        LinearLayout.LayoutParams ficLp = new LinearLayout.LayoutParams(UiKit.dp(this, 46), UiKit.dp(this, 46));
+        ficLp.bottomMargin = UiKit.dp(this, 10);
+        empty.addView(folderIc, ficLp);
+        TextView t = makeText("This folder doesn't have any " + kindLabel + " yet", 13f, UiKit.TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        empty.addView(t);
+        TextView s = makeText(hint, 11f, UiKit.MUTED, false);
+        s.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp2.topMargin = UiKit.dp(this, 4);
+        empty.addView(s, sLp2);
+        return empty;
+    }
+
+    /** PC classifyModFile port: Performance/PvP/Visual/Utility/Other by keyword. */
+    private static String classifyModCategory(String text) {
+        String l = text == null ? "" : text.toLowerCase(java.util.Locale.US);
+        if (l.contains("sodium") || l.contains("lithium") || l.contains("ferrite") || l.contains("cull")
+                || l.contains("fast") || l.contains("fps") || l.contains("optim") || l.contains("krypton")
+                || l.contains("starlight") || l.contains("noisium") || l.contains("c2me")) return "Performance";
+        if (l.contains("pvp") || l.contains("minevex") || l.contains("armor") || l.contains("toggle")
+                || l.contains("sprint") || l.contains("keystroke") || l.contains("cps") || l.contains("zoom")
+                || l.contains("freelook") || l.contains("tiptap")) return "PvP";
+        if (l.contains("iris") || l.contains("shader") || l.contains("cape") || l.contains("cosmetic")
+                || l.contains("sound") || l.contains("anim") || l.contains("visual") || l.contains("fog")
+                || l.contains("fullbright") || l.contains("reese")) return "Visual";
+        if (l.contains("modmenu") || l.contains("fabric-api") || l.contains("cloth") || l.contains("config")
+                || l.contains("jei") || l.contains("rei") || l.contains("emi") || l.contains("voice")
+                || l.contains("map") || l.contains("litematica") || l.contains("appleskin")) return "Utility";
+        return "Other";
+    }
+
+    private TextView makeTagChip(String label) {
+        TextView chip = makeText(label, 9f, UiKit.MUTED, false);
+        chip.setBackground(UiKit.rounded(this, UiKit.BG_ELEVATED, UiKit.BORDER, 5));
+        chip.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 2), UiKit.dp(this, 6), UiKit.dp(this, 2));
+        chip.setSingleLine(true);
+        return chip;
+    }
+
+    /** Icon-only delete button matching PC's dark-red trash chip. */
+    private FrameLayout makeDeleteIconButton(View.OnClickListener listener) {
+        FrameLayout b = new FrameLayout(this);
+        b.setBackground(UiKit.rounded(this, 0xFF3A1518, 0x66F87171, 999));
+        b.setPadding(UiKit.dp(this, 7), UiKit.dp(this, 7), UiKit.dp(this, 7), UiKit.dp(this, 7));
+        UiKit.VectorIconView ic = new UiKit.VectorIconView(this, "trash", 0xFFF87171);
+        ic.setLayoutParams(new FrameLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14), Gravity.CENTER));
+        b.addView(ic);
+        b.setClickable(true);
+        b.setFocusable(true);
+        if (listener != null) b.setOnClickListener(listener);
+        return b;
+    }
+
     /** Browse-card style installed item (mirrors the Modrinth browse cards):
      *  icon tile + title/size pill, filename under the title, status pill at
      *  bottom-left and toggle/delete at bottom-right. */
-    private LinearLayout buildInstalledCard(String title, String fileLine, long sizeBytes,
+    private LinearLayout buildInstalledCard(String title, String fileLine, String category, long sizeBytes,
             android.graphics.Bitmap icon, boolean enabled, boolean showStatus,
             View toggleView, View deleteView) {
         LinearLayout card = new LinearLayout(this);
@@ -6512,6 +6576,16 @@ public final class MainActivity extends Activity {
         headerCol.addView(fileTv);
         topRow.addView(headerCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(topRow);
+
+        if (category != null && category.length() > 0) {
+            LinearLayout chipRow = new LinearLayout(this);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chipLp.topMargin = UiKit.dp(this, 8);
+            chipRow.addView(makeTagChip(category));
+            card.addView(chipRow, chipLp);
+        }
 
         LinearLayout footerRow = new LinearLayout(this);
         footerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -6711,13 +6785,17 @@ public final class MainActivity extends Activity {
                 rowLp.bottomMargin = UiKit.dp(this, 8);
                 modsListContainer.addView(installedRow, rowLp);
             }
-            View toggleBtn = UiKit.toggleLine(this, "Enabled", m.enabled,
-                    new ToggleModClickListener(this, m.file));
-            TextView delBtn = makeCompactButton("Delete", false);
-            delBtn.setTextColor(0xFFF87171);
-            delBtn.setOnClickListener(new DeleteModClickListener(this, m.file, m.displayName));
+            // PC-parity bare pill switch (green when enabled) + icon-only delete chip.
+            UiKit.PillToggleView toggleBtn = new UiKit.PillToggleView(this, m.enabled);
+            toggleBtn.setTag(UiKit.TOGGLE_TAG);
+            toggleBtn.setTrackColors(0xFF22C55E, 0xFF3F3F46);
+            toggleBtn.setOnCheckedChangeListener((view, checked) -> toggleModFile(m.file));
+            toggleBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                    UiKit.dp(this, UiKit.PillToggleView.TRACK_WIDTH_DP),
+                    UiKit.dp(this, UiKit.PillToggleView.TRACK_HEIGHT_DP)));
+            View delBtn = makeDeleteIconButton(new DeleteModClickListener(this, m.file, m.displayName));
             String fileLine = (m.version != null && m.version.length() > 0 ? "v" + m.version + " · " : "") + m.fileName;
-            LinearLayout card = buildInstalledCard(m.displayName, fileLine, m.sizeBytes, m.icon, m.enabled, true, toggleBtn, delBtn);
+            LinearLayout card = buildInstalledCard(m.displayName, fileLine, classifyModCategory(m.fileName), m.sizeBytes, m.icon, m.enabled, true, toggleBtn, delBtn);
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
             installedRow.addView(card, cardLp);
@@ -6774,9 +6852,7 @@ public final class MainActivity extends Activity {
                     rowLp.bottomMargin = UiKit.dp(this, 8);
                     modsListContainer.addView(packRow, rowLp);
                 }
-                TextView delBtn = makeCompactButton("Delete", false);
-                delBtn.setTextColor(0xFFF87171);
-                delBtn.setOnClickListener(new View.OnClickListener() {
+                View delBtn = makeDeleteIconButton(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         if (pf.delete()) {
                             toast("Removed texture pack: " + pf.getName());
@@ -6787,7 +6863,7 @@ public final class MainActivity extends Activity {
                     }
                 });
                 LinearLayout card = buildInstalledCard(pf.getName().replace(".zip", ""),
-                        "resourcepacks/" + pf.getName(), pf.length(), null, true, false, null, delBtn);
+                        "resourcepacks/" + pf.getName(), "Resource Pack", pf.length(), null, true, false, null, delBtn);
                 LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
                 packRow.addView(card, cardLp);
@@ -6835,9 +6911,7 @@ public final class MainActivity extends Activity {
                     rowLp.bottomMargin = UiKit.dp(this, 8);
                     modsListContainer.addView(shaderRow, rowLp);
                 }
-                TextView delBtn = makeCompactButton("Delete", false);
-                delBtn.setTextColor(0xFFF87171);
-                delBtn.setOnClickListener(new View.OnClickListener() {
+                View delBtn = makeDeleteIconButton(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         if (pf.delete()) {
                             toast("Removed shader pack: " + pf.getName());
@@ -6848,7 +6922,7 @@ public final class MainActivity extends Activity {
                     }
                 });
                 LinearLayout card = buildInstalledCard(pf.getName().replace(".zip", ""),
-                        "shaderpacks/" + pf.getName(), pf.length(), null, true, false, null, delBtn);
+                        "shaderpacks/" + pf.getName(), "Shader Pack", pf.length(), null, true, false, null, delBtn);
                 LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
                 shaderRow.addView(card, cardLp);
@@ -6856,6 +6930,13 @@ public final class MainActivity extends Activity {
             if (shaders.size() % 2 == 1 && shaderRow != null) {
                 shaderRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             }
+        }
+
+        // Empty kind view (centered icon + text) when the selected kind has nothing.
+        if (modsKind == MODS_TEXTURES && packs.isEmpty()) {
+            modsListContainer.addView(buildEmptyKindView("texture packs", "Browse Textures above or Import a .zip to add one."));
+        } else if (modsKind == MODS_SHADERS && shaders.isEmpty()) {
+            modsListContainer.addView(buildEmptyKindView("shader packs", "Browse Shaders above or Import a .zip to add one."));
         }
     }
 
@@ -7054,6 +7135,33 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             descLp.topMargin = UiKit.dp(this, 6);
             card.addView(desc, descLp);
+
+            // Category tags (PC parity): classified chip + real Modrinth categories.
+            {
+                LinearLayout chipRow = new LinearLayout(this);
+                chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                chipLp.topMargin = UiKit.dp(this, 6);
+                chipRow.addView(makeTagChip(classifyModCategory(m.slug + " " + m.title)));
+                int addedChips = 1;
+                if (m.categories != null) {
+                    for (String c : m.categories) {
+                        if (addedChips >= 3) break;
+                        String lc = c.toLowerCase(java.util.Locale.US);
+                        if (lc.equals("fabric") || lc.equals("forge") || lc.equals("neoforge") || lc.equals("quilt") || lc.equals("optimization")) continue;
+                        String label = c.replace('-', ' ');
+                        if (label.length() > 0) label = label.substring(0, 1).toUpperCase(java.util.Locale.US) + label.substring(1);
+                        TextView tagChip = makeTagChip(label);
+                        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        tcLp.leftMargin = UiKit.dp(this, 5);
+                        chipRow.addView(tagChip, tcLp);
+                        addedChips++;
+                    }
+                }
+                card.addView(chipRow, chipLp);
+            }
 
             // Bottom-Right Install Button
             LinearLayout footerRow = new LinearLayout(this);

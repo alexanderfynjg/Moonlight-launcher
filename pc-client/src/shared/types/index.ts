@@ -88,6 +88,7 @@ export interface InstalledMod {
   kind: 'mod' | 'resourcepack' | 'shader'
   compatible: boolean
   warning?: string
+  iconUrl?: string | null
 }
 
 export type DownloadStatus = 'queued' | 'downloading' | 'verifying' | 'completed' | 'failed' | 'cancelled'

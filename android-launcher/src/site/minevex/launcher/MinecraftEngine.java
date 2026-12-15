@@ -92,6 +92,7 @@ public final class MinecraftEngine {
         public String description;
         public String iconUrl;
         public long downloads;
+        public java.util.List<String> categories;
     }
 
     public static final class InstalledMod {
@@ -974,6 +975,11 @@ public final class MinecraftEngine {
                     m.description = h.optString("description", "");
                     m.iconUrl = h.optString("icon_url", "");
                     m.downloads = h.optLong("downloads", 0);
+                    m.categories = new ArrayList<String>();
+                    JSONArray cats = h.optJSONArray("categories");
+                    if (cats != null) {
+                        for (int ci = 0; ci < cats.length(); ci++) m.categories.add(cats.optString(ci));
+                    }
                     out.add(m);
                 }
                 main.post(new ModsPost(cb, out, null, total));

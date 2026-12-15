@@ -667,6 +667,21 @@ export default function ModsPage({
                 {/* Middle: Description */}
                 <p className="line-clamp-2 text-xs leading-relaxed text-[#A1A1AA]">{h.description}</p>
 
+                {/* Category tags (mirrors Installed chips): classified + real Modrinth categories */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                    {classifyModFile(`${h.slug} ${h.title}`)}
+                  </span>
+                  {h.categories
+                    .filter(c => !['fabric', 'forge', 'neoforge', 'quilt', 'optimization'].includes(c.toLowerCase()))
+                    .slice(0, 2)
+                    .map(c => (
+                      <span key={c} className="capitalize rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                        {c.replace(/-/g, ' ')}
+                      </span>
+                    ))}
+                </div>
+
                 {/* Bottom Right: Install Button */}
                 <div className="flex items-center justify-end border-t border-white/[0.06] pt-2.5">
                   {isModrinthHitInstalled(h, installed) ? (
@@ -719,6 +734,9 @@ export default function ModsPage({
             const title = cleanInstalledName(m)
             const isMinevex = m.fileName.startsWith('minevex-client-mod')
             const hue = avatarHue(m.fileName)
+            // Real icon first: jar-extracted data URL from Rust, else a matched
+            // Modrinth browse hit (same matching Browse uses for Installed badges).
+            const iconUrl = m.iconUrl || hits.find(h => h.iconUrl && isModrinthHitInstalled(h, [m]))?.iconUrl || null
             return (
               <div
                 key={m.fileName}
@@ -726,7 +744,17 @@ export default function ModsPage({
               >
                 {/* Top: Icon tile + Name + Size pill, filename underneath (mirrors Browse cards) */}
                 <div className="flex items-start gap-3">
-                  {isMinevex ? (
+                  {iconUrl ? (
+                    <div className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/[0.1] bg-[#09090B]">
+                      <span className="text-sm font-black text-white">{title.charAt(0).toUpperCase()}</span>
+                      <img
+                        src={iconUrl}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={e => { e.currentTarget.style.display = 'none' }}
+                      />
+                    </div>
+                  ) : isMinevex ? (
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/20 text-sm font-black text-[#C4B5FD]">V</div>
                   ) : (
                     <div

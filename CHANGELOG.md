@@ -1,12 +1,12 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC Beta - v1.0.93-beta (2026-12-15)
-- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and Mods/Packs/Textures/Shaders (kind) are now independent axes â€” switching kind keeps your mode, so Installed then Shaders shows installed shaders instead of jumping to Modrinth browse; searching in Installed live-filters locally.
-- Includes the v1.0.92 fixes: Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend + in-panel replies, Installed Browse-style cards, Discord top bar, More FPS badge.
+## Windows PC Beta - v1.0.94-beta (2026-12-15)
+- **Improved (Installed Icons):** installed cards now show the real mod icon extracted from inside the jar (fabric.mod.json icon path, falling back to a matched Modrinth icon) instead of letter tiles, matching Browse.
+- Includes the v1.0.93-beta fixes: per-kind Browse/Installed tab hooking, Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend.
 
-## Android Beta - v2.2.162-beta (2026-12-15)
-- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and kind are now independent â€” switching to Textures/Shaders from Installed shows that kind's installed section (scroll resets to its top) instead of jumping to Modrinth search or staying on the mods list.
-- Includes the v2.2.161 fixes: Dynamic FPS config-writing removal with cleanup, Installed Browse-style cards, glass pet panel, resume black-screen rebind, Vulkan Mali probe.
+## Android Beta - v2.2.163-beta (2026-12-15)
+- **Improved (Empty Kind States):** when a kind folder is empty (e.g. no shader packs installed), Installed shows a centered folder icon with "This folder doesn't have any ... yet" instead of a blank list.
+- Includes the v2.2.162-beta fixes: per-kind Browse/Installed tab hooking with kind-filtered installed sections, Dynamic FPS removal with cleanup, installed Browse-style cards.
 
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.

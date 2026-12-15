@@ -338,6 +338,15 @@ public final class UiKit {
         private int thumbRadiusPx;
         private ValueAnimator animator;
         private OnCheckedChangeListener listener;
+        private int trackOnColor = ACCENT;
+        private int trackOffColor = PILL_TRACK_OFF;
+
+        /** Per-instance track tint (e.g. green for mod enable toggles, PC parity). */
+        public void setTrackColors(int onColor, int offColor) {
+            this.trackOnColor = onColor;
+            this.trackOffColor = offColor;
+            invalidate();
+        }
 
         public PillToggleView(Context ctx) {
             this(ctx, false);
@@ -412,7 +421,7 @@ public final class UiKit {
             float ts = Math.max(4f, h - 2f * inset);
             float tr = ts * 0.5f;
 
-            int track = (Integer) evaluator.evaluate(progress, PILL_TRACK_OFF, ACCENT);
+            int track = (Integer) evaluator.evaluate(progress, trackOffColor, trackOnColor);
             paint.setColor(track);
             rect.set(0f, 0f, w, h);
             c.drawRoundRect(rect, r, r, paint);

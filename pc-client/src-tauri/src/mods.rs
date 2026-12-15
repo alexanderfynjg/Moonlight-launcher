@@ -852,6 +852,49 @@ pub async fn install_modrinth(profile: &ProfileRecord, slug: &str, kind: &str) -
     Ok((installed, skipped))
 }
 
+fn b64_encode(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for ch in data.chunks(3) {
+        let b0 = ch[0] as u32;
+        let b1 = *ch.get(1).unwrap_or(&0) as u32;
+        let b2 = *ch.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[((n >> 18) & 63) as usize] as char);
+        out.push(T[((n >> 12) & 63) as usize] as char);
+        out.push(if ch.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if ch.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+/// Real mod/pack icon from inside the archive: fabric.mod.json "icon" path
+/// (fallback icon.png at jar root) for mods, pack.png for resource/shader packs.
+/// Capped at 512 KiB so listing stays fast; returned as a data: URL.
+fn installed_icon_url(path: &Path, kind: &str) -> Option<String> {
+    use std::io::Read;
+    const MAX_ICON: u64 = 512 * 1024;
+    let f = fs::File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(f).ok()?;
+    let read_entry = |zip: &mut zip::ZipArchive<std::fs::File>, name: &str| -> Option<Vec<u8>> {
+        let mut entry = zip.by_name(name).ok()?;
+        if entry.size() > MAX_ICON { return None; }
+        let mut buf = Vec::new();
+        entry.by_ref().take(MAX_ICON).read_to_end(&mut buf).ok()?;
+        if buf.is_empty() { None } else { Some(buf) }
+    };
+    let bytes = if kind == "mod" {
+        let meta = read_entry(&mut zip, "fabric.mod.json")?;
+        let v: Value = serde_json::from_slice(&meta).ok()?;
+        let icon_path = v.get("icon")?.as_str()?.trim().trim_start_matches('/');
+        if icon_path.is_empty() { return None; }
+        read_entry(&mut zip, icon_path).or_else(|| read_entry(&mut zip, "icon.png"))?
+    } else {
+        read_entry(&mut zip, "pack.png")?
+    };
+    Some(format!("data:image/png;base64,{}", b64_encode(&bytes)))
+}
+
 pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<InstalledMod> {
     let dir = content_dir(profile, kind);
     let mut out = Vec::new();
@@ -888,6 +931,7 @@ pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<Instal
                 kind: kind.into(),
                 compatible: !dup,
                 warning: if dup { Some("Possible duplicate mod detected.".into()) } else { None },
+                icon_url: installed_icon_url(&e.path(), kind),
             });
         }
     }
