@@ -59,7 +59,11 @@ public final class SafetyGuard {
 
     private SafetyGuard() {}
 
-    /** Strict allowlist for launcher self-updates: ONLY official HTTPS APKs under minevex.site/downloads/. */
+    /**
+     * Strict allowlist for launcher self-updates: official HTTPS APKs under
+     * minevex.site/downloads/, or the official GitHub Releases of this project
+     * (kervvsacer-eng/minevex-launcher) where oversized APKs are published.
+     */
     public static boolean isTrustedMinevexApkUrl(String urlStr) {
         if (urlStr == null || urlStr.trim().length() == 0) return false;
         try {
@@ -69,13 +73,15 @@ public final class SafetyGuard {
             String path = uri.getPath();
             if (scheme == null || !"https".equalsIgnoreCase(scheme)) return false;
             if (uri.getRawUserInfo() != null) return false;
-            if (host == null) return false;
+            if (host == null || path == null) return false;
             String lh = host.toLowerCase(Locale.US);
-            if (!"minevex.site".equals(lh) && !"www.minevex.site".equals(lh)) return false;
-            if (path == null || !path.startsWith("/downloads/")) return false;
             String lp = path.toLowerCase(Locale.US);
             if (lp.contains("..") || lp.contains("%2e") || lp.contains("\\") || !lp.endsWith(".apk")) return false;
-            return true;
+            if ("minevex.site".equals(lh) || "www.minevex.site".equals(lh)) {
+                return path.startsWith("/downloads/");
+            }
+            return "github.com".equals(lh)
+                    && lp.startsWith("/kervvsacer-eng/minevex-launcher/releases/download/");
         } catch (Exception e) {
             return false;
         }

@@ -1,11 +1,18 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.84 (2026-12-15)
+- **Fixed (Updater Host Block):** The in-app updater now accepts the official GitHub Releases host for this project (with a single validated redirect to GitHub's signed asset CDN) â€” updates no longer fail with "refused to download update from an untrusted host" now that downloads are served from GitHub Releases.
+
 ## Windows PC â€” v1.0.83 (2026-12-15)
 - **Added (AI Pet Fox):** Opt-in pet companion (Settings, off by default) that walks/jumps around the launcher, can be dragged and thrown, gets hungry/sleepy, shows emotions, and chats by text or voice via the Minevex AI assistant. Rename her anytime in Settings.
 - **Fixed (Skin Sync Per Account):** Skin metadata written at save and re-tagged at launch with the active account username â€” the in-game skin (single-player & multiplayer) and the switcher head now always belong to the account actually in use.
 
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
+
+## Android APK â€” v2.2.152 (2026-12-15)
+- **Fixed (Updater Host Block):** The in-app APK updater now accepts the official GitHub Releases URL for this project (oversized APKs live there), so updates actually download instead of being blocked as untrusted.
+- **Improved (Pet):** Vexo is now tiny (40dp) and opt-in from Settings with a BETA badge, renameable, and asks for the microphone right away when you choose voice chat (replies stay text bubbles).
 
 ## Android APK â€” v2.2.151 (2026-12-15)
 - **Fixed (HUD Storage Bug):** HUD module toggles and presets in the launcher now auto-save â€” removed modules (FPS, Server IP, etc.) no longer come back on launch. The client mod's tool-flag sync is now bidirectional and its legacy Coordinates fallback no longer force-enables.

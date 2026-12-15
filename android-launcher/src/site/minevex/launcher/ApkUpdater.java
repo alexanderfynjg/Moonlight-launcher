@@ -195,8 +195,12 @@ public final class ApkUpdater {
             HttpURLConnection conn = null;
             File outFile = null;
             try {
-                if (downloadUrl == null || !downloadUrl.startsWith("https://minevex.site/downloads/") || !downloadUrl.endsWith(".apk")) {
-                    throw new Exception("Blocked untrusted update URL (must be https://minevex.site/downloads/*.apk).");
+                boolean officialSite = downloadUrl != null
+                        && downloadUrl.startsWith("https://minevex.site/downloads/");
+                boolean officialGithub = downloadUrl != null
+                        && downloadUrl.startsWith("https://github.com/kervvsacer-eng/minevex-launcher/releases/download/");
+                if ((!officialSite && !officialGithub) || !downloadUrl.endsWith(".apk")) {
+                    throw new Exception("Blocked untrusted update URL (must be an official Minevex release APK).");
                 }
                 File dir = new File(ctx.getCacheDir(), "self_updates");
                 if (!dir.exists()) dir.mkdirs();

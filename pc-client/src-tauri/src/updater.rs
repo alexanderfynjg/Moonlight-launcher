@@ -152,25 +152,34 @@ fn parse_release(v: &Value) -> Option<ClientReleaseInfo> {
 const MAX_UPDATE_BYTES: u64 = 200 * 1024 * 1024;
 
 /// Strict official download URL allowlist for PC client updates & staged builds.
-/// Only HTTPS files under https://minevex.site/downloads/ with valid PC installer/binary extensions are allowed.
+/// Allowed: HTTPS files under https://minevex.site/downloads/ OR the official
+/// GitHub Releases of kervvsacer-eng/minevex-launcher (the 1.0.8x installers are
+/// published there because release assets exceed the website asset limits).
+/// Redirects are never followed blindly: the single GitHub release-asset CDN
+/// hop is validated explicitly in the download path.
 fn validate_trusted_pc_download_url(raw_url: &str) -> Result<reqwest::Url, String> {
     let parsed = reqwest::Url::parse(raw_url.trim())
         .map_err(|_| "Refused update: invalid download URL.".to_string())?;
     if parsed.scheme() != "https"
         || !parsed.username().is_empty()
         || parsed.password().is_some()
-        || parsed.host_str() != Some("minevex.site")
     {
         return Err("Security block: refused to download update from an untrusted host.".into());
     }
     let path = parsed.path();
     let lower = path.to_lowercase();
-    if !path.starts_with("/downloads/")
-        || lower.contains("..")
+    let host = parsed.host_str().unwrap_or("").to_lowercase();
+    let on_minevex_site = host == "minevex.site" && path.starts_with("/downloads/");
+    let on_github_releases = host == "github.com"
+        && lower.starts_with("/kervvsacer-eng/minevex-launcher/releases/download/");
+    if !on_minevex_site && !on_github_releases {
+        return Err("Security block: refused to download update from an untrusted host.".into());
+    }
+    if lower.contains("..")
         || lower.contains("%2e")
         || lower.contains('\\')
     {
-        return Err("Security block: update URL path must be under https://minevex.site/downloads/.".into());
+        return Err("Security block: update URL path is not allowed.".into());
     }
     let valid_ext = lower.ends_with(".exe")
         || lower.ends_with(".exe.gz")
@@ -497,11 +506,34 @@ async fn stream_download_verified(
         .build()
         .map_err(|e| e.to_string())?;
 
-    let resp = http
+    let mut resp = http
         .get(parsed_url.as_str())
         .send()
         .await
         .map_err(|e| format!("Failed to download update package: {}", e))?;
+
+    // GitHub Releases answer with a single 302 to their signed release-asset CDN.
+    // Follow exactly that one hop, only to release-assets.githubusercontent.com
+    // over HTTPS; every other redirect is refused.
+    if matches!(resp.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        let location = resp
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| "Security block: update redirect is missing its target.".to_string())?;
+        let target = reqwest::Url::parse(location)
+            .map_err(|_| "Security block: update redirect target is invalid.".to_string())?;
+        if target.scheme() != "https"
+            || target.host_str() != Some("release-assets.githubusercontent.com")
+        {
+            return Err("Security block: refused to follow update redirect to an untrusted host.".into());
+        }
+        resp = http
+            .get(target)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to download update package: {}", e))?;
+    }
 
     if !resp.status().is_success() {
         return Err(format!("Update download failed with HTTP {}", resp.status().as_u16()));
