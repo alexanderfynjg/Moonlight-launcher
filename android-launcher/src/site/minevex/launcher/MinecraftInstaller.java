@@ -1978,7 +1978,34 @@ public final class MinecraftInstaller {
                             + lwjglAndroidJar.getAbsolutePath() + ". Please reinstall the latest Minevex APK.");
         }
         StringBuilder cp = new StringBuilder();
-        cp.append(lwjglAndroidJar.getAbsolutePath());
+        File lwjglVulkanJar = new File(componentsDir, "lwjgl3/lwjgl-vulkan.jar");
+        boolean wantsRealVulkan = false;
+        if (profileDir != null) {
+            File[] modFiles = new File(profileDir, "mods").listFiles();
+            if (modFiles != null) {
+                for (File mf : modFiles) {
+                    if (!mf.isFile()) continue;
+                    String fn = mf.getName().toLowerCase(Locale.US);
+                    if (fn.endsWith(".jar") && (fn.contains("vulkanmod") || fn.contains("not-enough-vulkan")
+                            || fn.contains("notenoughvulkan") || fn.contains("vulkandreno") || fn.contains("beryl"))) {
+                        wantsRealVulkan = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (wantsRealVulkan && lwjglVulkanJar.isFile()) {
+            // Vulkan rendering mods need the REAL org.lwjgl.vulkan.* classes and VK API.
+            // With only the stub VK (create() no-op) they die with
+            // NoClassDefFoundError: org/lwjgl/vulkan/VkApplicationInfo at startup.
+            // Real jar first so its VK wins over the stub for these profiles only.
+            cp.append(lwjglVulkanJar.getAbsolutePath()).append(':').append(lwjglAndroidJar.getAbsolutePath());
+        } else {
+            cp.append(lwjglAndroidJar.getAbsolutePath());
+            // Other profiles keep stub-first (MC 26.3 OpenGL selection) and still get the
+            // real classes afterwards for RenderPearl struct reflection (no-op if absent).
+            if (lwjglVulkanJar.isFile()) cp.append(':').append(lwjglVulkanJar.getAbsolutePath());
+        }
         for (File f : cpMap.values()) {
             if (f.exists()) {
                 if (cp.length() > 0) cp.append(":");
@@ -2684,6 +2711,7 @@ public final class MinecraftInstaller {
         if (!dstRoot.exists()) dstRoot.mkdirs();
         File stamp = new File(dstRoot, ".unpacked_v_" + LauncherStore.APP_VERSION + "_r2");
         File lwjglJar = new File(dstRoot, "lwjgl3/lwjgl-glfw-classes.jar");
+        File lwjglVulkanJar = new File(dstRoot, "lwjgl3/lwjgl-vulkan.jar");
         File mod263 = new File(dstRoot, "minevex/minevex-client-mod-26.3.jar");
         File mod12111 = new File(dstRoot, "minevex/minevex-client-mod-1.21.11.jar");
         File mod1211 = new File(dstRoot, "minevex/minevex-client-mod-1.21.1.jar");
@@ -2694,6 +2722,7 @@ public final class MinecraftInstaller {
                 && assetSizeMatches(ctx.getAssets(), "components/minevex/minevex-client-mod-1.21.11.jar", mod12111)
                 && assetSizeMatches(ctx.getAssets(), "components/minevex/minevex-client-mod-1.21.1.jar", mod1211)
                 && lwjglJar.isFile() && lwjglJar.length() > 100_000L
+                && lwjglVulkanJar.isFile() && lwjglVulkanJar.length() > 100_000L
                 && mod263.isFile() && mod263.length() > 10_000L
                 && mod12111.isFile() && mod12111.length() > 100_000L
                 && mod1211.isFile() && mod1211.length() > 100_000L
@@ -2706,6 +2735,7 @@ public final class MinecraftInstaller {
 
         // Direct fallback for critical jars so OEM AssetManager.list() quirks can never skip them.
         copySingleAssetQuietly(am, "components/lwjgl3/lwjgl-glfw-classes.jar", lwjglJar, true);
+        copySingleAssetQuietly(am, "components/lwjgl3/lwjgl-vulkan.jar", lwjglVulkanJar, true);
         copySingleAssetQuietly(am, "components/minevex/minevex-client-mod-26.3.jar", mod263, true);
         copySingleAssetQuietly(am, "components/minevex/minevex-client-mod-1.21.11.jar", mod12111, true);
         copySingleAssetQuietly(am, "components/minevex/minevex-client-mod-1.21.1.jar", mod1211, true);

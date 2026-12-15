@@ -196,6 +196,8 @@ public final class MainActivity extends Activity {
     private LinearLayout modsBrowseBar;
     private LinearLayout modsQuickChips;
     private EditText modsSearchInput;
+    private java.util.List<MinecraftEngine.InstalledMod> lastInstalledMods;
+    private boolean installedFilterRender;
     private ProgressBar modsProgressBar;
     private ScrollView modsScrollView;
     private LinearLayout modsListContainer;
@@ -350,6 +352,8 @@ public final class MainActivity extends Activity {
         ));
         buildFloatingUpdateCard();
         setContentView(appOverlayRoot);
+        // Minevex AI pet fox floats over the launcher (draggable, feedable, chatty).
+        PetCompanion.attach(this, appOverlayRoot);
         // Clear stale safeMode from earlier native renderer failures so optimization mods sync cleanly on 1.21.1/1.21.11/26.3.
         android.content.SharedPreferences initSp = getSharedPreferences("minevex_init_flags", MODE_PRIVATE);
         if (!initSp.getBoolean("clear_stale_safemode_v1", false)) {
@@ -1594,9 +1598,24 @@ public final class MainActivity extends Activity {
                             (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                     if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
                 } catch (Throwable ignored) {}
-                if (modsMode == MODS_INSTALLED) switchModsMode(MODS_BROWSE);
-                else runModSearch(null);
+                if (modsMode == MODS_INSTALLED || modsMode == MODS_SCHEMATICS) {
+                    // Local lists filter live via the TextWatcher below; nothing to fetch.
+                } else runModSearch(null);
                 return true;
+            }
+        });
+        // Live local search for Installed/Schematics lists (no rescan, no network).
+        modsSearchInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (installedFilterRender) return;
+                if (modsMode == MODS_INSTALLED && lastInstalledMods != null) {
+                    installedFilterRender = true;
+                    try { onInstalledModsLoaded(lastInstalledMods); } finally { installedFilterRender = false; }
+                } else if (modsMode == MODS_SCHEMATICS) {
+                    loadSchematicsList();
+                }
             }
         });
         modsBrowseBar.addView(modsSearchInput, new LinearLayout.LayoutParams(0, UiKit.dp(this, 30), 1f));
@@ -1615,8 +1634,9 @@ public final class MainActivity extends Activity {
                             (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                     if (imm != null) imm.hideSoftInputFromWindow(modsSearchInput.getWindowToken(), 0);
                 } catch (Throwable ignored) {}
-                if (modsMode == MODS_INSTALLED) switchModsMode(MODS_BROWSE);
-                else runModSearch(null);
+                if (modsMode == MODS_INSTALLED || modsMode == MODS_SCHEMATICS) {
+                    // Local filter already applied live; search button just closes the keyboard.
+                } else runModSearch(null);
             }
         });
         modsBrowseBar.addView(searchBtn, new LinearLayout.LayoutParams(UiKit.dp(this, 30), UiKit.dp(this, 26)));
@@ -4889,6 +4909,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (PetCompanion.handleVoiceResult(requestCode, resultCode, data)) return;
         if (requestCode == REQ_SCREEN_RECORD) {
             if (resultCode != RESULT_OK || data == null) {
                 toast("Screen recording cancelled.");
@@ -5966,8 +5987,10 @@ public final class MainActivity extends Activity {
         modsQuickChips.removeAllViews();
 
         if (mode == MODS_INSTALLED) {
+            if (modsSearchInput != null) modsSearchInput.setHint("Search installed mods...");
             loadInstalledModsList();
         } else if (mode == MODS_SCHEMATICS) {
+            if (modsSearchInput != null) modsSearchInput.setHint("Search installed schematics...");
             loadSchematicsList();
         } else {
             modsSearchInput.setText("");
@@ -6091,9 +6114,19 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        final String schemQuery = modsSearchInput != null
+                ? modsSearchInput.getText().toString().trim().toLowerCase(java.util.Locale.US) : "";
+        if (schemQuery.length() > 0) {
+            java.util.Iterator<File> sit = schems.iterator();
+            while (sit.hasNext()) {
+                if (!sit.next().getName().toLowerCase(java.util.Locale.US).contains(schemQuery)) sit.remove();
+            }
+        }
         modsStatusText.setText(p.name + " · " + schems.size() + " schematic(s) in schematics/");
         if (schems.isEmpty()) {
-            TextView empty = makeText("No schematics installed yet. Tap + Upload Schematic to add .litematic or .schem files.", 11f, UiKit.MUTED, false);
+            TextView empty = makeText(schemQuery.length() > 0
+                    ? "No schematics match \"" + schemQuery + "\""
+                    : "No schematics installed yet. Tap + Upload Schematic to add .litematic or .schem files.", 11f, UiKit.MUTED, false);
             empty.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16));
             modsListContainer.addView(empty);
             return;
@@ -6154,7 +6187,25 @@ public final class MainActivity extends Activity {
 
     void onInstalledModsLoaded(List<MinecraftEngine.InstalledMod> mods) {
         if (modsMode != MODS_INSTALLED) return;
+        lastInstalledMods = mods;
         modsListContainer.removeAllViews();
+        // Live local search filter (search box in Installed mode). Stats below still
+        // use the full list; only the rows are filtered.
+        final String installedQuery = modsSearchInput != null
+                ? modsSearchInput.getText().toString().trim().toLowerCase(java.util.Locale.US) : "";
+        final java.util.List<MinecraftEngine.InstalledMod> visibleMods;
+        if (installedQuery.length() > 0) {
+            java.util.List<MinecraftEngine.InstalledMod> filtered = new java.util.ArrayList<MinecraftEngine.InstalledMod>();
+            for (int i = 0; i < mods.size(); i++) {
+                MinecraftEngine.InstalledMod mm = mods.get(i);
+                String hay = ((mm.displayName != null ? mm.displayName : "") + " "
+                        + (mm.fileName != null ? mm.fileName : "")).toLowerCase(java.util.Locale.US);
+                if (hay.contains(installedQuery)) filtered.add(mm);
+            }
+            visibleMods = filtered;
+        } else {
+            visibleMods = mods;
+        }
         LauncherStore.Profile p = store.getActiveProfile();
 
         long totalBytes = 0L;
@@ -6176,7 +6227,7 @@ public final class MainActivity extends Activity {
         modsTabInstalledBtn.setText("Installed (" + mods.size() + ")");
         modsStatusText.setText(p.name + " · " + mods.size() + " mods · " + MinecraftEngine.formatFileSize(totalBytes));
         refreshSchematicControlsVisibility();
-        runAutoCompatibilityCheck(false);
+        if (!installedFilterRender) runAutoCompatibilityCheck(false);
 
         // Direct Mod File Importer strip (auto-detected for Litematica, WorldEdit, Axiom, ReplayMod, Flashback, Emotecraft, VoiceChat, Xaero)
         final List<ImportManager.ModImporterInfo> detectedImporters = ImportManager.detectModImporters(store.getProfileDir(p));
@@ -6276,8 +6327,14 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        for (int i = 0; i < mods.size(); i++) {
-            MinecraftEngine.InstalledMod m = mods.get(i);
+        if (visibleMods.isEmpty() && installedQuery.length() > 0) {
+            TextView noneMatch = makeText("No installed mods match \"" + installedQuery + "\"", 11.5f, UiKit.MUTED, true);
+            noneMatch.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16));
+            modsListContainer.addView(noneMatch);
+        }
+
+        for (int i = 0; i < visibleMods.size(); i++) {
+            MinecraftEngine.InstalledMod m = visibleMods.get(i);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -6365,6 +6422,12 @@ public final class MainActivity extends Activity {
                 if (rpFiles[i].isFile() && rpFiles[i].getName().toLowerCase().endsWith(".zip")) {
                     packs.add(rpFiles[i]);
                 }
+            }
+        }
+        if (installedQuery.length() > 0) {
+            java.util.Iterator<File> pit = packs.iterator();
+            while (pit.hasNext()) {
+                if (!pit.next().getName().toLowerCase(java.util.Locale.US).contains(installedQuery)) pit.remove();
             }
         }
         if (packs.size() > 0) {

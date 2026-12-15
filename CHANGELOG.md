@@ -3,6 +3,16 @@
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
 
+## Android APK â€” v2.2.150 (2026-12-15)
+- **Added (Vexy AI Pet):** A draggable pixel fox companion floats over the launcher â€” she walks and jumps around on her own, can be thrown anywhere with fling physics, gets hungry/sleepy over time, and shows emotions (happy/excited/sleepy/hungry) with hearts and bounce effects. Long-press her to Feed, Pet, or Talk.
+- **Added (AI Pet Chat by Text & Voice):** Talk to Vexy by typing or by voice (system speech recognition); replies appear as text bubbles powered by the Minevex AI assistant endpoint (keys stay server-side) with local replies as offline fallback.
+- **Added (Installed Search):** The Mods search box now live-filters installed mods, texture packs, and schematics locally as you type.
+- **Fixed (VulkanMod Error Removed):** The "VulkanMod is not supported on Android" preflight error is gone â€” VulkanMod-family modpacks are supported with bundled real LWJGL Vulkan classes.
+
+## Android APK â€” v2.2.149 (2026-12-15)
+- **Fixed (VulkanMod Startup Crash):** Bundled the real LWJGL Vulkan classes (3.3.3) and order them first on the classpath when a Vulkan rendering mod (VulkanMod family) is installed â€” previously only a stub `VK` class shipped, so VulkanMod-family modpacks died with `NoClassDefFoundError: org/lwjgl/vulkan/VkApplicationInfo` during initialization on MC 1.21.11. Non-Vulkan profiles keep the stub-first OpenGL selection for MC 26.3.
+- **Improved (VulkanMod Preflight):** Accurate guidance â€” VulkanMod needs the Zink renderer on a Vulkan 1.2-capable device (Adreno + Turnip or modern system Vulkan); on Mali the stable path is Sodium + MobileGlues.
+
 ## Android APK â€” v2.2.148 (2026-12-15)
 - **Fixed (Shader Import):** Shader packs imported via the Import Hub now land in `shaderpacks/`; a shader zip mistakenly picked as a texture pack is auto-detected and redirected.
 - **Fixed (Back From Game):** Returning from a game no longer leaves the launcher dark/black or randomly shrunken (density/window relayout + display-mode reset).

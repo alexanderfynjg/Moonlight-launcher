@@ -128,14 +128,10 @@ final class ModPreflight {
                     "Continue without VulkanMod and keep Sodium (most compatible).",
                     "Or remove Sodium and Sodium Extra to use VulkanMod only."));
         }
-        if (hasVulkanMod && !vulkanRuleFired) {
-            issues.add(issue("vulkan-android", true,
-                    "VulkanMod is not supported on Android",
-                    "Minevex on Android renders through an OpenGL ES layer (MobileGlues/Zink). VulkanMod needs a real desktop Vulkan device, so the game fails during startup.",
-                    "Continue without Vulkan", vulkan,
-                    "Continue without VulkanMod. Use Sodium + Lithium for FPS instead.",
-                    "Pick a different renderer in Settings if the game still does not start."));
-        }
+        // VulkanMod itself is supported now: real LWJGL Vulkan classes are bundled
+        // (ordered first when a Vulkan rendering mod is present) and the Zink path
+        // wires the bundled Turnip ICD on Adreno. No catch-all issue here anymore;
+        // only the genuine conflicts above (Meteor / shader mods / Sodium) are flagged.
 
         List<String> optifine = matching(jars, "optifine", "optifabric");
         if (!optifine.isEmpty() && sodium) {
