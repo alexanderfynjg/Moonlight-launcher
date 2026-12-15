@@ -27,8 +27,21 @@ final class ModPreflight {
 
     static final String[] ALL_IDS = new String[] {
             "duplicate-mods", "vulkan-meteor", "vulkan-shader-mods", "vulkan-sodium", "vulkan-android",
+            "vulkan-mali-android",
             "optifine-sodium", "ixeris-android", "c2me-android", "newer-minecraft-mods", "fabric-api-missing"
     };
+
+    /**
+     * Mali GPUs (vendor EGL driver present) report only Vulkan 1.1 on many
+     * devices and do not expose VK_KHR_dynamic_rendering, which VulkanMod
+     * requires to pick a physical device. Same vendor-EGL probe JREUtils
+     * uses to keep the Zink path off Mali.
+     */
+    static boolean isMaliDevice() {
+        return new File("/vendor/lib64/egl/libEGL_mali.so").exists()
+                || new File("/vendor/lib/egl/libEGL_mali.so").exists()
+                || new File("/system/lib64/egl/libEGL_mali.so").exists();
+    }
 
     static String ignoreKey(String id) {
         return "preflight_ignore_" + id;
@@ -132,6 +145,22 @@ final class ModPreflight {
         // (ordered first when a Vulkan rendering mod is present) and the Zink path
         // wires the bundled Turnip ICD on Adreno. No catch-all issue here anymore;
         // only the genuine conflicts above (Meteor / shader mods / Sodium) are flagged.
+        if (hasVulkanMod && isMaliDevice()) {
+            vulkanRuleFired = true;
+            List<String> maliVulkan = matching(jars, "vulkanmod", "not-enough-vulkan",
+                    "notenoughvulkan", "vulkandreno", "beryl");
+            issues.add(issue("vulkan-mali-android", true,
+                    "VulkanMod cannot run on this Mali GPU",
+                    "This device's Mali GPU driver only exposes Vulkan 1.1 without VK_KHR_dynamic_rendering, "
+                            + "which VulkanMod requires — so the game crashes at startup with "
+                            + "\"Failed to find a suitable GPU\" before the title screen. "
+                            + "The launcher renderer already falls back to MobileGlues on Mali; disabling the "
+                            + "Vulkan renderer mods lets the game start on that stable path.",
+                    "Continue without Vulkan (Mali)", maliVulkan,
+                    "Continue without VulkanMod (renamed to .disabled, not deleted) and play on MobileGlues; "
+                            + "add Sodium + Lithium + FerriteCore in the Mods tab for the best FPS on Mali.",
+                    "Or use this profile on an Adreno device, where VulkanMod + Turnip is supported."));
+        }
 
         List<String> optifine = matching(jars, "optifine", "optifabric");
         if (!optifine.isEmpty() && sodium) {
@@ -283,6 +312,28 @@ final class ModPreflight {
             }
         }
         return false;
+    }
+
+    /**
+     * Automatic Mali gate: if this device is Mali and a Vulkan renderer mod
+     * (VulkanMod / Not Enough Vulkan / VulkanDreno / Beryl) is enabled, rename
+     * those jars to ".disabled" so the launch continues on the MobileGlues
+     * path instead of crashing every time with "Failed to find a suitable GPU".
+     * Returns how many jars were renamed (0 when not applicable).
+     */
+    static int autoDisableVulkanOnMali(File modsDir) {
+        if (modsDir == null || !isMaliDevice()) return 0;
+        List<String> targets = matching(enabledJars(modsDir), "vulkanmod", "not-enough-vulkan",
+                "notenoughvulkan", "vulkandreno", "beryl");
+        int n = 0;
+        for (int i = 0; i < targets.size(); i++) {
+            File from = new File(modsDir, targets.get(i));
+            File to = new File(modsDir, targets.get(i) + ".disabled");
+            if (!from.isFile()) continue;
+            if (to.exists()) to.delete();
+            if (from.renameTo(to)) n++;
+        }
+        return n;
     }
 
     /** Renames the files in the given issues to ".disabled". Returns how many were renamed. */

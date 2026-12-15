@@ -791,6 +791,15 @@ public final class UiKit {
                 path.moveTo(ox + 4.5f * u, oy + 19.5f * u);
                 path.lineTo(ox + 19.5f * u, oy + 19.5f * u);
                 c.drawPath(path, paint);
+            } else if ("paw".equals(iconName)) {
+                // Filled paw print: main pad + four toes (matches the PC PawPrint icon).
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(ox + 7.5f * u, oy + 12.5f * u, ox + 16.5f * u, oy + 20 * u);
+                c.drawOval(rect, paint);
+                c.drawCircle(ox + 5 * u, oy + 11 * u, 1.8f * u, paint);
+                c.drawCircle(ox + 9 * u, oy + 8 * u, 1.9f * u, paint);
+                c.drawCircle(ox + 15 * u, oy + 8 * u, 1.9f * u, paint);
+                c.drawCircle(ox + 19 * u, oy + 11 * u, 1.8f * u, paint);
             } else if ("shield".equals(iconName)) {
                 path.moveTo(ox + 12 * u, oy + 3 * u);
                 path.lineTo(ox + 19.5f * u, oy + 6 * u);

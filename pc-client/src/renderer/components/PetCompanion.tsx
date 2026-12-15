@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, Send, X } from 'lucide-react'
 import { mvx } from '../services/client'
-import foxPet from '../assets/fox-pet.png'
+import foxIdle from '../assets/fox-pet.png'
+import foxBlink from '../assets/fox-pet-blink.png'
+import foxStepA from '../assets/fox-pet-step-a.png'
+import foxStepB from '../assets/fox-pet-step-b.png'
 
 /**
  * Minevex AI pet ("Vexy" by default): a draggable pixel fox that floats over the
@@ -86,6 +89,8 @@ export default function PetCompanion() {
   const [chatText, setChatText] = useState('')
   const [jumping, setJumping] = useState(false)
   const [walking, setWalking] = useState(false)
+  const [blinking, setBlinking] = useState(false)
+  const [walkPhase, setWalkPhase] = useState(false)
   const [rotation, setRotation] = useState(0)
 
   const posRef = useRef<PetPos>({ x: 0, y: 0 })
@@ -93,6 +98,8 @@ export default function PetCompanion() {
     downX: number; downY: number; startX: number; startY: number; downT: number
     lastX: number; lastY: number; lastT: number; vx: number; vy: number; moved: boolean
   } | null>(null)
+  const chatOpenRef = useRef(false)
+  useEffect(() => { chatOpenRef.current = chatOpen }, [chatOpen])
   const flingRef = useRef<number | null>(null)
   const hideTimer = useRef<number | null>(null)
   const hungerRef = useRef(hunger)
@@ -204,6 +211,7 @@ export default function PetCompanion() {
     const tick = window.setInterval(() => {
       const h = applyDecay()
       savePetState(h, posRef.current)
+      if (chatOpenRef.current) return // stay still and quiet while the user is typing
       const m = refreshMood(h)
       if (m === 'hungry') showBubble(HUNGRY_LINES[Math.floor(Math.random() * HUNGRY_LINES.length)], 4200)
       else if (m === 'sleepy' && Math.random() < 0.6) showBubble('Zzz... so sleepy...', 2600)
@@ -219,7 +227,7 @@ export default function PetCompanion() {
     let timer = 0
     const schedule = (delay: number) => {
       timer = window.setTimeout(() => {
-        if (!alive || dragRef.current || flingRef.current !== null) { schedule(4000); return }
+        if (!alive || dragRef.current || flingRef.current !== null || chatOpenRef.current) { schedule(4000); return }
         if (Math.random() < 0.15) {
           doJump()
           if (Math.random() < 0.5) showBubble(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], 3000)
@@ -264,6 +272,31 @@ export default function PetCompanion() {
     schedule(9000)
     return () => { alive = false; window.clearTimeout(timer) }
   }, [enabled, clampPos, doJump, excite, savePetState, showBubble])
+
+  // Blink: closed-eye frame for ~140ms every few seconds (paused while walking).
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    let t1 = 0
+    let t2 = 0
+    const loop = () => {
+      t1 = window.setTimeout(() => {
+        if (!alive) return
+        setBlinking(true)
+        t2 = window.setTimeout(() => { if (alive) setBlinking(false) }, 140)
+        loop()
+      }, 2400 + Math.random() * 2800)
+    }
+    loop()
+    return () => { alive = false; window.clearTimeout(t1); window.clearTimeout(t2) }
+  }, [enabled])
+
+  // Walk cycle: alternate paw frames while wandering.
+  useEffect(() => {
+    if (!walking) return
+    const iv = window.setInterval(() => setWalkPhase(v => !v), 180)
+    return () => window.clearInterval(iv)
+  }, [walking])
 
   useEffect(() => {
     const onResize = () => {
@@ -419,10 +452,36 @@ export default function PetCompanion() {
     return 'Got it! By the way, tap PLAY when you\'re ready to jump in.'
   }
 
+  const isGreeting = (msg: string): boolean => {
+    const q = msg.trim().toLowerCase()
+    return q === 'hi' || q === 'hello' || q === 'hey' || q === 'yo'
+      || q.startsWith('hi ') || q.startsWith('hello') || q.startsWith('hey ')
+      || q.startsWith('good morning') || q.startsWith('good afternoon') || q.startsWith('good evening')
+  }
+
+  const greetingReply = (): string => {
+    const h = new Date().getHours()
+    const timeGreeting = h < 5 ? 'Up late with me?' : h < 12 ? 'Good morning!' : h < 18 ? 'Good afternoon!' : 'Good evening!'
+    const options = [
+      `Hi! I'm ${petName}! Great to see you.`,
+      `Hello hello! ${petName} at your service.`,
+      `${timeGreeting} I'm ${petName} — ready when you are!`,
+    ]
+    return options[Math.floor(Math.random() * options.length)]
+  }
+
   const askAi = async (raw: string) => {
     const msg = raw.trim()
     if (!msg) return
-    showBubble('...', 900)
+    if (isGreeting(msg)) {
+      // Greetings are answered instantly by name — never leave the player
+      // staring at a "..." thinking bubble for a simple hello.
+      doJump()
+      excite(3000)
+      showBubble(greetingReply(), 4500)
+      return
+    }
+    showBubble('...', 16000)
     doJump()
     let reply: string | null = null
     try {
@@ -482,7 +541,9 @@ export default function PetCompanion() {
   }
 
   const startVoice = async () => {
-    // Request the microphone immediately so the pet can hear the user first try.
+    // Request the microphone right away: the browser/webview shows its Allow
+    // prompt on this tap so the pet can hear the user on the first try.
+    showBubble('Allow microphone so I can hear you...', 3500)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       stream.getTracks().forEach(t => t.stop())
@@ -606,14 +667,16 @@ export default function PetCompanion() {
         onContextMenu={e => { e.preventDefault(); setMenuOpen(v => !v) }}
       >
         <img
-          src={foxPet}
+          src={walking ? (walkPhase ? foxStepA : foxStepB) : blinking ? foxBlink : foxIdle}
           alt=""
           draggable={false}
           className="w-full select-none"
           style={{
-            animation: jumping
-              ? 'mvx-pet-hop 420ms ease-out'
-              : `mvx-pet-bob ${bobDur} ease-in-out infinite`,
+            animation: chatOpen
+              ? 'none'
+              : jumping
+                ? 'mvx-pet-hop 420ms ease-out'
+                : `mvx-pet-bob ${bobDur} ease-in-out infinite`,
           }}
         />
       </div>

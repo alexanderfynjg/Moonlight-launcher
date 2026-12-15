@@ -83,6 +83,14 @@ public final class PetCompanion {
     private boolean flinging;
     private boolean walking;
 
+    private static final int FRAME_IDLE = 0;
+    private static final int FRAME_BLINK = 1;
+    private static final int FRAME_STEP_A = 2;
+    private static final int FRAME_STEP_B = 3;
+    private int foxFrame = FRAME_IDLE;
+    private Runnable blinkTask;
+    private boolean chatOpen;
+
     private Runnable hideBubbleTask;
     private Runnable idleTask;
     private Runnable wanderTask;
@@ -118,6 +126,7 @@ public final class PetCompanion {
         if (pet.wanderTask != null) pet.handler.removeCallbacks(pet.wanderTask);
         if (pet.hideBubbleTask != null) pet.handler.removeCallbacks(pet.hideBubbleTask);
         pet.stopWalkAndFling();
+        pet.destroySpeechRecognizer();
         if (pet.bobAnimator != null) pet.bobAnimator.cancel();
         if (pet.box != null && pet.box.getParent() == pet.root) pet.root.removeView(pet.box);
     }
@@ -263,6 +272,7 @@ public final class PetCompanion {
                     showBubble("Hi! I'm " + petName() + ", your Minevex AI pet! Drag or throw me anywhere, tap me to talk, hold me for snacks.", 5600);
                 }
                 scheduleIdle();
+                scheduleBlink();
                 scheduleWander(9000);
             }
         });
@@ -337,6 +347,11 @@ public final class PetCompanion {
         wanderTask = new Runnable() {
             @Override public void run() {
                 if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
+                if (chatOpen) {
+                    // Paused while the user is typing in the chat dialog.
+                    scheduleWander(4000);
+                    return;
+                }
                 if (!dragging && !flinging && !walking && root.getWidth() > 0) {
                     if (rnd.nextFloat() < 0.15f) {
                         // Sit and look around like a real pet instead of walking.
@@ -398,6 +413,9 @@ public final class PetCompanion {
                 // Little stepping bob while walking (replaces idle bob until arrival).
                 float stepCycle = distPx / Math.max(1f, UiKit.dp(act, 18));
                 fox.setTranslationY(-Math.abs((float) Math.sin(t * stepCycle * Math.PI)) * UiKit.dp(act, 2));
+                // Alternate the paw frames so the feet actually stride.
+                int phase = (int) Math.floor(t * stepCycle) % 2;
+                setFoxFrame(phase == 0 ? FRAME_STEP_A : FRAME_STEP_B);
             }
         });
         walkAnimator.addListener(new AnimatorListenerAdapter() {
@@ -407,6 +425,7 @@ public final class PetCompanion {
                     box.setTranslationX(tx);
                     box.setTranslationY(ty);
                     if (fox != null) { fox.setRotation(0f); fox.setTranslationY(0f); }
+                    setFoxFrame(FRAME_IDLE);
                     startBob();
                     savePos();
                     applyDecay();
@@ -422,6 +441,7 @@ public final class PetCompanion {
             @Override public void onAnimationCancel(Animator a) {
                 walking = false;
                 if (fox != null) { fox.setRotation(0f); fox.setTranslationY(0f); }
+                setFoxFrame(FRAME_IDLE);
                 startBob();
             }
         });
@@ -473,6 +493,34 @@ public final class PetCompanion {
 
     private void saveState() {
         prefs.edit().putInt("hunger", hunger).putLong("last_decay_ms", lastDecayMs).apply();
+    }
+
+    private void setFoxFrame(int frame) {
+        if (fox == null || frame == foxFrame) return;
+        foxFrame = frame;
+        int res = frame == FRAME_BLINK ? R.drawable.fox_pet_blink
+                : frame == FRAME_STEP_A ? R.drawable.fox_pet_step_a
+                : frame == FRAME_STEP_B ? R.drawable.fox_pet_step_b
+                : R.drawable.fox_pet;
+        fox.setImageResource(res);
+    }
+
+    /** Periodic blink (closed-eye frame for ~140ms), paused while walking. */
+    private void scheduleBlink() {
+        if (blinkTask != null) handler.removeCallbacks(blinkTask);
+        blinkTask = new Runnable() {
+            @Override public void run() {
+                if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
+                if (!walking && !flinging) {
+                    setFoxFrame(FRAME_BLINK);
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() { if (!walking) setFoxFrame(FRAME_IDLE); }
+                    }, 140);
+                }
+                handler.postDelayed(this, 2400 + rnd.nextInt(2800));
+            }
+        };
+        handler.postDelayed(blinkTask, 2400 + rnd.nextInt(2800));
     }
 
     /** Display name in Settings (default "Vexo"), editable by the user. */
@@ -538,7 +586,9 @@ public final class PetCompanion {
                 if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
                 applyDecay();
                 refreshMood(false);
-                if (mood == MOOD_HUNGRY) {
+                if (chatOpen) {
+                    // User is typing to the pet: stay still and quiet until they finish.
+                } else if (mood == MOOD_HUNGRY) {
                     showBubble(pick(HUNGRY_LINES), 4200);
                 } else if (mood == MOOD_SLEEPY && rnd.nextFloat() < 0.6f) {
                     showBubble("Zzz... so sleepy...", 2600);
@@ -699,16 +749,60 @@ public final class PetCompanion {
         launchRecognizer();
     }
 
+    private android.speech.SpeechRecognizer speechRecognizer;
+
+    private void destroySpeechRecognizer() {
+        if (speechRecognizer != null) {
+            try { speechRecognizer.destroy(); } catch (Throwable ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
+    /** In-launcher voice chat: listens in-app (no external Google voice activity). */
     private void launchRecognizer() {
         try {
+            destroySpeechRecognizer();
+            if (!android.speech.SpeechRecognizer.isRecognitionAvailable(act)) {
+                showBubble("Voice recognition isn't available on this device. Type instead!", 4500);
+                return;
+            }
+            showBubble("Listening...", 4000);
+            speechRecognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(act);
+            speechRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                @Override public void onReadyForSpeech(android.os.Bundle params) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onError(int error) {
+                    destroySpeechRecognizer();
+                    if (error == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        showBubble("I'm still listening to the previous one — try again in a sec.", 3500);
+                    } else {
+                        showBubble("I didn't catch that. Try typing or speaking again!", 4000);
+                    }
+                }
+                @Override public void onResults(android.os.Bundle results) {
+                    ArrayList<String> matches = results != null
+                            ? results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                    destroySpeechRecognizer();
+                    if (matches != null && !matches.isEmpty() && matches.get(0) != null && matches.get(0).trim().length() > 0) {
+                        askAi(matches.get(0).trim());
+                    } else {
+                        showBubble("I didn't catch that. Try typing or speaking again!", 4000);
+                    }
+                }
+                @Override public void onPartialResults(android.os.Bundle partialResults) {}
+                @Override public void onEvent(int eventType, android.os.Bundle params) {}
+            });
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to " + petName() + "...");
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            showBubble("Listening...", 3000);
-            act.startActivityForResult(intent, REQ_VOICE);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, act.getPackageName());
+            speechRecognizer.startListening(intent);
         } catch (Exception e) {
+            destroySpeechRecognizer();
             showBubble("Voice input isn't available on this device. Type instead — long-press me > Talk (type)!", 4500);
         }
     }
@@ -726,8 +820,17 @@ public final class PetCompanion {
                 .setNeutralButton("Voice", null)
                 .setNegativeButton("Cancel", null)
                 .create();
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(android.content.DialogInterface d) {
+                chatOpen = false;
+                startBob();
+            }
+        });
         dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override public void onShow(android.content.DialogInterface d) {
+                // Stop bobbing/wandering while the user is typing to the pet.
+                chatOpen = true;
+                if (bobAnimator != null) bobAnimator.cancel();
                 dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         String msg = input.getText().toString().trim();
@@ -746,10 +849,38 @@ public final class PetCompanion {
         dlg.show();
     }
 
+    private boolean isGreeting(String msg) {
+        String q = msg.trim().toLowerCase(Locale.US);
+        return q.equals("hi") || q.equals("hello") || q.equals("hey") || q.equals("yo")
+                || q.startsWith("hi ") || q.startsWith("hello") || q.startsWith("hey ")
+                || q.startsWith("good morning") || q.startsWith("good afternoon") || q.startsWith("good evening");
+    }
+
+    private String greetingReply() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String timeGreeting = h < 5 ? "Up late with me?"
+                : h < 12 ? "Good morning!"
+                : h < 18 ? "Good afternoon!" : "Good evening!";
+        return pick(new String[] {
+                "Hi! I'm " + petName() + "! Great to see you.",
+                "Hello hello! " + petName() + " at your service.",
+                timeGreeting + " I'm " + petName() + " — ready when you are!",
+        });
+    }
+
     private void askAi(final String rawMsg) {
-        showBubble("...", 900);
-        bounce();
         final String userText = rawMsg.length() > 300 ? rawMsg.substring(0, 300) : rawMsg;
+        if (isGreeting(userText)) {
+            // Greetings are answered instantly by name — never leave the player
+            // staring at a "..." thinking bubble for a simple hello.
+            bounce();
+            setMood(MOOD_EXCITED, 3000);
+            setTimeoutRefreshMood(3500);
+            showBubble(greetingReply(), 4500);
+            return;
+        }
+        showBubble("...", 16000);
+        bounce();
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 String reply = null;
@@ -806,7 +937,7 @@ public final class PetCompanion {
 
     private String localReply(String q) {
         if (q.contains("hello") || q.contains("hi") || q.contains("hey") || q.contains("yo")) {
-            return greetingLine();
+            return greetingReply();
         }
         if (q.contains("who are you") || q.contains("your name")) {
             return "I'm " + petName() + " — your Minevex AI pet fox. I float, I snack, I cheer you on.";

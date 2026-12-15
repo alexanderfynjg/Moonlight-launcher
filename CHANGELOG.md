@@ -10,6 +10,10 @@
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
 
+## Android APK â€” v2.2.153 (2026-12-15)
+- **Fixed (Pet Chat):** Greetings are answered instantly by name (no more lingering "..." thinking template), the pet stops walking/bobbing while you type in its chat, and voice chat asks for the microphone right away (replies stay as text bubbles).
+- **Improved (Pet):** Tiny 40dp transparent pixel fox with visible feet, alternating walk-cycle paw frames, stepping bob, sit pauses, blink frames, and hop-on-PLAY jumps; opt-in from Settings (BETA badge), renameable default name Vexo.
+
 ## Android APK â€” v2.2.152 (2026-12-15)
 - **Fixed (Updater Host Block):** The in-app APK updater now accepts the official GitHub Releases URL for this project (oversized APKs live there), so updates actually download instead of being blocked as untrusted.
 - **Improved (Pet):** Vexo is now tiny (40dp) and opt-in from Settings with a BETA badge, renameable, and asks for the microphone right away when you choose voice chat (replies stay text bubbles).

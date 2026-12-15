@@ -1316,6 +1316,17 @@ public final class MinecraftInstaller {
         }
         // A truncated shader zip can crash Iris during resource reload, so quarantine corrupt packs.
         sanitizeShaderpacks(store.getContext(), profileDir);
+        // Mali detection: VulkanMod needs VK_KHR_dynamic_rendering, which Mali
+        // drivers (Vulkan 1.1) lack — auto-disable the Vulkan renderer mods so
+        // the game starts on MobileGlues instead of crashing on every launch.
+        try {
+            int maliDisabled = ModPreflight.autoDisableVulkanOnMali(modsDir);
+            if (maliDisabled > 0) {
+                LauncherLog.append(store.getContext(), "VULKAN",
+                        "Mali GPU detected with Vulkan renderer mod(s): auto-disabled " + maliDisabled
+                                + " jar(s) (.disabled) and continuing on MobileGlues");
+            }
+        } catch (Throwable ignored) {}
         // Skin sync (every launch): write the ACTIVE account's own skin override into this
         // profile, tagged with its username, so single-player and multiplayer show the
         // skin of the account actually launching — not a previous account's.
@@ -2069,6 +2080,20 @@ public final class MinecraftInstaller {
                 LauncherLog.append(ctx, "INSTALL", "Renderer " + prefRenderer
                         + " requested but " + (lib != null ? lib : "its native library") + " is not bundled; using " + renderer);
             }
+        }
+        // Automatic renderer switch: if this launch wants Vulkan (Zink renderer
+        // selected, or a Vulkan renderer mod present) but the GPU is Mali —
+        // whose driver lacks VK_KHR_dynamic_rendering and cannot run VulkanMod /
+        // Zink — switch to the supported renderer (MobileGlues) for THIS launch.
+        // The saved default renderer is left untouched; non-Vulkan launches
+        // keep their default renderer exactly as before.
+        boolean wantsVulkan = "vulkan_zink".equals(renderer) || wantsRealVulkan;
+        if (wantsVulkan && !legacy && mobileGluesLib != null && ModPreflight.isMaliDevice()
+                && !"mobileglues".equals(renderer)) {
+            LauncherLog.append(ctx, "INSTALL", "Vulkan requested (renderer=" + renderer
+                    + ", vulkanMod=" + wantsRealVulkan + ") on a Mali GPU: switching to supported renderer "
+                    + "mobileglues for this launch (saved default unchanged)");
+            renderer = "mobileglues";
         }
         LauncherLog.append(ctx, "INSTALL", "Renderer resolved pref=" + prefRenderer + " -> " + renderer
                 + " needsGl33=" + needsGl33

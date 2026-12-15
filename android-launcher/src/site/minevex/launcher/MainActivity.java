@@ -2849,6 +2849,19 @@ public final class MainActivity extends Activity {
                         try {
                             final File modsDirForScan = new File(store.getProfileDir(active), "mods");
                             List<ModPreflight.Issue> found = ModPreflight.scan(modsDirForScan, active.mcVersion, active.loader);
+                            // Mali + VulkanMod is auto-detected and auto-fixed (no dialog every
+                            // launch): disable the Vulkan renderer mods and continue on MobileGlues.
+                            for (int i = 0; i < found.size(); i++) {
+                                if ("vulkan-mali-android".equals(found.get(i).id)) {
+                                    int n = ModPreflight.autoDisableVulkanOnMali(modsDirForScan);
+                                    if (n > 0) {
+                                        LauncherLog.append(act, "PREFLIGHT", "Mali GPU + Vulkan renderer mod detected: auto-disabled "
+                                                + n + " jar(s) (.disabled), continuing on MobileGlues");
+                                    }
+                                    found.remove(i);
+                                    i--;
+                                }
+                            }
                             final List<ModPreflight.Issue> shown = new java.util.ArrayList<ModPreflight.Issue>();
                             for (int i = 0; i < found.size(); i++) {
                                 if (!settingsPrefs().getBoolean(ModPreflight.ignoreKey(found.get(i).id), false)) shown.add(found.get(i));
@@ -4159,7 +4172,7 @@ public final class MainActivity extends Activity {
                 }));
 
         col.addView(makePcToggleRow(
-                "pet",
+                "paw",
                 "AI Pet Fox (Vexo) · BETA",
                 "Off by default. Turn on to show your pet companion over the launcher — she walks around, jumps onto PLAY, gets hungry, and chats by text or voice.",
                 store.isPetEnabled(),
