@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
@@ -92,6 +93,7 @@ public final class PetCompanion {
     private boolean chatOpen;
     /** Persistent "stay where you are" mode (survives launcher restarts). */
     private boolean staying;
+    private long lastTapUpMs;
 
     private Runnable hideBubbleTask;
     private Runnable idleTask;
@@ -181,6 +183,7 @@ public final class PetCompanion {
         bubble.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
         bubble.setBackground(UiKit.rounded(act, 0xF2111114, UiKit.ACCENT, 12));
         bubble.setVisibility(View.INVISIBLE);
+        bubble.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         // BOTTOM gravity (not TOP): bottomMargin is ignored under TOP gravity,
         // which left the bubble at the top of the 196dp box, ~150dp above the fox.
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -238,7 +241,14 @@ public final class PetCompanion {
                         long heldMs = now - downTimeMs;
                         if (moved < UiKit.dp(act, 10)) {
                             if (heldMs >= 500) showCareMenu();
-                            else onPetTap();
+                            else if (now - lastTapUpMs < 350) {
+                                // Double-tap: quick actions (Feed / Talk icons).
+                                lastTapUpMs = 0;
+                                showQuickActions();
+                            } else {
+                                lastTapUpMs = now;
+                                onPetTap();
+                            }
                         } else {
                             float speed = (float) Math.hypot(velX, velY);
                             if (speed > 0.45f && e.getActionMasked() == MotionEvent.ACTION_UP) {
@@ -582,9 +592,20 @@ public final class PetCompanion {
 
     // ---------- bubble speech ----------
 
+    /** Makes http(s) URLs in bubble text directly tappable (opens the browser). */
+    private CharSequence linkifyBubble(String text) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(text);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://[^\\s]+").matcher(text);
+        while (m.find()) {
+            sb.setSpan(new android.text.style.URLSpan(m.group()), m.start(), m.end(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
     private void showBubble(String text, long millis) {
         if (bubble == null || text == null || text.length() == 0) return;
-        bubble.setText(text);
+        bubble.setText(linkifyBubble(text));
         bubble.setVisibility(View.VISIBLE);
         if (hideBubbleTask != null) handler.removeCallbacks(hideBubbleTask);
         hideBubbleTask = new Runnable() {
@@ -677,6 +698,61 @@ public final class PetCompanion {
                 "Good evening! One more world before bed?", "Night gaming hits different, right?" });
     }
 
+    private android.view.View quickActionButton(String icon, String label, final Runnable action,
+                                                final android.app.AlertDialog dlg) {
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(UiKit.dp(act, 20), UiKit.dp(act, 14), UiKit.dp(act, 20), UiKit.dp(act, 14));
+        col.setMinimumWidth(UiKit.dp(act, 92));
+        UiKit.VectorIconView iv = new UiKit.VectorIconView(act, icon, 0xFFE9D5FF);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(act, 32), UiKit.dp(act, 32)));
+        col.addView(iv);
+        TextView tv = new TextView(act);
+        tv.setText(label);
+        tv.setTextColor(0xFFFFFFFF);
+        tv.setTextSize(12f);
+        tv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = UiKit.dp(act, 6);
+        tv.setLayoutParams(tlp);
+        col.addView(tv);
+        col.setBackground(UiKit.rounded(act, 0xFF1B1B22, UiKit.ACCENT, 14));
+        col.setClickable(true);
+        col.setFocusable(true);
+        col.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try { dlg.dismiss(); } catch (Throwable ignored) {}
+                action.run();
+            }
+        });
+        return col;
+    }
+
+    /** Double-tap quick actions: big Feed (food icon) + Talk (message icon) buttons. */
+    private void showQuickActions() {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        int pad = UiKit.dp(act, 12);
+        row.setPadding(pad, pad, pad, pad);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
+                .setTitle("Say hi to " + petName() + "!")
+                .setView(row)
+                .create();
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp1.rightMargin = UiKit.dp(act, 12);
+        row.addView(quickActionButton("food", "Feed", new Runnable() {
+            @Override public void run() { feed(); }
+        }, dlg), lp1);
+        row.addView(quickActionButton("chat", "Talk", new Runnable() {
+            @Override public void run() { talkDialog(); }
+        }, dlg));
+        dlg.show();
+    }
+
     private void showCareMenu() {
         applyDecay();
         refreshMood(false);
@@ -684,14 +760,12 @@ public final class PetCompanion {
         menu.getMenu().add(0, 1, 0, "Feed  (hunger " + hunger + "%)");
         menu.getMenu().add(0, 2, 0, "Pet " + petName());
         menu.getMenu().add(0, 3, 0, "Talk to " + petName() + " — type (AI)");
-        menu.getMenu().add(0, 4, 0, "Talk to " + petName() + " — voice (AI)");
         menu.getMenu().add(0, 5, 0, staying ? "Wander again" : "Stay here");
         menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                 if (item.getItemId() == 1) feed();
                 else if (item.getItemId() == 2) petVexy();
                 else if (item.getItemId() == 3) talkDialog();
-                else if (item.getItemId() == 4) startVoice();
                 else if (item.getItemId() == 5) setStaying(!staying);
                 return true;
             }
@@ -971,10 +1045,21 @@ public final class PetCompanion {
         t.start();
     }
 
+    /** Repairs broken page fragments the AI sometimes emits, e.g. "(download/mobile)". */
+    private String fixBrokenLinks(String r) {
+        if (r == null) return "";
+        r = r.replaceAll("(?i)\\(\\s*/?download/mobile\\s*\\)", "https://minevex.site/client/mobile");
+        r = r.replaceAll("(?i)(?<![\\w/.-])/?download/mobile\\b", "https://minevex.site/client/mobile");
+        r = r.replaceAll("(?i)\\(\\s*(https://minevex\\.site/[^)\\s]+)\\s*\\)", "$1");
+        return r;
+    }
+
     /** Calls the Minevex AI assistant endpoint (keys stay server-side). Returns null on any failure. */
     private String fetchAiReply(String userText) throws Exception {
         String persona = "You are " + petName() + ", a cute pixel fox pet living inside the Minevex Android launcher app. "
                 + "Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). "
+                + "If you mention a website page, always write the FULL url starting with https://minevex.site "
+                + "(mobile download page: https://minevex.site/client/mobile). Never write partial paths like (download/mobile) or markdown links. "
                 + "Player says: " + userText;
         JSONObject body = new JSONObject();
         body.put("message", persona);
@@ -1000,6 +1085,7 @@ public final class PetCompanion {
         if (code < 200 || code >= 300) return null;
         String reply = new JSONObject(sb.toString()).optString("reply", "").trim()
                 .replace("**", "").replace("`", "").trim();
+        reply = fixBrokenLinks(reply);
         if (reply.length() == 0) return null;
         if (reply.length() > 280) reply = reply.substring(0, 277).trim() + "...";
         return reply;

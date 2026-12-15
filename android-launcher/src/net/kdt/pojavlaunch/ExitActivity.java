@@ -50,10 +50,16 @@ public final class ExitActivity extends Activity {
 
         // Clean game exit: skip this diagnostics screen entirely and land straight
         // back on the launcher (the native exit hook also fires for plain quits).
+        // The CLEAN_EXIT marker alone is not reliable here: on the hook path the
+        // VM exits before the JVM thread can write it, so also accept exit code
+        // 0 with no failure marker and no fresh crash report in the profile.
         try {
             org.json.JSONObject marker = site.minevex.launcher.CrossProcessFlags.read(
                     this, site.minevex.launcher.CrossProcessFlags.SESSION_FILE);
-            if (marker != null && "CLEAN_EXIT".equals(marker.optString("status", ""))) {
+            String status = marker != null ? marker.optString("status", "") : "";
+            boolean failureMarker = "CLEAN_EXIT".equals(status) ? false
+                    : status.startsWith("EXIT_") || status.contains("ERROR") || status.contains("FAILURE");
+            if (!isSignal && code == 0 && !failureMarker && !hasFreshCrashReport(marker)) {
                 finish();
                 return;
             }
@@ -167,6 +173,31 @@ public final class ExitActivity extends Activity {
                 });
             }
         }, "exitactivity-log").start();
+    }
+
+    /** True when any profile has a crash report from the last 15 minutes (this session). */
+    private boolean hasFreshCrashReport(org.json.JSONObject marker) {
+        try {
+            long since = marker != null ? marker.optLong("timestamp", 0L) - 120000L : 0L;
+            long cutoff = Math.max(since, System.currentTimeMillis() - 15L * 60L * 1000L);
+            File ext = getExternalFilesDir(null);
+            if (ext == null) return false;
+            File profiles = new File(new File(ext, ".minecraft"), "profiles");
+            File[] dirs = profiles.listFiles();
+            if (dirs == null) return false;
+            for (int i = 0; i < dirs.length; i++) {
+                File[] reports = new File(dirs[i], "crash-reports").listFiles();
+                if (reports == null) continue;
+                for (int k = 0; k < reports.length; k++) {
+                    File f = reports[k];
+                    if (f.isFile() && f.getName().startsWith("crash-") && f.getName().endsWith(".txt")
+                            && f.lastModified() >= cutoff) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private TextView button(String text, boolean primary) {

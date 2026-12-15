@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.154";
+    public static final String APP_VERSION = "2.2.155";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";

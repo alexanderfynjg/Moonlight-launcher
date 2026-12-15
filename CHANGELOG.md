@@ -1,5 +1,10 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.86 (2026-12-15)
+- **Improved (Pet Controls):** Double-tap Vexo for Feed (food icon) and Talk (message icon) quick actions. Voice talk was removed from the hold/right-click menu (voice remains inside the chat panel).
+- **Fixed (Pet Links):** Links in pet replies are repaired to full https://minevex.site URLs and rendered as clickable links in the bubble.
+- **Improved (Account Check Icon):** The Active pill now uses a bold check inside a white circle.
+
 ## Windows PC â€” v1.0.85 (2026-12-15)
 - **Fixed (Per-Account Skin Sync):** Each account now keeps its own skin slot (uploaded PNG + skin name, stored per account). Launching syncs the launching account's own skin â€” previously the launch step merely re-tagged whichever skin was saved last, so one account wore another account's black skin in single-player and multiplayer. The legacy profile skin is migrated into its owner's slot first, so nothing is lost.
 - **Fixed (Pet Bubble):** The speech bubble now sits right above the fox (it was anchored to the top of the pet's 196px box, floating far above the 40px fox).
@@ -15,6 +20,12 @@
 
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
+
+## Android APK â€” v2.2.155 (2026-12-15)
+- **Improved (Pet Controls):** Double-tap Vexo for big Feed (food icon) and Talk (message icon) quick actions. Voice talk was removed from the long-press menu (voice remains inside the chat dialog).
+- **Fixed (Pet Links):** Links in pet replies are repaired to full https://minevex.site URLs (no more broken "(download/mobile)" fragments) and are directly tappable in the bubble to open the site.
+- **Fixed (Black Screen on Return):** Clean exits now skip the exit diagnostics screen based on exit code + fresh crash-report check (the previous marker check rarely fired on the native-exit path), so returning from the game lands straight on the launcher.
+- **Fixed (Account Sync):** Launcher accounts now appear in the in-game account switcher (the state file writes a real accounts array the mod can read).
 
 ## Android APK â€” v2.2.154 (2026-12-15)
 - **Fixed (Black Screen on Return):** Exiting the game no longer lands on a black screen. The exit diagnostics screen loads its log on a background thread (it previously scanned the whole files directory, including the extracted JRE tree, on the UI thread before its first frame, leaving the window on its near-black theme background) and skips itself entirely on clean exits; the launcher also re-asserts the current page visibility and clears the game's display-mode vote on resume.

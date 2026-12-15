@@ -460,6 +460,7 @@ public final class MainActivity extends Activity {
                 getWindow().setAttributes(lp);
             }
         } catch (Throwable ignored) {}
+        try { getWindow().getDecorView().setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
         if (currentTab >= 0 && currentTab < pages.length && pages[currentTab] != null
                 && pages[currentTab].getVisibility() != View.VISIBLE) {
             pages[currentTab].setVisibility(View.VISIBLE);

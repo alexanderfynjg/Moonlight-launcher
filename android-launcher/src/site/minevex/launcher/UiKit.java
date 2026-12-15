@@ -915,6 +915,34 @@ public final class UiKit {
                     path.lineTo(ox + 17.5f * u, oy + 9.5f * u);
                 }
                 c.drawPath(path, paint);
+            } else if ("food".equals(iconName)) {
+                // Filled apple with stem + leaf (pet feed action).
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(ox + 6.5f * u, oy + 8.5f * u, ox + 17.5f * u, oy + 20f * u);
+                c.drawOval(rect, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                path.reset();
+                path.moveTo(ox + 12 * u, oy + 8.5f * u);
+                path.quadTo(ox + 12 * u, oy + 4.5f * u, ox + 14.5f * u, oy + 3.5f * u);
+                c.drawPath(path, paint);
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(ox + 14.5f * u, oy + 2.5f * u, ox + 19.5f * u, oy + 5.5f * u);
+                c.drawOval(rect, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else if ("chat".equals(iconName)) {
+                // Speech bubble with tail + typing dots (pet talk action).
+                rect.set(ox + 3.5f * u, oy + 5f * u, ox + 20.5f * u, oy + 16f * u);
+                c.drawRoundRect(rect, 3.5f * u, 3.5f * u, paint);
+                path.reset();
+                path.moveTo(ox + 8f * u, oy + 16f * u);
+                path.lineTo(ox + 8f * u, oy + 20.5f * u);
+                path.lineTo(ox + 12.5f * u, oy + 16f * u);
+                c.drawPath(path, paint);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawCircle(ox + 8 * u, oy + 10.5f * u, 1.3f * u, paint);
+                c.drawCircle(ox + 12 * u, oy + 10.5f * u, 1.3f * u, paint);
+                c.drawCircle(ox + 16 * u, oy + 10.5f * u, 1.3f * u, paint);
+                paint.setStyle(Paint.Style.STROKE);
             } else if ("search".equals(iconName)) {
                 // Clean Lucide-style magnifying glass icon
                 c.drawCircle(ox + 10.5f * u, oy + 10.5f * u, 6.5f * u, paint);

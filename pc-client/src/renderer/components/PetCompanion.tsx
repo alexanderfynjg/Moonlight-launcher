@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, Send, X } from 'lucide-react'
+import { Drumstick, MessageCircle, Mic, Send, X } from 'lucide-react'
 import { mvx } from '../services/client'
 import foxIdle from '../assets/fox-pet.png'
 import foxBlink from '../assets/fox-pet-blink.png'
@@ -105,6 +105,8 @@ export default function PetCompanion() {
   const [staying, setStayingState] = useState(initial.stay)
   const stayingRef = useRef(initial.stay)
   useEffect(() => { stayingRef.current = staying }, [staying])
+  const [quickOpen, setQuickOpen] = useState(false)
+  const lastTapRef = useRef(0)
   const flingRef = useRef<number | null>(null)
   const hideTimer = useRef<number | null>(null)
   const hungerRef = useRef(hunger)
@@ -362,6 +364,7 @@ export default function PetCompanion() {
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     stopFling()
+    setQuickOpen(false)
     ;(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)
     dragRef.current = {
       downX: e.clientX, downY: e.clientY,
@@ -400,7 +403,15 @@ export default function PetCompanion() {
       if (heldMs >= 500) {
         setMenuOpen(v => !v)
         setChatOpen(false)
+        setQuickOpen(false)
+      } else if (Date.now() - lastTapRef.current < 350) {
+        // Double-tap: quick actions (Feed / Talk icons).
+        lastTapRef.current = 0
+        setQuickOpen(true)
+        setMenuOpen(false)
+        setChatOpen(false)
       } else {
+        lastTapRef.current = Date.now()
         onPetTap()
       }
       return
@@ -456,6 +467,20 @@ export default function PetCompanion() {
     if (q.includes('bye')) return "Bye for now! I'll be walking around here when you return."
     if (q.includes('thank')) return "Anytime! That's what pet AIs are for."
     return 'Got it! By the way, tap PLAY when you\'re ready to jump in.'
+  }
+
+  // Repairs broken page fragments the AI sometimes emits, e.g. "(download/mobile)".
+  const fixBrokenLinks = (t: string): string => t
+    .replace(/\(\s*\/?download\/mobile\s*\)/gi, 'https://minevex.site/client/mobile')
+    .replace(/(?<![\w/.-])\/?download\/mobile\b/gi, 'https://minevex.site/client/mobile')
+    .replace(/\(\s*(https:\/\/minevex\.site\/[^)\s]+)\s*\)/gi, '$1')
+
+  const renderBubbleText = (text: string) => {
+    const parts = text.split(/(https:\/\/[^\s)]+)/g)
+    return parts.map((part, i) =>
+      /^https:\/\//.test(part)
+        ? <a key={i} href={part} target="_blank" rel="noreferrer" className="font-semibold text-violet-300 underline decoration-violet-400/70 underline-offset-2 hover:text-violet-200">{part}</a>
+        : <span key={i}>{part}</span>)
   }
 
   const normalizeCmd = (msg: string): string =>
@@ -541,14 +566,14 @@ export default function PetCompanion() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: `You are ${petName}, a cute pixel fox pet living inside the Minevex launcher app. Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). Player says: ${msg.slice(0, 300)}`,
+          message: `You are ${petName}, a cute pixel fox pet living inside the Minevex launcher app. Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). If you mention a website page, always write the FULL url starting with https://minevex.site (mobile download page: https://minevex.site/client/mobile). Never write partial paths like (download/mobile) or markdown links. Player says: ${msg.slice(0, 300)}`,
         }),
         signal: ctrl.signal,
       })
       window.clearTimeout(timer)
       if (res.ok) {
         const data = await res.json() as { reply?: string }
-        const text = (data.reply ?? '').replace(/\*\*/g, '').replace(/`/g, '').trim()
+        const text = fixBrokenLinks((data.reply ?? '').replace(/\*\*/g, '').replace(/`/g, '').trim())
         if (text) reply = text.length > 280 ? `${text.slice(0, 277).trim()}...` : text
       }
     } catch { /* fall back to local replies below */ }
@@ -628,10 +653,34 @@ export default function PetCompanion() {
 
       {/* Speech bubble */}
       <div
-        className={`absolute bottom-[58px] right-0 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute bottom-[58px] right-0 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible && !quickOpen ? 'opacity-100' : 'opacity-0'}`}
       >
-        {bubble || '...'}
+        {renderBubbleText(bubble || '...')}
       </div>
+
+      {/* Double-tap quick actions: Feed (food icon) + Talk (message icon) */}
+      {quickOpen && (
+        <div className="pointer-events-auto absolute bottom-[58px] right-0 flex gap-2">
+          <button
+            type="button"
+            onClick={() => { setQuickOpen(false); feed() }}
+            aria-label="Feed"
+            className="flex flex-col items-center gap-1 rounded-2xl border border-[#8B5CF6]/60 bg-[#111114]/97 px-3.5 py-2.5 text-white shadow-lg transition hover:bg-[#8B5CF6]/30"
+          >
+            <Drumstick size={20} />
+            <span className="text-[10px] font-bold">Feed</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setQuickOpen(false); setMenuOpen(false); setChatOpen(true) }}
+            aria-label="Talk"
+            className="flex flex-col items-center gap-1 rounded-2xl border border-[#8B5CF6]/60 bg-[#111114]/97 px-3.5 py-2.5 text-white shadow-lg transition hover:bg-[#8B5CF6]/30"
+          >
+            <MessageCircle size={20} />
+            <span className="text-[10px] font-bold">Talk</span>
+          </button>
+        </div>
+      )}
 
       {/* Care menu */}
       {menuOpen && (
@@ -644,9 +693,6 @@ export default function PetCompanion() {
           </button>
           <button type="button" onClick={() => { setMenuOpen(false); setChatOpen(true) }} className="rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-white hover:bg-white/10">
             Talk — type (AI)
-          </button>
-          <button type="button" onClick={() => { setMenuOpen(false); void startVoice() }} className="rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-white hover:bg-white/10">
-            Talk — voice (AI)
           </button>
           <button type="button" onClick={() => { setMenuOpen(false); setStaying(!stayingRef.current) }} className="rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-white hover:bg-white/10">
             {staying ? 'Wander again' : 'Stay here'}
