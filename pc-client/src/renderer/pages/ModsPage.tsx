@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, FolderOpen, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
 import type { InstalledMod, LaunchIssue, ModrinthHit, ProfileRecord } from '../../shared/types'
 import { isModrinthHitInstalled } from '../lib/modsMatching'
 import { cleanupStagedFile, formatBytes, mvx, stageBrowserFile } from '../services/client'
@@ -33,6 +33,27 @@ function classifyModFile(fileName: string): Exclude<ModCategory, 'All'> {
   if (/iris|shader|cape|cosmetic|sound|anim|visual|fog|fullbright|reese/.test(lower)) return 'Visual'
   if (/modmenu|fabric-api|cloth|config|jei|rei|emi|voice|map|litematica|appleskin/.test(lower)) return 'Utility'
   return 'Other'
+}
+
+/** Browse-card style title for an installed file: Minevex stack names first,
+ *  otherwise strip trailing version/platform tokens from the jar filename
+ *  (e.g. cloth-config-fabric-26.3.181 -> Cloth Config, appleskin-fabric-mc26.3-3.0.10 -> Appleskin). */
+function cleanInstalledName(m: InstalledMod): string {
+  const lower = m.fileName.toLowerCase()
+  const stackHit = MINEVEX_STACK.find(s => lower.includes(s.key))
+  if (stackHit) return stackHit.name
+  const base = m.name.replace(/\.(jar|zip)(\.disabled)?$/i, '')
+  const droppable = (t: string) => t.length === 0 || /^v?\d/.test(t) || /^mc\d/i.test(t) || /^(fabric|forge|neoforge|quilt|minecraft)$/i.test(t)
+  const parts = base.split(/[-_]+/)
+  while (parts.length > 1 && droppable(parts[parts.length - 1])) parts.pop()
+  const cleaned = parts.join(' ').trim()
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : m.name
+}
+
+function avatarHue(name: string): number {
+  let h = 0
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return h % 360
 }
 
 const FEATURED_MODPACKS = [
@@ -683,63 +704,104 @@ export default function ModsPage({
           )}
         </div>
       ) : (
-        <div className="mvx-card divide-y divide-white/[0.05] overflow-hidden">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredInstalled.map(m => {
             const cat = classifyModFile(m.fileName)
+            const title = cleanInstalledName(m)
+            const isMinevex = m.fileName.startsWith('minevex-client-mod')
+            const hue = avatarHue(m.fileName)
             return (
-              <div key={m.fileName} className="flex items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-white/[0.02]">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    {m.fileName.startsWith('minevex-client-mod') && (
-                      <span className="inline-flex items-center gap-1 rounded bg-[#8B5CF6]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#E2E8F0]">
-                        <CheckCircle2 size={10} /> Minevex
+              <div
+                key={m.fileName}
+                className={`mvx-card flex min-h-[172px] flex-col justify-between gap-3 p-4 transition hover:-translate-y-0.5 hover:border-[#8B5CF6]/45 ${m.enabled ? '' : 'opacity-60'}`}
+              >
+                {/* Top: Icon tile + Name + Size pill, filename underneath (mirrors Browse cards) */}
+                <div className="flex items-start gap-3">
+                  {isMinevex ? (
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/20 text-sm font-black text-[#C4B5FD]">V</div>
+                  ) : (
+                    <div
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.1] text-sm font-black text-white"
+                      style={{ background: `hsl(${hue} 45% 32%)` }}
+                    >
+                      {title.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className={`truncate text-sm font-bold ${m.enabled ? 'text-white' : 'text-zinc-500'}`}>{title}</h3>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4D4D8]"
+                        title={m.fileName}
+                      >
+                        <HardDrive size={11} className="text-[#A1A1AA]" />
+                        {formatBytes(m.sizeBytes)}
                       </span>
-                    )}
-                    <span className={`truncate text-xs font-semibold ${m.enabled ? 'text-[#F8FAFC]' : 'text-[#64748B] line-through'}`}>
-                      {m.name}
-                    </span>
-                    {kind === 'mod' && (
-                      <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
-                        {cat}
-                      </span>
-                    )}
-                    {m.warning && (
-                      <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                        <AlertTriangle size={10} /> {m.warning}
-                      </span>
-                    )}
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[10px] text-[#94A3B8]">{m.fileName}</p>
                   </div>
-                  <p className="font-mono text-[10px] text-[#94A3B8]">{formatBytes(m.sizeBytes)} · {m.fileName}</p>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={async () => {
-                      if (kind === 'modpack') return
-                      await mvx().mods.toggle(activeProfile.id, m.fileName, kind)
-                      await loadInstalled()
-                    }}
-                    aria-label="Toggle mod"
-                    className={`relative h-5 w-9 rounded-full transition-colors duration-150 ${
-                      m.enabled ? 'bg-[#22C55E]' : 'bg-[#8B5CF6]/20'
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform duration-150 ${
-                        m.enabled ? 'left-[18px]' : 'left-0.5'
+
+                {/* Middle: category / warning chips */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isMinevex && (
+                    <span className="inline-flex items-center gap-1 rounded bg-[#8B5CF6]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#E2E8F0]">
+                      <CheckCircle2 size={10} /> Minevex
+                    </span>
+                  )}
+                  {kind === 'mod' && (
+                    <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                      {cat}
+                    </span>
+                  )}
+                  {m.warning && (
+                    <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      <AlertTriangle size={10} /> {m.warning}
+                    </span>
+                  )}
+                </div>
+
+                {/* Bottom: status pill left, toggle + delete right */}
+                <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                  {m.enabled ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#22C55E]/35 bg-[#22C55E]/15 px-3 py-1.5 text-[11px] font-semibold text-[#86EFAC]">
+                      <CheckCircle2 size={12} /> Enabled
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-semibold text-[#94A3B8]">
+                      Disabled
+                    </span>
+                  )}
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={async () => {
+                        if (kind === 'modpack') return
+                        await mvx().mods.toggle(activeProfile.id, m.fileName, kind)
+                        await loadInstalled()
+                      }}
+                      aria-label="Toggle mod"
+                      className={`relative h-5 w-9 rounded-full transition-colors duration-150 ${
+                        m.enabled ? 'bg-[#22C55E]' : 'bg-[#8B5CF6]/20'
                       }`}
-                    />
-                  </button>
-                  <button
-                    onClick={async () => {
-                      if (kind === 'modpack') return
-                      await mvx().mods.remove(activeProfile.id, m.fileName, kind)
-                      await loadInstalled()
-                      notify('info', 'Removed', m.name)
-                    }}
-                    className="mvx-btn-danger p-1.5"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                    >
+                      <span
+                        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform duration-150 ${
+                          m.enabled ? 'left-[18px]' : 'left-0.5'
+                        }`}
+                      />
+                    </button>
+                    <button
+                      onClick={async () => {
+                        if (kind === 'modpack') return
+                        await mvx().mods.remove(activeProfile.id, m.fileName, kind)
+                        await loadInstalled()
+                        notify('info', 'Removed', m.name)
+                      }}
+                      className="mvx-btn-danger p-1.5"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               </div>
             )

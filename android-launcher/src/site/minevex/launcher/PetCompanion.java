@@ -190,7 +190,9 @@ public final class PetCompanion {
         bubble.setTextColor(Color.WHITE);
         bubble.setTextSize(11f);
         bubble.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 10), UiKit.dp(act, 7));
-        bubble.setBackground(UiKit.rounded(act, 0xF2111114, UiKit.ACCENT, 12));
+        bubble.setBackground(UiKit.rounded(act, 0xF2141417, 0x33FFFFFF, 12));
+        bubble.setMaxWidth(UiKit.dp(act, 170));
+        if (android.os.Build.VERSION.SDK_INT >= 21) bubble.setElevation(UiKit.dp(act, 6));
         bubble.setVisibility(View.INVISIBLE);
         bubble.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         // BOTTOM gravity (not TOP): bottomMargin is ignored under TOP gravity,
@@ -956,7 +958,10 @@ public final class PetCompanion {
     private LinearLayout buildChatPanel() {
         LinearLayout panel = new LinearLayout(act);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(UiKit.rounded(act, 0xF2111114, 0x808B5CF6, 12));
+        // Glass panel (PC parity): translucent fill + hairline border + elevation.
+        // The near-black fill belongs to the chat INPUT only (petInputBg below).
+        panel.setBackground(UiKit.rounded(act, 0xED16181D, 0x26FFFFFF, 12));
+        if (android.os.Build.VERSION.SDK_INT >= 21) panel.setElevation(UiKit.dp(act, 8));
         panel.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 8), UiKit.dp(act, 8), UiKit.dp(act, 8));
         panel.setVisibility(View.GONE);
         panel.setClickable(true);
@@ -1060,6 +1065,23 @@ public final class PetCompanion {
         hideQuickActions();
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);
         refreshChatLabels();
+        // Keep the 232dp panel on-screen: anchor by box position instead of
+        // always END (which clipped the title/input when the pet was dragged
+        // near the left edge — "exo" instead of "Talk to Vexo").
+        try {
+            FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) chatPanel.getLayoutParams();
+            float density = act.getResources().getDisplayMetrics().density;
+            float txDp = box != null ? box.getTranslationX() / density : 0f;
+            float swDp = act.getResources().getDisplayMetrics().widthPixels / density;
+            int gravity;
+            if (txDp < 48f) gravity = Gravity.TOP | Gravity.START;
+            else if (txDp + BOX_W_DP > swDp - 48f) gravity = Gravity.TOP | Gravity.END;
+            else gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            cp.gravity = gravity;
+            cp.leftMargin = 0;
+            cp.rightMargin = 0;
+            chatPanel.setLayoutParams(cp);
+        } catch (Throwable ignored) {}
         chatPanel.setVisibility(View.VISIBLE);
         chatInput.requestFocus();
         android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)

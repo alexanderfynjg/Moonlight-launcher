@@ -481,6 +481,31 @@ async fn mods_install(db: State<'_, AppDb>, profile_id: String, slug: String, ki
     Ok(json!({ "installed": installed, "skipped": skipped }))
 }
 
+/// Pet AI chat via the Rust backend: the webview fetch to minevex.site is
+/// unreliable in Tauri (CORS preflight + Cloudflare browser checks rejected
+/// WebView2 requests, so the pet always fell back to generic local replies).
+/// reqwest from Rust has no CORS/browser fingerprint issues. Returns the
+/// assistant reply text (empty on any upstream failure; caller falls back).
+#[tauri::command]
+async fn ai_assistant(message: String) -> Result<String, String> {
+    let http = reqwest::Client::builder()
+        .user_agent("MinevexClient/1.0")
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = http
+        .post("https://minevex.site/api/ai/assistant")
+        .json(&json!({ "message": message }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("AI HTTP {}", resp.status()));
+    }
+    let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(v.get("reply").and_then(|x| x.as_str()).unwrap_or("").trim().to_string())
+}
+
 #[tauri::command]
 fn mods_list_installed(db: State<AppDb>, profile_id: String, kind: Option<String>) -> Result<Vec<InstalledMod>, String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
@@ -941,6 +966,7 @@ fn main() {
             profiles_list, profiles_save, profiles_create, profiles_import_zip, profiles_remove, profiles_set_active, profiles_save_hud, profiles_save_skin,
             versions_list, versions_install_fabric, versions_download, versions_delete_installed,
             mods_search, mods_install, mods_list_installed, mods_upload_file, mods_toggle, mods_remove, mods_deploy_minevex_pack, mods_install_modpack,
+            ai_assistant,
             opt_apply_preset, opt_restore_options,
             launcher_play, launcher_stop, launcher_status, launcher_logs,
             launcher_preflight, launcher_preflight_fix, launcher_preflight_ignore, launcher_preflight_reset, debug_report,

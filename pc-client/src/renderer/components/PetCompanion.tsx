@@ -570,22 +570,12 @@ export default function PetCompanion() {
     doJump()
     let reply: string | null = null
     try {
-      const ctrl = new AbortController()
-      const timer = window.setTimeout(() => ctrl.abort(), 25000)
-      const res = await fetch('https://minevex.site/api/ai/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: `You are ${petName}, a cute pixel fox pet living inside the Minevex launcher app. Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). If you mention a website page, always write the FULL url starting with https://minevex.site (mobile download page: https://minevex.site/client/mobile). Never write partial paths like (download/mobile) or markdown links. Player says: ${msg.slice(0, 300)}`,
-        }),
-        signal: ctrl.signal,
-      })
-      window.clearTimeout(timer)
-      if (res.ok) {
-        const data = await res.json() as { reply?: string }
-        const text = fixBrokenLinks((data.reply ?? '').replace(/\*\*/g, '').replace(/`/g, '').trim())
-        if (text) reply = text.length > 280 ? `${text.slice(0, 277).trim()}...` : text
-      }
+      // Via the Rust backend: webview fetch to minevex.site proved unreliable
+      // in Tauri (CORS/Cloudflare browser checks), leaving only generic replies.
+      const persona = `You are ${petName}, a cute pixel fox pet living inside the Minevex launcher app. Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). If you mention a website page, always write the FULL url starting with https://minevex.site (mobile download page: https://minevex.site/client/mobile). Never write partial paths like (download/mobile) or markdown links. Player says: ${msg.slice(0, 300)}`
+      const raw = await mvx().ai.assistant(persona)
+      const text = fixBrokenLinks((raw ?? '').replace(/\*\*/g, '').replace(/`/g, '').trim())
+      if (text) reply = text.length > 280 ? `${text.slice(0, 277).trim()}...` : text
     } catch { /* fall back to local replies below */ }
     excite(4000)
     showBubble(reply ?? localReply(msg), 7000)
@@ -661,10 +651,11 @@ export default function PetCompanion() {
         @keyframes mvx-pet-heart { 0% { transform: translateY(0) scale(0.7); opacity: 0 } 20% { opacity: 1 } 100% { transform: translateY(-44px) scale(1.15); opacity: 0 } }
       `}</style>
 
-      {/* Speech bubble — lifts above the chat/care panel while either is open
-          so replies never render on top of the input row (reported overlap). */}
+      {/* Speech bubble — hidden while the chat/care panel is open (the reply
+          renders INSIDE the panel instead, so it can never overlap the input
+          or clip above the pet box). */}
       <div
-        className={`absolute right-0 z-10 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${chatOpen || menuOpen ? 'bottom-[152px]' : 'bottom-[58px]'} ${bubbleVisible && !quickOpen ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute bottom-[58px] right-0 z-10 max-w-[170px] rounded-xl border border-[#8B5CF6]/60 bg-[#111114]/95 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg transition-opacity duration-200 ${bubbleVisible && !quickOpen && !chatOpen && !menuOpen ? 'opacity-100' : 'opacity-0'}`}
       >
         {renderBubbleText(bubble || '...')}
       </div>
@@ -750,6 +741,12 @@ export default function PetCompanion() {
               <Mic size={13} />
             </button>
           </div>
+          {/* Reply preview inside the panel (bubble is hidden while chat is open) */}
+          {bubbleVisible && bubble && (
+            <div className="mt-2 max-h-24 overflow-y-auto rounded-lg border border-[#8B5CF6]/40 bg-black/40 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-100">
+              {renderBubbleText(bubble)}
+            </div>
+          )}
         </div>
       )}
 

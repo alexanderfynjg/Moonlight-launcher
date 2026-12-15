@@ -1608,10 +1608,11 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
                 if !root["states"][state].is_object() {
                     root["states"][state] = serde_json::json!({});
                 }
-                root["states"][state]["frame_rate_target"] = serde_json::json!({
-                    "value": -1,
-                    "inherit": state == "focused"
-                });
+                // NUMBER form (-1 = unlimited): shipped Dynamic FPS builds expect a
+                // plain int here (object form crashes Gson: "Expected NUMBER but
+                // was BEGIN_OBJECT"); newer builds upgrade numbers to objects on
+                // load, so the number form is safe in both directions.
+                root["states"][state]["frame_rate_target"] = serde_json::json!(-1);
             }
             let _ = fs::write(&dyn_path, serde_json::to_string_pretty(&root).unwrap_or_default());
         }

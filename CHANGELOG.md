@@ -1,13 +1,14 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC Beta - v1.0.90-beta (2026-12-15)
-- **Fixed (Vexo Replies):** the worker CSRF guard 403-blocked the Tauri webview origin, so PC pet AI calls never reached the assistant even with CORS open; Tauri origins are now allowlisted and the AI timeout was raised.
-- **Added (Discord Top Bar):** Join Discord sits at the top beside the account capsule.
+## Windows PC - v1.0.91 (2026-12-15)
+- **Fixed (Vexo Replies):** pet AI now routes through the Rust backend (ai_assistant) instead of the unreliable webview fetch that Cloudflare/CORS rejected; replies render inside the chat panel and the floating bubble hides while chat is open, ending the overlap/clipping.
+- **Improved (Installed Cards):** installed mods/packs/textures/shaders/schematics now use the Browse card grid with cleaned names, size pills, status and toggle/delete.
+- Includes the v1.0.90 fixes: 1.21.1 PC gate, More FPS badge on 26.3, Dynamic FPS unlimited default, per-account skin sync, switcher heads/names, Discord top bar.
 
-## Android Beta - v2.2.159-beta (2026-12-15)
-- **Fixed (Vulkan on Mali):** real GL_RENDERER GPU probe replaces the unreliable /vendor file stat, so Vulkan renderer mods now actually auto-disable on Mali (e.g. Mali-G57 / Vulkan 1.1 without VK_KHR_dynamic_rendering) instead of crashing with "Failed to find a suitable GPU"; the game continues on MobileGlues.
-- **Improved (Discord):** Join Discord moved into the top bar beside the account capsule.
-- Includes the v2.2.158-beta fixes: black-screen resume surface rebind, in-game switcher heads/names + per-account skin sync, Best FPS badge, PC-parity pet glass card.
+## Android - v2.2.160 (2026-12-15)
+- **Improved (Installed Cards):** installed mods and texture packs now use the Browse 2-column card grid (jar icons, clean names, size pills, status, toggle/delete).
+- **Fixed (Pet Panel):** chat panel is now glass (translucent + elevation; near-black only on the input), anchors on-screen by pet position instead of clipping, and the bubble has stronger contrast.
+- Includes the v2.2.159 fixes: resume black-screen rebind, Vulkan Mali GL_RENDERER probe, switcher heads/names, Best FPS badge, pet glass card, Discord top bar, Dynamic FPS unlimited.
 
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.

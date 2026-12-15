@@ -6404,6 +6404,107 @@ public final class MainActivity extends Activity {
         engine.scanInstalledMods(p, new InstalledModsCb(this));
     }
 
+    /** Browse-card style installed item (mirrors the Modrinth browse cards):
+     *  icon tile + title/size pill, filename under the title, status pill at
+     *  bottom-left and toggle/delete at bottom-right. */
+    private LinearLayout buildInstalledCard(String title, String fileLine, long sizeBytes,
+            android.graphics.Bitmap icon, boolean enabled, boolean showStatus,
+            View toggleView, View deleteView) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiKit.rounded(this, 0xDD141417, enabled ? UiKit.BORDER : 0xFF1E293B, UiKit.RADIUS_CARD_DP));
+        card.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 10), UiKit.dp(this, 11), UiKit.dp(this, 10));
+        card.setMinimumHeight(UiKit.dp(this, 136));
+        card.setAlpha(enabled ? 1f : 0.62f);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout iconFrame = new FrameLayout(this);
+        iconFrame.setBackground(UiKit.rounded(this, UiKit.BG_BASE, UiKit.BORDER, UiKit.RADIUS_PANEL_DP));
+        iconFrame.setClipToOutline(true);
+        LinearLayout.LayoutParams ifLp = new LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36));
+        ifLp.rightMargin = UiKit.dp(this, 8);
+        if (icon != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(icon);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iconFrame.addView(iv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            MinecraftIcons.BlockIconView fb = new MinecraftIcons.BlockIconView(this, "command");
+            iconFrame.addView(fb, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        topRow.addView(iconFrame, ifLp);
+
+        LinearLayout headerCol = new LinearLayout(this);
+        headerCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout titleDlRow = new LinearLayout(this);
+        titleDlRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleDlRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView titleTv = makeText(title, 11.5f, UiKit.TEXT, true);
+        titleTv.setMaxLines(1);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleDlRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout sizeBadge = new LinearLayout(this);
+        sizeBadge.setOrientation(LinearLayout.HORIZONTAL);
+        sizeBadge.setGravity(Gravity.CENTER_VERTICAL);
+        sizeBadge.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 6));
+        sizeBadge.setPadding(UiKit.dp(this, 5), UiKit.dp(this, 2), UiKit.dp(this, 6), UiKit.dp(this, 2));
+        UiKit.VectorIconView szIc = new UiKit.VectorIconView(this, "download", UiKit.MUTED);
+        LinearLayout.LayoutParams szIcLp = new LinearLayout.LayoutParams(UiKit.dp(this, 9), UiKit.dp(this, 9));
+        szIcLp.rightMargin = UiKit.dp(this, 3);
+        sizeBadge.addView(szIc, szIcLp);
+        sizeBadge.addView(makeText(MinecraftEngine.formatFileSize(sizeBytes), 9f, UiKit.TEXT_SECONDARY, true));
+        LinearLayout.LayoutParams szBLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        szBLp.leftMargin = UiKit.dp(this, 5);
+        titleDlRow.addView(sizeBadge, szBLp);
+        headerCol.addView(titleDlRow);
+
+        TextView fileTv = makeText(fileLine, 9.2f, UiKit.MUTED, false);
+        fileTv.setMaxLines(1);
+        fileTv.setEllipsize(TextUtils.TruncateAt.END);
+        headerCol.addView(fileTv);
+        topRow.addView(headerCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(topRow);
+
+        LinearLayout footerRow = new LinearLayout(this);
+        footerRow.setOrientation(LinearLayout.HORIZONTAL);
+        footerRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams ftLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ftLp.topMargin = UiKit.dp(this, 10);
+        if (showStatus) {
+            View statusBadge;
+            if (enabled) {
+                statusBadge = makeCheckBadge("Enabled", 0xFF4ADE80, 0x2622C55E, 0x6622C55E);
+            } else {
+                statusBadge = makeText("Disabled", 9.5f, UiKit.MUTED, true);
+                statusBadge.setBackground(UiKit.rounded(this, UiKit.BG_ELEVATED, UiKit.BORDER, UiKit.RADIUS_CHIP_DP));
+            }
+            statusBadge.setPadding(UiKit.dp(this, 9), UiKit.dp(this, 5), UiKit.dp(this, 9), UiKit.dp(this, 5));
+            footerRow.addView(statusBadge);
+        }
+        footerRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (toggleView != null) {
+            LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tbLp.leftMargin = UiKit.dp(this, 8);
+            footerRow.addView(toggleView, tbLp);
+        }
+        if (deleteView != null) {
+            LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlLp.leftMargin = UiKit.dp(this, 6);
+            footerRow.addView(deleteView, dlLp);
+        }
+        card.addView(footerRow, ftLp);
+        return card;
+    }
+
     void onInstalledModsLoaded(List<MinecraftEngine.InstalledMod> mods) {
         if (modsMode != MODS_INSTALLED) return;
         lastInstalledMods = mods;
@@ -6552,73 +6653,32 @@ public final class MainActivity extends Activity {
             modsListContainer.addView(noneMatch);
         }
 
+        // 2-column Box Card Grid for installed mods (same look as Browse cards).
+        LinearLayout installedRow = null;
         for (int i = 0; i < visibleMods.size(); i++) {
             MinecraftEngine.InstalledMod m = visibleMods.get(i);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, m.enabled ? UiKit.BORDER : 0xFF1E293B, UiKit.RADIUS_PANEL_DP));
-            row.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
-            row.setAlpha(m.enabled ? 1f : 0.62f);
-            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rLp.bottomMargin = UiKit.dp(this, 6);
-
-            FrameLayout iconFrame = new FrameLayout(this);
-            iconFrame.setBackground(UiKit.rounded(this, UiKit.BG_CARD, UiKit.BORDER, UiKit.RADIUS_PANEL_DP));
-            iconFrame.setClipToOutline(true);
-            LinearLayout.LayoutParams ifLp = new LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 38));
-            ifLp.rightMargin = UiKit.dp(this, 10);
-            if (m.icon != null) {
-                ImageView iv = new ImageView(this);
-                iv.setImageBitmap(m.icon);
-                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                iconFrame.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            } else {
-                MinecraftIcons.BlockIconView fb = new MinecraftIcons.BlockIconView(this, "command");
-                iconFrame.addView(fb, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (i % 2 == 0) {
+                installedRow = new LinearLayout(this);
+                installedRow.setOrientation(LinearLayout.HORIZONTAL);
+                installedRow.setBaselineAligned(false);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rowLp.bottomMargin = UiKit.dp(this, 8);
+                modsListContainer.addView(installedRow, rowLp);
             }
-            row.addView(iconFrame, ifLp);
-
-            LinearLayout info = new LinearLayout(this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout titleLine = new LinearLayout(this);
-            titleLine.setOrientation(LinearLayout.HORIZONTAL);
-            titleLine.setGravity(Gravity.CENTER_VERTICAL);
-            TextView nameTv = makeText(m.displayName, 12.5f, UiKit.TEXT, true);
-            nameTv.setSingleLine(true);
-            nameTv.setEllipsize(TextUtils.TruncateAt.END);
-            titleLine.addView(nameTv);
-            if (m.version != null && m.version.length() > 0) {
-                TextView vb = makeText("v" + m.version, 9.5f, UiKit.MUTED, false);
-                vb.setBackground(UiKit.rounded(this, UiKit.BG_ELEVATED, UiKit.BORDER, 5));
-                vb.setPadding(UiKit.dp(this, 5), UiKit.dp(this, 1), UiKit.dp(this, 5), UiKit.dp(this, 1));
-                LinearLayout.LayoutParams vbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vbLp.leftMargin = UiKit.dp(this, 6);
-                titleLine.addView(vb, vbLp);
-            }
-            info.addView(titleLine);
-
-            TextView metaTv = makeText(MinecraftEngine.formatFileSize(m.sizeBytes) + " · " + m.fileName, 10f, 0xFF94A3B8, false);
-            metaTv.setSingleLine(true);
-            metaTv.setEllipsize(TextUtils.TruncateAt.END);
-            info.addView(metaTv);
-            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
             View toggleBtn = UiKit.toggleLine(this, "Enabled", m.enabled,
                     new ToggleModClickListener(this, m.file));
-            LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tbLp.leftMargin = UiKit.dp(this, 8);
-            row.addView(toggleBtn, tbLp);
-
             TextView delBtn = makeCompactButton("Delete", false);
             delBtn.setTextColor(0xFFF87171);
-            LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dlLp.leftMargin = UiKit.dp(this, 6);
             delBtn.setOnClickListener(new DeleteModClickListener(this, m.file, m.displayName));
-            row.addView(delBtn, dlLp);
-
-            modsListContainer.addView(row, rLp);
+            String fileLine = (m.version != null && m.version.length() > 0 ? "v" + m.version + " · " : "") + m.fileName;
+            LinearLayout card = buildInstalledCard(m.displayName, fileLine, m.sizeBytes, m.icon, m.enabled, true, toggleBtn, delBtn);
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
+            installedRow.addView(card, cardLp);
+        }
+        if (visibleMods.size() % 2 == 1 && installedRow != null) {
+            installedRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
         // Preserve Mods ScrollView position after Enable/Disable toggle or Delete so it never jumps back to top!
@@ -6657,25 +6717,18 @@ public final class MainActivity extends Activity {
             rhLp.bottomMargin = UiKit.dp(this, 5);
             modsListContainer.addView(rpHdr, rhLp);
 
+            LinearLayout packRow = null;
             for (int i = 0; i < packs.size(); i++) {
                 final File pf = packs.get(i);
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 9));
-                row.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
-                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rLp.bottomMargin = UiKit.dp(this, 6);
-
-                LinearLayout info = new LinearLayout(this);
-                info.setOrientation(LinearLayout.VERTICAL);
-                TextView nameTv = makeText(pf.getName().replace(".zip", ""), 12f, UiKit.TEXT, true);
-                nameTv.setSingleLine(true);
-                nameTv.setEllipsize(TextUtils.TruncateAt.END);
-                info.addView(nameTv);
-                info.addView(makeText(MinecraftEngine.formatFileSize(pf.length()) + " · resourcepacks/" + pf.getName(), 9.8f, 0xFF94A3B8, false));
-                row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
+                if (i % 2 == 0) {
+                    packRow = new LinearLayout(this);
+                    packRow.setOrientation(LinearLayout.HORIZONTAL);
+                    packRow.setBaselineAligned(false);
+                    LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rowLp.bottomMargin = UiKit.dp(this, 8);
+                    modsListContainer.addView(packRow, rowLp);
+                }
                 TextView delBtn = makeCompactButton("Delete", false);
                 delBtn.setTextColor(0xFFF87171);
                 delBtn.setOnClickListener(new View.OnClickListener() {
@@ -6688,8 +6741,14 @@ public final class MainActivity extends Activity {
                         }
                     }
                 });
-                row.addView(delBtn);
-                modsListContainer.addView(row, rLp);
+                LinearLayout card = buildInstalledCard(pf.getName().replace(".zip", ""),
+                        "resourcepacks/" + pf.getName(), pf.length(), null, true, false, null, delBtn);
+                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
+                packRow.addView(card, cardLp);
+            }
+            if (packs.size() % 2 == 1 && packRow != null) {
+                packRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             }
         }
     }

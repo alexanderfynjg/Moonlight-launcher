@@ -2446,10 +2446,11 @@ public final class MinecraftInstaller {
                     for (String st : dynStates) {
                         org.json.JSONObject so = states.optJSONObject(st);
                         if (so == null) { so = new org.json.JSONObject(); states.put(st, so); }
-                        org.json.JSONObject frt = new org.json.JSONObject();
-                        frt.put("value", -1);
-                        frt.put("inherit", "focused".equals(st));
-                        so.put("frame_rate_target", frt);
+                        // NUMBER form (-1 = unlimited): shipped Dynamic FPS builds
+                        // expect a plain int (object form crashes Gson with
+                        // "Expected NUMBER but was BEGIN_OBJECT"); newer builds
+                        // upgrade numbers to objects on load, so number is safe both ways.
+                        so.put("frame_rate_target", -1);
                     }
                     writeString(dynCfg, root.toString(2));
                 }

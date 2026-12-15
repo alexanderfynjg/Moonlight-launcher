@@ -150,6 +150,11 @@ const bridge = {
     deployMinevexPack: (profileId: string) =>
       invoke<{ installed: string[]; skipped: string[] }>('mods_deploy_minevex_pack', { profileId }),
   },
+  ai: {
+    // Pet chat via Rust backend (webview fetch proved unreliable in Tauri:
+    // CORS/Cloudflare browser checks rejected it, leaving only generic fallbacks).
+    assistant: (message: string) => invoke<string>('ai_assistant', { message }),
+  },
   optimization: {
     applyPreset: (profileId: string, presetId: OptimizationPresetId, installMods: boolean) =>
       invoke<{ appliedSettings: number; installedMods: string[]; skippedMods: string[]; warnings: string[] }>('opt_apply_preset', {
