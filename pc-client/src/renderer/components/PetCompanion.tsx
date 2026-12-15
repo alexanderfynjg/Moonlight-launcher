@@ -566,12 +566,12 @@ export default function PetCompanion() {
       showBubble(greetingReply(), 4500)
       return
     }
-    showBubble('...', 16000)
+    showBubble('...', 30000)
     doJump()
     let reply: string | null = null
     try {
       const ctrl = new AbortController()
-      const timer = window.setTimeout(() => ctrl.abort(), 12000)
+      const timer = window.setTimeout(() => ctrl.abort(), 25000)
       const res = await fetch('https://minevex.site/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

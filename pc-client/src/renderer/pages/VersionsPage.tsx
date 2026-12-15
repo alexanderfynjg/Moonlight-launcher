@@ -264,7 +264,7 @@ export default function VersionsPage({
                 />
                 <div className="absolute inset-x-3 top-3 flex items-center justify-between">
                   <span className="rounded-full border border-white/[0.14] bg-[#09090B]/70 px-2.5 py-1 text-[10.5px] font-bold text-[#FAFAFA] backdrop-blur-md">
-                    {is263 ? 'Latest' : v.id === '1.21.1' ? 'Best FPS' : 'Recommended'}
+                    {is263 ? 'More FPS' : v.id === '1.21.1' ? 'Optimized' : 'Recommended'}
                   </span>
                   {isActive ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-[#7C3AED]/85 px-2.5 py-1 text-[10.5px] font-bold text-white">

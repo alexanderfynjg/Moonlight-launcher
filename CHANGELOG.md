@@ -1,15 +1,13 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC Beta - v1.0.89-beta (2026-12-15)
-- **Fixed (1.21.1 Gate):** 1.21.1 was detected as a disabled version on PC because the renderer gate omitted it while the Rust backend already supported it; the gate now matches (26.3, 1.21.11, 1.21.1).
-- **Fixed (Vexo Chat):** the speech bubble lifted above the chat panel instead of rendering over the input, and the AI endpoint gained CORS preflight/headers so PC chat gets real replies instead of the generic fallback.
-- **Added (Per-Account Skin Sync):** all accounts' skin overrides are synced into the profile at launch (config/minevex-skins.json + minevex-skin-cache), so in-game switcher heads match the Accounts page / skin viewer precedence.
+## Windows PC Beta - v1.0.90-beta (2026-12-15)
+- **Fixed (Vexo Replies):** the worker CSRF guard 403-blocked the Tauri webview origin, so PC pet AI calls never reached the assistant even with CORS open; Tauri origins are now allowlisted and the AI timeout was raised.
+- **Added (Discord Top Bar):** Join Discord sits at the top beside the account capsule.
 
-## Android Beta - v2.2.158-beta (2026-12-15)
-- **Fixed (Black Screen on Return):** returning from Home/Back rebinds the native game surface exactly once (destroyed-surface full rebind / kept-surface resize kick) instead of a black viewport with visible controls.
-- **Fixed (Account Switcher 1.21.1):** heads and names are visible again (1.21.1 renderBackground no longer paints over custom rows); rows show each account's synced skin head and highlight the active account, matching the PC Accounts page.
-- **Added (Best FPS):** 1.21.1 version card badged "Best FPS" (1.21.11 stays "Recommended").
-- **Improved (Pet Settings):** one PC-identical glass card with inline name input and live chat preview (no popup); pet Talk is an in-box panel like PC.
+## Android Beta - v2.2.159-beta (2026-12-15)
+- **Fixed (Vulkan on Mali):** real GL_RENDERER GPU probe replaces the unreliable /vendor file stat, so Vulkan renderer mods now actually auto-disable on Mali (e.g. Mali-G57 / Vulkan 1.1 without VK_KHR_dynamic_rendering) instead of crashing with "Failed to find a suitable GPU"; the game continues on MobileGlues.
+- **Improved (Discord):** Join Discord moved into the top bar beside the account capsule.
+- Includes the v2.2.158-beta fixes: black-screen resume surface rebind, in-game switcher heads/names + per-account skin sync, Best FPS badge, PC-parity pet glass card.
 
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.

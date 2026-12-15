@@ -922,6 +922,26 @@ public final class MainActivity extends Activity {
         brandAccPill.addView(accGroup);
         bar.addView(brandAccPill);
 
+        // Discord join pill in the TOP BAR, right beside the account capsule
+        // (moved out of the Home hero stage where it floated over the scene).
+        LinearLayout discordPill = new LinearLayout(this);
+        discordPill.setOrientation(LinearLayout.HORIZONTAL);
+        discordPill.setGravity(Gravity.CENTER_VERTICAL);
+        discordPill.setBackground(UiKit.rounded(this, 0xFF5865F2, 0xFF5865F2, 999));
+        discordPill.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 5), UiKit.dp(this, 13), UiKit.dp(this, 5));
+        ImageView discordIc = new ImageView(this);
+        discordIc.setImageResource(R.drawable.ic_discord);
+        LinearLayout.LayoutParams diLp = new LinearLayout.LayoutParams(UiKit.dp(this, 16), UiKit.dp(this, 16));
+        diLp.rightMargin = UiKit.dp(this, 6);
+        discordPill.addView(discordIc, diLp);
+        discordPill.addView(makeText("Join Discord", 10.5f, 0xFFFFFFFF, true));
+        UiKit.attachSpringTouch(discordPill);
+        discordPill.setOnClickListener(new OpenDiscordClickListener(this));
+        LinearLayout.LayoutParams discBarLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        discBarLp.leftMargin = UiKit.dp(this, 8);
+        bar.addView(discordPill, discBarLp);
+
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         // Right: Unified Compact Frosted-Obsidian Tools Capsule (Rec + Icon-Only Quick Tools)
@@ -1331,25 +1351,7 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ));
 
-        // Discord join pill pinned to the TOP of Home (real Discord mark; opens the invite)
-        LinearLayout discordPill = new LinearLayout(this);
-        discordPill.setOrientation(LinearLayout.HORIZONTAL);
-        discordPill.setGravity(Gravity.CENTER_VERTICAL);
-        discordPill.setBackground(UiKit.rounded(this, 0xFF5865F2, 0xFF5865F2, 999));
-        discordPill.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 6), UiKit.dp(this, 14), UiKit.dp(this, 6));
-        ImageView discordIc = new ImageView(this);
-        discordIc.setImageResource(R.drawable.ic_discord);
-        LinearLayout.LayoutParams diLp = new LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18));
-        diLp.rightMargin = UiKit.dp(this, 7);
-        discordPill.addView(discordIc, diLp);
-        discordPill.addView(makeText("Join our Discord", 10.5f, 0xFFFFFFFF, true));
-        UiKit.attachSpringTouch(discordPill);
-        discordPill.setOnClickListener(new OpenDiscordClickListener(this));
-        FrameLayout.LayoutParams discLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        discLp.leftMargin = UiKit.dp(this, 80);
-        discLp.topMargin = UiKit.dp(this, 8);
-        stage.addView(discordPill, discLp);
+        // (Discord pill now lives in the global top bar beside the account capsule.)
 
         // Ultra-Clean Lower-Left Hero (padded right of the left glass dock so profile title is never covered)
         LinearLayout focal = new LinearLayout(this);

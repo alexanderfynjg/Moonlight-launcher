@@ -544,7 +544,10 @@ public final class JREUtils {
             // GPU family from vendor EGL presence (no GL context exists yet at env setup).
             boolean isAdreno = new File("/vendor/lib64/egl/libEGL_adreno.so").exists()
                     || (Build.HARDWARE != null && Build.HARDWARE.toLowerCase(java.util.Locale.US).contains("qcom"));
-            boolean isMali = new File("/vendor/lib64/egl/libEGL_mali.so").exists();
+            // Real GL_RENDERER probe (GpuProbe): the /vendor file stat alone returns
+            // false on devices where SELinux denies it, letting Zink/VulkanMod
+            // paths engage on Mali GPUs that cannot support them.
+            boolean isMali = site.minevex.launcher.GpuProbe.isMaliGpu();
             File turnipLib = isAdreno ? new File(nativeLibDir, "libvulkan_freedreno.so") : null;
             boolean canUseTurnip = turnipLib != null && turnipLib.isFile();
             // Mali + OSMesa Zink crashes/hangs on many devices (upstream dropped OSMesa

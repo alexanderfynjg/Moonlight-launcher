@@ -2420,6 +2420,41 @@ public final class MinecraftInstaller {
             File cfgDir = new File(profileDir, "config");
             if (!cfgDir.exists()) cfgDir.mkdirs();
 
+            // Dynamic FPS (third-party mod): default every power state's target
+            // frame rate to Unlimited (-1 = NO_FRAME_RATE_LIMIT upstream) so no
+            // manual setup is needed. Merged into any existing config; only
+            // written when the mod jar is present. Mirrors PC apply_hardware_fps_configs.
+            try {
+                File dynModsDir = new File(profileDir, "mods");
+                boolean hasDynFps = false;
+                File[] mf = dynModsDir.listFiles();
+                if (mf != null) {
+                    for (File f : mf) {
+                        String n = f.getName().toLowerCase(Locale.US);
+                        if (n.endsWith(".jar") && (n.contains("dynamic-fps") || n.contains("dynamicfps"))) { hasDynFps = true; break; }
+                    }
+                }
+                if (hasDynFps) {
+                    File dynCfg = new File(cfgDir, "dynamic_fps.json");
+                    org.json.JSONObject root = new org.json.JSONObject();
+                    if (dynCfg.isFile()) {
+                        try { root = new org.json.JSONObject(readFileString(dynCfg)); } catch (Throwable ignored) { root = new org.json.JSONObject(); }
+                    }
+                    org.json.JSONObject states = root.optJSONObject("states");
+                    if (states == null) { states = new org.json.JSONObject(); root.put("states", states); }
+                    String[] dynStates = {"focused", "hovered", "unfocused", "occluded", "invisible", "unplugged", "critical", "abandoned"};
+                    for (String st : dynStates) {
+                        org.json.JSONObject so = states.optJSONObject(st);
+                        if (so == null) { so = new org.json.JSONObject(); states.put(st, so); }
+                        org.json.JSONObject frt = new org.json.JSONObject();
+                        frt.put("value", -1);
+                        frt.put("inherit", "focused".equals(st));
+                        so.put("frame_rate_target", frt);
+                    }
+                    writeString(dynCfg, root.toString(2));
+                }
+            } catch (Throwable ignored) {}
+
             File ifCfg = new File(cfgDir, "immediatelyfast.json");
             if (!ifCfg.exists() || applyPresetV5) {
                 // Disable font_atlas_resizing & hud_batching on MobileGlues to prevent GPU pipeline freezes

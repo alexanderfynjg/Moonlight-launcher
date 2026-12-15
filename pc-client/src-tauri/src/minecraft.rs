@@ -1579,6 +1579,44 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
         );
     }
 
+    // 6b. Dynamic FPS (third-party mod): default every power state's target frame
+    //     rate to Unlimited (-1 = NO_FRAME_RATE_LIMIT in upstream FrameRateTarget)
+    //     so focused/hovered play is never capped by the mod's 60 FPS defaults —
+    //     no manual setup needed. Merged into any existing config (other fields
+    //     preserved); only written when the mod jar is actually present.
+    {
+        let mods_dir = Path::new(&profile.game_dir).join("mods");
+        let has_dyn_fps = fs::read_dir(&mods_dir)
+            .map(|rd| {
+                rd.flatten().any(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    n.ends_with(".jar") && (n.contains("dynamic-fps") || n.contains("dynamicfps"))
+                })
+            })
+            .unwrap_or(false);
+        if has_dyn_fps {
+            let dyn_path = cfg_dir.join("dynamic_fps.json");
+            let mut root = fs::read_to_string(&dyn_path)
+                .ok()
+                .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+                .filter(|v| v.is_object())
+                .unwrap_or_else(|| serde_json::json!({}));
+            if !root["states"].is_object() {
+                root["states"] = serde_json::json!({});
+            }
+            for state in ["focused", "hovered", "unfocused", "occluded", "invisible", "unplugged", "critical", "abandoned"] {
+                if !root["states"][state].is_object() {
+                    root["states"][state] = serde_json::json!({});
+                }
+                root["states"][state]["frame_rate_target"] = serde_json::json!({
+                    "value": -1,
+                    "inherit": state == "focused"
+                });
+            }
+            let _ = fs::write(&dyn_path, serde_json::to_string_pretty(&root).unwrap_or_default());
+        }
+    }
+
     // 7. ModMenu: make the "Mods" button clearly visible on both Title Screen & Pause Menu
     //    (ModMenu 21.x on MC 26.3 defaults to a tiny "icon" button).
     let modmenu_path = cfg_dir.join("modmenu.json");

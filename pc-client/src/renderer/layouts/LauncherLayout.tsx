@@ -32,6 +32,7 @@ import minevexLogo from '../assets/minevex-logo.png'
 import minevexHeroBg from '../assets/minevex-hero-bg.jpg'
 import { ScreenRecorderController } from '../components/ScreenRecorder'
 import PetCompanion from '../components/PetCompanion'
+import DiscordIcon from '../components/DiscordIcon'
 
 export type NavId = 'home' | 'play' | 'versions' | 'mods' | 'skins' | 'imports' | 'hud' | 'accounts' | 'settings'
 
@@ -355,6 +356,17 @@ export default function LauncherLayout({
                 </div>
               )}
             </div>
+
+            {/* Join Discord — top bar, right beside the account capsule */}
+            <button
+              type="button"
+              onClick={() => void mvx().window.openExternal('https://discord.gg/tAKNvErDND')}
+              title="Join our Discord"
+              className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#5865F2] px-4 text-[12px] font-bold text-white shadow-[0_10px_32px_rgba(88,101,242,0.35)] transition hover:brightness-110"
+            >
+              <DiscordIcon size={16} />
+              <span>Join Discord</span>
+            </button>
 
             {downloads.length > 0 && (
               <div ref={downloadsRef} className="relative">

@@ -32,15 +32,15 @@ final class ModPreflight {
     };
 
     /**
-     * Mali GPUs (vendor EGL driver present) report only Vulkan 1.1 on many
-     * devices and do not expose VK_KHR_dynamic_rendering, which VulkanMod
-     * requires to pick a physical device. Same vendor-EGL probe JREUtils
-     * uses to keep the Zink path off Mali.
+     * Mali GPUs report only Vulkan 1.1 on many devices and do not expose
+     * VK_KHR_dynamic_rendering, which VulkanMod requires to pick a physical
+     * device. Detection now goes through GpuProbe (real GL_RENDERER string via
+     * EGL, with the vendor-file and MediaTek-board fallbacks): the old
+     * file-only probe returned false on devices where SELinux denies the stat,
+     * leaving VulkanMod enabled to crash with "Failed to find a suitable GPU".
      */
     static boolean isMaliDevice() {
-        return new File("/vendor/lib64/egl/libEGL_mali.so").exists()
-                || new File("/vendor/lib/egl/libEGL_mali.so").exists()
-                || new File("/system/lib64/egl/libEGL_mali.so").exists();
+        return GpuProbe.isMaliGpu();
     }
 
     static String ignoreKey(String id) {
