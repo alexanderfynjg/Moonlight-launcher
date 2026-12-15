@@ -293,7 +293,7 @@ public class MinevexHudConfig {
 
     private void sync(String id, boolean enabled) {
         HudModule m = modules.get(id);
-        if (m != null && enabled) m.enabled = true;
+        if (m != null) m.enabled = enabled;
     }
 
     public void setModuleEnabled(String id, boolean enabled) {
@@ -325,7 +325,7 @@ public class MinevexHudConfig {
             // Older configs may predate the coordinates module. Make sure it exists so
             // the tools card can toggle it; a saved enabled state is read back below.
             if (!modules.containsKey("coords")) {
-                add("coords", "Coordinates", true, 1.5f, 22.0f, 0xFFF8FAFC);
+                add("coords", "Coordinates", false, 1.5f, 22.0f, 0xFFF8FAFC);
             }
             if (root.has("modules") && root.get("modules").isJsonArray()) {
                 JsonArray arr = root.getAsJsonArray("modules");

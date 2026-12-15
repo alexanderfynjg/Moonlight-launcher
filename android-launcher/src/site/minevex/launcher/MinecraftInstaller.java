@@ -1316,6 +1316,13 @@ public final class MinecraftInstaller {
         }
         // A truncated shader zip can crash Iris during resource reload, so quarantine corrupt packs.
         sanitizeShaderpacks(store.getContext(), profileDir);
+        // Skin sync (every launch): write the ACTIVE account's own skin override into this
+        // profile, tagged with its username, so single-player and multiplayer show the
+        // skin of the account actually launching — not a previous account's.
+        try {
+            SkinViewer3DView.syncProfileSkinMeta(store.getContext(), profileDir,
+                    store.getActiveAccount().username);
+        } catch (Throwable ignored) {}
 
         // Auto-retire previously synced ImmediatelyFast JARs once on MobileGlues (fixes custom-prefix & chat screen freezes)
         File ifCleanMarker = new File(profileDir, ".mvx_if_mobile_clean_v1");

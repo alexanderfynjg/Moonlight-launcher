@@ -47,12 +47,13 @@ public final class PetCompanion {
     private static final String PREFS = "minevex_pet_v1";
     private static final int BOX_W_DP = 184;
     private static final int BOX_H_DP = 196;
-    private static final int FOX_DP = 104;
+    private static final int FOX_DP = 40;
     private static final int MOOD_HAPPY = 0;
     private static final int MOOD_EXCITED = 1;
     private static final int MOOD_SLEEPY = 2;
     private static final int MOOD_HUNGRY = 3;
     private static PetCompanion current;
+    private static View playAnchor;
 
     private final Activity act;
     private final FrameLayout root;
@@ -97,13 +98,47 @@ public final class PetCompanion {
         this.lastDecayMs = prefs.getLong("last_decay_ms", System.currentTimeMillis());
     }
 
+    /** The pet only appears when the user opts in (Settings, default OFF). */
     public static PetCompanion attach(Activity act, FrameLayout root) {
         if (act == null || root == null) return null;
         if (current != null) return current;
+        if (!act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getBoolean("enabled", false)) return null;
         PetCompanion pet = new PetCompanion(act, root);
         current = pet;
         pet.build();
         return pet;
+    }
+
+    /** Removes the pet from the launcher (Settings toggle OFF). */
+    public static void detach() {
+        PetCompanion pet = current;
+        if (pet == null) return;
+        current = null;
+        if (pet.idleTask != null) pet.handler.removeCallbacks(pet.idleTask);
+        if (pet.wanderTask != null) pet.handler.removeCallbacks(pet.wanderTask);
+        if (pet.hideBubbleTask != null) pet.handler.removeCallbacks(pet.hideBubbleTask);
+        pet.stopWalkAndFling();
+        if (pet.bobAnimator != null) pet.bobAnimator.cancel();
+        if (pet.box != null && pet.box.getParent() == pet.root) pet.root.removeView(pet.box);
+    }
+
+    /** Lets the pet walk over and hop onto the PLAY button now and then. */
+    public static void setPlayAnchor(View anchor) {
+        playAnchor = anchor;
+    }
+
+    public static final int REQ_MIC = 9218;
+
+    /** After the mic-permission prompt: granted -> open the listener right away. */
+    public static void handleMicPermissionResult(int requestCode, int[] grantResults) {
+        if (requestCode != REQ_MIC || current == null) return;
+        boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+            current.launchRecognizer();
+        } else {
+            current.showBubble("No microphone permission — type to me instead!", 4500);
+        }
     }
 
     /** Forwards the system speech-recognition result. Returns true if consumed. */
@@ -143,7 +178,7 @@ public final class PetCompanion {
         fox = new ImageView(act);
         fox.setImageResource(R.drawable.fox_pet);
         fox.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        fox.setContentDescription("Vexy, your Minevex AI pet. Tap to talk, drag or throw me anywhere, long-press for food and care.");
+        fox.setContentDescription(petName() + ", your Minevex AI pet. Tap to talk, drag or throw me anywhere, long-press for food and care.");
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 UiKit.dp(act, BOX_W_DP), UiKit.dp(act, FOX_DP), Gravity.BOTTOM | Gravity.END);
         box.addView(fox, flp);
@@ -225,7 +260,7 @@ public final class PetCompanion {
                 startBob();
                 if (!prefs.getBoolean("greeted_v1", false)) {
                     prefs.edit().putBoolean("greeted_v1", true).apply();
-                    showBubble("Hi! I'm Vexy, your Minevex AI pet! Drag or throw me anywhere, tap me to talk, hold me for snacks.", 5600);
+                    showBubble("Hi! I'm " + petName() + ", your Minevex AI pet! Drag or throw me anywhere, tap me to talk, hold me for snacks.", 5600);
                 }
                 scheduleIdle();
                 scheduleWander(9000);
@@ -303,12 +338,38 @@ public final class PetCompanion {
             @Override public void run() {
                 if (act == null || act.isFinishing() || box == null || !box.isAttachedToWindow()) return;
                 if (!dragging && !flinging && !walking && root.getWidth() > 0) {
-                    float maxX = Math.max(0f, root.getWidth() - box.getWidth() - UiKit.dp(act, 8));
-                    float maxY = Math.max(0f, root.getHeight() - box.getHeight() - UiKit.dp(act, 8));
-                    float tx = UiKit.dp(act, 8) + rnd.nextFloat() * Math.max(1f, maxX);
-                    float ty = UiKit.dp(act, 8) + rnd.nextFloat() * Math.max(1f, maxY);
+                    if (rnd.nextFloat() < 0.15f) {
+                        // Sit and look around like a real pet instead of walking.
+                        jump();
+                        if (rnd.nextFloat() < 0.5f) showBubble(pick(IDLE_LINES), 3000);
+                        scheduleWander(7000 + rnd.nextInt(7000));
+                        return;
+                    }
+                    float tx;
+                    float ty;
+                    boolean toPlay = false;
+                    View anchor = playAnchor;
+                    if (anchor != null && anchor.isAttachedToWindow() && anchor.getVisibility() == View.VISIBLE
+                            && anchor.getWidth() > 0 && rnd.nextFloat() < 0.30f) {
+                        // Walk over and hop up onto the PLAY button, then jump with joy.
+                        int[] aloc = new int[2];
+                        anchor.getLocationInWindow(aloc);
+                        int[] rloc = new int[2];
+                        root.getLocationInWindow(rloc);
+                        float ax = aloc[0] - rloc[0];
+                        float ay = aloc[1] - rloc[1];
+                        float foxHPx = UiKit.dp(act, FOX_DP);
+                        tx = clampX(ax + anchor.getWidth() / 2f - box.getWidth() / 2f);
+                        ty = clampY(ay + UiKit.dp(act, 10) - foxHPx);
+                        toPlay = true;
+                    } else {
+                        float maxX = Math.max(0f, root.getWidth() - box.getWidth() - UiKit.dp(act, 8));
+                        float maxY = Math.max(0f, root.getHeight() - box.getHeight() - UiKit.dp(act, 8));
+                        tx = UiKit.dp(act, 8) + rnd.nextFloat() * Math.max(1f, maxX);
+                        ty = UiKit.dp(act, 8) + rnd.nextFloat() * Math.max(1f, maxY);
+                    }
                     float dist = (float) Math.hypot(tx - box.getTranslationX(), ty - box.getTranslationY());
-                    if (dist > UiKit.dp(act, 110)) walkTo(tx, ty, dist);
+                    if (dist > UiKit.dp(act, 110) || toPlay) walkTo(tx, ty, dist, toPlay);
                 }
                 scheduleWander(7000 + rnd.nextInt(7000));
             }
@@ -316,13 +377,14 @@ public final class PetCompanion {
         handler.postDelayed(wanderTask, delayMs);
     }
 
-    private void walkTo(final float tx, final float ty, float distPx) {
+    private void walkTo(final float tx, final float ty, float distPx, final boolean toPlay) {
         final float sx = box.getTranslationX();
         final float sy = box.getTranslationY();
         float speed = mood == MOOD_HUNGRY ? 0.11f : mood == MOOD_SLEEPY ? 0.09f : 0.20f; // px per ms
         long duration = Math.max(450L, (long) (distPx / speed));
         final float hop = Math.min(UiKit.dp(act, 42), distPx * 0.10f);
         walking = true;
+        if (bobAnimator != null) bobAnimator.cancel();
         walkAnimator = ValueAnimator.ofFloat(0f, 1f);
         walkAnimator.setDuration(duration);
         walkAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -333,6 +395,9 @@ public final class PetCompanion {
                 box.setTranslationX(sx + (tx - sx) * t);
                 box.setTranslationY(sy + (ty - sy) * t - (float) Math.sin(Math.PI * t) * hop);
                 fox.setRotation((float) Math.sin(t * Math.PI * 6) * 4f);
+                // Little stepping bob while walking (replaces idle bob until arrival).
+                float stepCycle = distPx / Math.max(1f, UiKit.dp(act, 18));
+                fox.setTranslationY(-Math.abs((float) Math.sin(t * stepCycle * Math.PI)) * UiKit.dp(act, 2));
             }
         });
         walkAnimator.addListener(new AnimatorListenerAdapter() {
@@ -341,16 +406,23 @@ public final class PetCompanion {
                 if (box != null) {
                     box.setTranslationX(tx);
                     box.setTranslationY(ty);
-                    if (fox != null) fox.setRotation(0f);
+                    if (fox != null) { fox.setRotation(0f); fox.setTranslationY(0f); }
+                    startBob();
                     savePos();
                     applyDecay();
                     refreshMood(false);
-                    if (rnd.nextFloat() < 0.35f) jump();
+                    if (toPlay) {
+                        jump();
+                        setMood(MOOD_EXCITED, 3000);
+                        setTimeoutRefreshMood(3500);
+                        showBubble("Ready when you are — tap PLAY!", 3200);
+                    } else if (rnd.nextFloat() < 0.35f) jump();
                 }
             }
             @Override public void onAnimationCancel(Animator a) {
                 walking = false;
-                if (fox != null) fox.setRotation(0f);
+                if (fox != null) { fox.setRotation(0f); fox.setTranslationY(0f); }
+                startBob();
             }
         });
         walkAnimator.start();
@@ -401,6 +473,20 @@ public final class PetCompanion {
 
     private void saveState() {
         prefs.edit().putInt("hunger", hunger).putLong("last_decay_ms", lastDecayMs).apply();
+    }
+
+    /** Display name in Settings (default "Vexo"), editable by the user. */
+    private String petName() {
+        String n = prefs.getString("pet_name", "Vexo");
+        return n != null && n.trim().length() > 0 ? n.trim() : "Vexo";
+    }
+
+    /** Re-reads the Settings name into live UI strings after a rename. */
+    public static void refreshName() {
+        if (current != null && current.fox != null) {
+            current.fox.setContentDescription(current.petName()
+                    + ", your Minevex AI pet. Tap to talk, drag or throw me anywhere, long-press for food and care.");
+        }
     }
 
     private void setMood(int newMood, long forMs) {
@@ -530,9 +616,9 @@ public final class PetCompanion {
         refreshMood(false);
         PopupMenu menu = new PopupMenu(act, fox);
         menu.getMenu().add(0, 1, 0, "Feed  (hunger " + hunger + "%)");
-        menu.getMenu().add(0, 2, 0, "Pet Vexy");
-        menu.getMenu().add(0, 3, 0, "Talk to Vexy — type (AI)");
-        menu.getMenu().add(0, 4, 0, "Talk to Vexy — voice (AI)");
+        menu.getMenu().add(0, 2, 0, "Pet " + petName());
+        menu.getMenu().add(0, 3, 0, "Talk to " + petName() + " — type (AI)");
+        menu.getMenu().add(0, 4, 0, "Talk to " + petName() + " — voice (AI)");
         menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                 if (item.getItemId() == 1) feed();
@@ -602,11 +688,23 @@ public final class PetCompanion {
     // ---------- voice input (system recognizer; reply stays a text bubble) ----------
 
     private void startVoice() {
+        // Ask for the microphone right away so the pet can actually hear the user.
+        if (android.os.Build.VERSION.SDK_INT >= 23
+                && act.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            showBubble("I need microphone permission to hear you...", 3500);
+            act.requestPermissions(new String[] { android.Manifest.permission.RECORD_AUDIO }, REQ_MIC);
+            return;
+        }
+        launchRecognizer();
+    }
+
+    private void launchRecognizer() {
         try {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to Vexy...");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to " + petName() + "...");
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             showBubble("Listening...", 3000);
             act.startActivityForResult(intent, REQ_VOICE);
@@ -619,10 +717,10 @@ public final class PetCompanion {
 
     private void talkDialog() {
         android.widget.EditText input = new android.widget.EditText(act);
-        input.setHint("Ask Vexy anything...");
+        input.setHint("Ask " + petName() + " anything...");
         input.setSingleLine(true);
         final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
-                .setTitle("Talk to Vexy (AI Pet)")
+                .setTitle("Talk to " + petName() + " (AI Pet)")
                 .setView(input)
                 .setPositiveButton("Send", null)
                 .setNeutralButton("Voice", null)
@@ -674,7 +772,7 @@ public final class PetCompanion {
 
     /** Calls the Minevex AI assistant endpoint (keys stay server-side). Returns null on any failure. */
     private String fetchAiReply(String userText) throws Exception {
-        String persona = "You are Vexy, a cute pixel fox pet living inside the Minevex Android launcher app. "
+        String persona = "You are " + petName() + ", a cute pixel fox pet living inside the Minevex Android launcher app. "
                 + "Reply in 1-2 short friendly sentences as a plain text chat message (you are text-only, never voice). "
                 + "Player says: " + userText;
         JSONObject body = new JSONObject();
@@ -711,7 +809,7 @@ public final class PetCompanion {
             return greetingLine();
         }
         if (q.contains("who are you") || q.contains("your name")) {
-            return "I'm Vexy — your Minevex AI pet fox. I float, I snack, I cheer you on.";
+            return "I'm " + petName() + " — your Minevex AI pet fox. I float, I snack, I cheer you on.";
         }
         if (q.contains("play") || q.contains("game") || q.contains("minecraft")) {
             return "Hit the big PLAY button and let's go! Pick a profile you love first.";

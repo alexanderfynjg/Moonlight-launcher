@@ -423,7 +423,10 @@ fn profiles_save_skin(
     } else {
         None
     };
-    minecraft::sync_skin_to_profile(&p, &skin_name, skin_png.as_deref())
+    let skin_username = db.get_kv("active_account_id")
+        .and_then(|aid| db.list_accounts().into_iter().find(|a| a.id == aid).map(|a| a.username))
+        .unwrap_or_default();
+    minecraft::sync_skin_to_profile(&p, &skin_username, &skin_name, skin_png.as_deref())
 }
 
 #[tauri::command]
@@ -597,6 +600,9 @@ async fn launcher_play(app: AppHandle, db: State<'_, AppDb>, launcher: State<'_,
     let acc = db.list_accounts().into_iter().find(|a| a.id == active_acc).ok_or("Active account not found.")?;
     let settings = db.get_settings();
     let root = settings.minecraft_root_dir;
+    // Skin sync: tag the profile's skin metadata with the launching account so SP/MP
+    // wear this account's skin, never a previous account's uploaded PNG/name override.
+    minecraft::retag_skin_metadata(&p, &acc.username);
     p.last_played_at = Some(Utc::now().to_rfc3339());
     let _ = db.upsert_profile(&p);
     minecraft::launch_minecraft(app, launcher.inner().clone(), root, p, acc, server_address).await

@@ -353,7 +353,9 @@ public final class MainActivity extends Activity {
         buildFloatingUpdateCard();
         setContentView(appOverlayRoot);
         // Minevex AI pet fox floats over the launcher (draggable, feedable, chatty).
+        // Disabled by default — PetCompanion.attach() checks the Settings opt-in.
         PetCompanion.attach(this, appOverlayRoot);
+        PetCompanion.setPlayAnchor(homePlayBtn);
         // Clear stale safeMode from earlier native renderer failures so optimization mods sync cleanly on 1.21.1/1.21.11/26.3.
         android.content.SharedPreferences initSp = getSharedPreferences("minevex_init_flags", MODE_PRIVATE);
         if (!initSp.getBoolean("clear_stale_safemode_v1", false)) {
@@ -1292,6 +1294,26 @@ public final class MainActivity extends Activity {
         stage.addView(bottomHeroRow, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ));
+
+        // Discord join pill pinned to the TOP of Home (real Discord mark; opens the invite)
+        LinearLayout discordPill = new LinearLayout(this);
+        discordPill.setOrientation(LinearLayout.HORIZONTAL);
+        discordPill.setGravity(Gravity.CENTER_VERTICAL);
+        discordPill.setBackground(UiKit.rounded(this, 0xFF5865F2, 0xFF5865F2, 999));
+        discordPill.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 6), UiKit.dp(this, 14), UiKit.dp(this, 6));
+        ImageView discordIc = new ImageView(this);
+        discordIc.setImageResource(R.drawable.ic_discord);
+        LinearLayout.LayoutParams diLp = new LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18));
+        diLp.rightMargin = UiKit.dp(this, 7);
+        discordPill.addView(discordIc, diLp);
+        discordPill.addView(makeText("Join our Discord", 10.5f, 0xFFFFFFFF, true));
+        UiKit.attachSpringTouch(discordPill);
+        discordPill.setOnClickListener(new OpenDiscordClickListener(this));
+        FrameLayout.LayoutParams discLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        discLp.leftMargin = UiKit.dp(this, 80);
+        discLp.topMargin = UiKit.dp(this, 8);
+        stage.addView(discordPill, discLp);
 
         // Ultra-Clean Lower-Left Hero (padded right of the left glass dock so profile title is never covered)
         LinearLayout focal = new LinearLayout(this);
@@ -4137,6 +4159,65 @@ public final class MainActivity extends Activity {
                 }));
 
         col.addView(makePcToggleRow(
+                "pet",
+                "AI Pet Fox (Vexo) · BETA",
+                "Off by default. Turn on to show your pet companion over the launcher — she walks around, jumps onto PLAY, gets hungry, and chats by text or voice.",
+                store.isPetEnabled(),
+                new UiKit.PillToggleView.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(UiKit.PillToggleView view, boolean checked) {
+                        store.setPetEnabled(checked);
+                        if (checked) {
+                            PetCompanion.attach(MainActivity.this, appOverlayRoot);
+                            toast("Your pet is awake! Long-press for food and chat.");
+                        } else {
+                            PetCompanion.detach();
+                            toast("Pet tucked away. Turn this on anytime to bring her back.");
+                        }
+                    }
+                }));
+
+        // Pet rename row (name is used in her bubbles, menus, and AI persona).
+        {
+            LinearLayout renameRow = new LinearLayout(this);
+            renameRow.setOrientation(LinearLayout.HORIZONTAL);
+            renameRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView renameLabel = makeText("Pet name", 11f, UiKit.TEXT, true);
+            renameRow.addView(renameLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView renameBtn = makeCompactButton("Rename", false);
+            renameBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
+                    String cur = getSharedPreferences("minevex_pet_v1", MODE_PRIVATE).getString("pet_name", "Vexo");
+                    input.setText(cur != null ? cur : "Vexo");
+                    input.setSingleLine(true);
+                    input.setSelection(input.getText().length());
+                    new android.app.AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Rename your pet")
+                            .setView(input)
+                            .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, int w) {
+                                    String nm = input.getText().toString().trim();
+                                    if (nm.length() > 16) nm = nm.substring(0, 16);
+                                    if (nm.isEmpty()) nm = "Vexo";
+                                    getSharedPreferences("minevex_pet_v1", MODE_PRIVATE)
+                                            .edit().putString("pet_name", nm).apply();
+                                    PetCompanion.refreshName();
+                                    toast("Your pet is now called " + nm + "!");
+                                }
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                }
+            });
+            renameRow.addView(renameBtn);
+            LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rrLp.topMargin = UiKit.dp(this, 6);
+            rrLp.bottomMargin = UiKit.dp(this, 4);
+            col.addView(renameRow, rrLp);
+        }
+
+        col.addView(makePcToggleRow(
                 "sliders",
                 "Capture-Friendly Surface (TextureView)",
                 "Off by default. Only needed for screen recording & TikTok Live - turning it on can cap FPS to 60.",
@@ -4907,6 +4988,12 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        PetCompanion.handleMicPermissionResult(requestCode, grantResults);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (PetCompanion.handleVoiceResult(requestCode, resultCode, data)) return;
@@ -5325,30 +5412,9 @@ public final class MainActivity extends Activity {
     }
 
     private void syncCustomSkinMetaToProfile(String skinName, String customPngPath) {
-        try {
-            File cfgDir = new File(store.getProfileDir(store.getActiveProfile()), "config");
-            if (!cfgDir.exists()) cfgDir.mkdirs();
-            File profileSkin = new File(cfgDir, "minevex-custom-skin.png");
-            String savedSkinPath = "";
-            if (customPngPath != null && !customPngPath.trim().isEmpty()) {
-                File source = new File(customPngPath);
-                if (!source.getCanonicalPath().equals(profileSkin.getCanonicalPath())) {
-                    java.nio.file.Files.copy(source.toPath(), profileSkin.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
-                savedSkinPath = profileSkin.getName();
-            } else if (profileSkin.exists()) {
-                profileSkin.delete();
-            }
-            org.json.JSONObject obj = new org.json.JSONObject();
-            obj.put("skinName", skinName == null ? "" : skinName);
-            obj.put("customSkinPath", savedSkinPath);
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(new File(cfgDir, "minevex-skin.json"));
-            try {
-                fos.write(obj.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } finally {
-                fos.close();
-            }
-        } catch (Throwable ignored) {}
+        // Tagged with the owning username so the mod only applies it to that account.
+        SkinViewer3DView.writeProfileSkinMeta(this, store.getProfileDir(store.getActiveProfile()),
+                store.getUsername(), skinName, customPngPath);
     }
 
     void showMessageDialog(String title, String message) {
@@ -8757,7 +8823,7 @@ public final class MainActivity extends Activity {
         OpenDiscordClickListener(MainActivity act) { this.act = act; }
         @Override public void onClick(View v) {
             try {
-                act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/CXEGubDhJs")));
+                act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/tAKNvErDND")));
             } catch (Exception ignored) {
                 act.toast("Could not open Discord link");
             }

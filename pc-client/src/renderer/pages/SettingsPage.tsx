@@ -9,6 +9,7 @@ import {
   EyeOff,
   FolderOpen,
   Gamepad2,
+  PawPrint,
   RefreshCw,
   Rocket,
   Save,
@@ -331,6 +332,51 @@ export default function SettingsPage({
             checked={settings.gameFullscreen}
             onChange={v => setSettings({ ...settings, gameFullscreen: v })}
           />
+        </div>
+
+        {/* AI Pet Fox */}
+        <div className="mvx-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <div className="flex items-center gap-4">
+            <PawPrint size={18} className="shrink-0 text-[#94A3B8]" />
+            <div>
+              <p className="text-sm font-medium text-white">
+                AI Pet Fox ({settings.petName?.trim() || 'Vexo'}){' '}
+                <span className="ml-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 align-middle font-mono text-[10px] font-semibold text-amber-400">
+                  BETA
+                </span>
+              </p>
+              <p className="mt-0.5 text-xs text-[#717A8C]">
+                Off by default. Turn on to show your pet companion over the launcher — she walks around,
+                jumps onto PLAY, gets hungry, and chats by text or voice. Rename her anytime.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              value={settings.petName ?? 'Vexo'}
+              maxLength={16}
+              onChange={e => {
+                const petName = e.target.value.slice(0, 16)
+                setSettings({ ...settings, petName })
+                try {
+                  localStorage.setItem('minevex_pet_prefs', JSON.stringify({ enabled: !!settings.petEnabled, petName: petName.trim() || 'Vexo' }))
+                } catch { /* best effort */ }
+                window.dispatchEvent(new Event('minevex-pet-settings'))
+              }}
+              placeholder="Pet name"
+              className="w-32 rounded-lg border border-white/[0.08] bg-[#0E0E11] px-3 py-1.5 text-xs text-white outline-none focus:border-[#8B5CF6]/60"
+            />
+            <PillToggle
+              checked={!!settings.petEnabled}
+              onChange={v => {
+                setSettings({ ...settings, petEnabled: v })
+                try {
+                  localStorage.setItem('minevex_pet_prefs', JSON.stringify({ enabled: v, petName: (settings.petName ?? 'Vexo').trim() || 'Vexo' }))
+                } catch { /* best effort */ }
+                window.dispatchEvent(new Event('minevex-pet-settings'))
+              }}
+            />
+          </div>
         </div>
       </section>
 

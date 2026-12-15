@@ -46,6 +46,8 @@ public final class MinevexSkinAndCosmetics {
     private static volatile Identifier loadedSkinTextureId = null;
     private static volatile long profileSkinModified = Long.MIN_VALUE;
     private static volatile String profileSkinName = "";
+    private static volatile String profileSkinAccount = "";
+    private static volatile boolean profileSkinMetaPresent = false;
 
     private static final Map<String, ClientAsset.Texture> CAPE_CACHE = new HashMap<>();
     private static final Map<String, Identifier> CAPE_ID_CACHE = new HashMap<>();
@@ -77,8 +79,12 @@ public final class MinevexSkinAndCosmetics {
 
     /** Returns a TextureAsset override for the local player's custom skin name, or null if none. */
     public static ClientAsset.Texture getCustomSkinAsset() {
+        refreshProfileSkinMeta();
+        String currentUser = currentUsername();
+        boolean overrideForCurrent = !profileSkinMetaPresent || profileSkinAccount.isEmpty()
+                || profileSkinAccount.equalsIgnoreCase(currentUser);
         File uploadedSkin = FabricLoader.getInstance().getConfigDir().resolve("minevex-custom-skin.png").toFile();
-        if (uploadedSkin.isFile() && uploadedSkin.length() > 64L) {
+        if (uploadedSkin.isFile() && uploadedSkin.length() > 64L && overrideForCurrent) {
             String target = "file:" + uploadedSkin.lastModified() + ":" + uploadedSkin.length();
             if (target.equals(activeSkinName) && loadedSkinAsset != null) return loadedSkinAsset;
             if (!target.equals(pendingSkinName)) {
@@ -118,13 +124,29 @@ public final class MinevexSkinAndCosmetics {
     }
 
     private static String selectedSkinName() {
+        refreshProfileSkinMeta();
+        if (!profileSkinMetaPresent) {
+            String configured = MinevexClientMod.CONFIG.customSkinName;
+            return configured != null ? configured : "";
+        }
+        String current = currentUsername();
+        if (!profileSkinAccount.isEmpty() && !current.isEmpty()
+                && !profileSkinAccount.equalsIgnoreCase(current)) {
+            // Override was synced for a different account: use this account's own skin.
+            return current;
+        }
+        return profileSkinName;
+    }
+
+    private static void refreshProfileSkinMeta() {
         Path metadata = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin.json");
         try {
             if (!Files.isRegularFile(metadata)) {
                 profileSkinModified = -1L;
                 profileSkinName = "";
-                String configured = MinevexClientMod.CONFIG.customSkinName;
-                return configured != null ? configured : "";
+                profileSkinAccount = "";
+                profileSkinMetaPresent = false;
+                return;
             }
             long modified = Files.getLastModifiedTime(metadata).toMillis();
             if (modified != profileSkinModified) {
@@ -133,15 +155,26 @@ public final class MinevexSkinAndCosmetics {
                         JsonObject root = JsonParser.parseString(Files.readString(metadata)).getAsJsonObject();
                         JsonElement name = root.get("skinName");
                         profileSkinName = name != null && name.isJsonPrimitive() ? name.getAsString() : "";
+                        JsonElement user = root.get("username");
+                        profileSkinAccount = user != null && user.isJsonPrimitive() ? user.getAsString() : "";
                         profileSkinModified = modified;
                     }
                 }
             }
+            profileSkinMetaPresent = true;
         } catch (Throwable ignored) {
-            String configured = MinevexClientMod.CONFIG.customSkinName;
-            return configured != null ? configured : "";
+            profileSkinMetaPresent = false;
         }
-        return profileSkinName;
+    }
+
+    private static String currentUsername() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.getUser() != null && mc.getUser().getName() != null) {
+                return mc.getUser().getName().trim();
+            }
+        } catch (Throwable ignored) {}
+        return "";
     }
 
     private static boolean isSlimSkin(NativeImage image) {

@@ -173,6 +173,9 @@ export interface LauncherSettings {
   enableTelemetry: boolean
   gameFullscreen: boolean
   allowOfflineAccounts: boolean
+  /** AI pet fox overlay (default off; opt in from Settings). */
+  petEnabled?: boolean
+  petName?: string
   accentColor: string
   microsoftClientId: string
 }

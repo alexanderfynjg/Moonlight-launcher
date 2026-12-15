@@ -151,15 +151,22 @@ public final class CrossProcessFlags {
     }
 
     private static byte[] readAll(File f) throws Exception {
-        RandomAccessFile raf = new RandomAccessFile(f, "r");
-        try {
-            long len = raf.length();
-            if (len <= 0) return new byte[0];
-            byte[] buf = new byte[(int) len];
-            raf.readFully(buf);
-            return buf;
-        } finally {
-            raf.close();
+        // One retry: the file can be atomically replaced between length() and readFully().
+        Exception last = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            RandomAccessFile raf = new RandomAccessFile(f, "r");
+            try {
+                long len = raf.length();
+                if (len <= 0) return new byte[0];
+                byte[] buf = new byte[(int) len];
+                raf.readFully(buf);
+                return buf;
+            } catch (Exception e) {
+                last = e;
+            } finally {
+                raf.close();
+            }
         }
+        throw last != null ? last : new Exception("readAll failed");
     }
 }

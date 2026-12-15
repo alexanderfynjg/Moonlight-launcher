@@ -85,6 +85,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // Safe static bridge target: the JVM boot thread reports real stage/JLI signals here
     // without holding a strong reference to the activity (no leak across restarts).
     private static volatile java.lang.ref.WeakReference<GameActivity> activeActivityRef = null;
+    private static volatile Thread jvmBootThread = null;
     private boolean owner = false;
 
     private View gameSurfaceView;
@@ -974,11 +975,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (isFinishing()) {
                     // User closed the game: terminate the :game process cleanly so the next PLAY
                     // never hits a zombie process ("Duplicate GameActivity onCreate ignored").
-                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    // Wait for the JVM boot thread (bounded) before killing: Minecraft and
+                    // the client mod save options/HUD config during shutdown, and killing
+                    // the process after a fixed 250ms truncated those writes — in-game
+                    // changes (accessibility sliders, HUD toggles) silently reverted on
+                    // the next launch.
+                    final Thread jt = jvmBootThread;
+                    Thread killer = new Thread(new Runnable() {
                         @Override public void run() {
+                            try {
+                                Thread.sleep(1200L);
+                                if (jt != null) jt.join(4000L);
+                            } catch (Throwable ignored) {}
                             android.os.Process.killProcess(android.os.Process.myPid());
                         }
-                    }, 250L);
+                    }, "minevex-jvm-shutdown");
+                    killer.setDaemon(false);
+                    killer.start();
                 }
             }
         }
@@ -1644,7 +1657,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 writeSessionMarker("RUNNING", "Starting JVM thread", 0);
                 long jvmThreadStartNano = System.nanoTime();
                 LauncherLog.append(this, "STAGE", "before JVM thread start");
-                new Thread(new JvmBootRunnable(this, scaledW, scaledH), "MinevexJvmThread").start();
+                jvmBootThread = new Thread(new JvmBootRunnable(this, scaledW, scaledH), "MinevexJvmThread");
+                jvmBootThread.start();
                 LauncherLog.appendStage(this, "STAGE", jvmThreadStartNano, "JVM thread started");
             } else if (!jvmStarted) {
                 LauncherLog.appendGame(this, "GAME", "Surface ready; JVM thread already active, not starting a second one");

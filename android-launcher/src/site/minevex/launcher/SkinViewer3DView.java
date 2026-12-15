@@ -19,6 +19,9 @@ import android.view.View;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
@@ -184,6 +187,50 @@ public final class SkinViewer3DView extends View {
         ctx.getSharedPreferences("minevex_custom_skins_v1", Context.MODE_PRIVATE).edit()
                 .remove("name_" + key).apply();
         SKIN_CACHE.remove(key);
+    }
+
+    /**
+     * Writes one account's skin override into a profile's config, tagged with the owning
+     * username. Uploaded PNG wins over saved skin-name (same precedence as the preview).
+     * The in-game mod ignores the override when the session username does not match.
+     */
+    public static void syncProfileSkinMeta(Context ctx, File profileDir, String username) {
+        String user = (username != null && !username.trim().isEmpty()) ? username.trim() : "Steve";
+        File custom = getCustomSkinFile(ctx, user);
+        if (custom.isFile() && custom.length() > 64) {
+            writeProfileSkinMeta(ctx, profileDir, user, "", custom.getAbsolutePath());
+        } else {
+            writeProfileSkinMeta(ctx, profileDir, user, getSavedSkinName(ctx, user), null);
+        }
+    }
+
+    public static void writeProfileSkinMeta(Context ctx, File profileDir, String username,
+                                            String skinName, String customPngPath) {
+        try {
+            File cfgDir = new File(profileDir, "config");
+            if (!cfgDir.exists()) cfgDir.mkdirs();
+            File profileSkin = new File(cfgDir, "minevex-custom-skin.png");
+            String savedSkinPath = "";
+            if (customPngPath != null && !customPngPath.trim().isEmpty()) {
+                File source = new File(customPngPath);
+                if (!source.getCanonicalPath().equals(profileSkin.getCanonicalPath())) {
+                    Files.copy(source.toPath(), profileSkin.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+                savedSkinPath = profileSkin.getName();
+            } else if (profileSkin.exists()) {
+                profileSkin.delete();
+            }
+            org.json.JSONObject obj = new org.json.JSONObject();
+            obj.put("username", username == null ? "" : username.trim());
+            obj.put("skinName", skinName == null ? "" : skinName);
+            obj.put("customSkinPath", savedSkinPath);
+            FileOutputStream fos = new FileOutputStream(new File(cfgDir, "minevex-skin.json"));
+            try {
+                fos.write(obj.toString(2).getBytes(StandardCharsets.UTF_8));
+            } finally {
+                fos.close();
+            }
+        } catch (Throwable ignored) {}
     }
 
     public void applyCustomSkinBitmap(Bitmap bmp) {

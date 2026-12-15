@@ -1548,6 +1548,7 @@ final class MobilePcPages {
                     hudCanvas.invalidate();
                     refreshInspectorRef[0].run();
                     if (renderListRef[0] != null) renderListRef[0].run();
+                    saveHudModules(act, modules);
                     act.toast("Applied " + prLabels[pIdx] + " HUD preset");
                 }
             });
@@ -1859,6 +1860,9 @@ final class MobilePcPages {
                             hudCanvas.setSelected(m);
                             hudCanvas.invalidate();
                             refreshInspectorRef[0].run();
+                            // Auto-save every toggle: toggling a module off must stick
+                            // even if the player launches without tapping Save HUD.
+                            saveHudModules(act, modules);
                         }
                     });
                     row.addView(tog, new LinearLayout.LayoutParams(

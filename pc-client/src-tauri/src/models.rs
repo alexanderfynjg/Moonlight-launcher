@@ -65,6 +65,8 @@ pub struct ProfileRecord {
 
 fn default_render_scale() -> u32 { 100 }
 
+fn default_pet_name() -> String { "Vexo".to_string() }
+
 fn default_true() -> bool { true }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,6 +88,11 @@ pub struct LauncherSettings {
     #[serde(default = "default_true")]
     pub game_fullscreen: bool,
     pub allow_offline_accounts: bool,
+    /// AI pet fox overlay (Settings opt-in, default OFF).
+    #[serde(default)]
+    pub pet_enabled: bool,
+    #[serde(default = "default_pet_name")]
+    pub pet_name: String,
     pub accent_color: String,
     pub microsoft_client_id: String,
 }

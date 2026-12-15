@@ -1,6 +1,6 @@
 import type { HudLayout, HudModuleConfig, OptimizationPresetId } from '../types'
 
-export const DISCORD_INVITE = 'https://discord.gg/CXEGubDhJs'
+export const DISCORD_INVITE = 'https://discord.gg/tAKNvErDND'
 
 export const BRAND = {
   name: 'Minevex Client',

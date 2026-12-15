@@ -314,8 +314,29 @@ public class MinevexAccountScreen extends Screen {
             try {
                 // 1. Check local offline skin cache first (crop 8x8 head + hat if available)
                 String safeKey = key.replaceAll("[^a-z0-9_]", "_");
+                // Effective skin for THIS account row: uploaded PNG / saved skin-name
+                // override only when the profile metadata was synced for this account;
+                // otherwise the account's own skin. Keeps switcher heads in sync with
+                // what will actually be worn in single-player and multiplayer.
+                String effectiveName = username;
+                Path uploadedSkin = null;
                 try {
-                    Path localSkin = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache").resolve(safeKey + ".png");
+                    Path metaPath = FabricLoader.getInstance().getConfigDir().resolve("minevex-skin.json");
+                    if (Files.isRegularFile(metaPath)) {
+                        JsonObject mroot = JsonParser.parseString(Files.readString(metaPath, StandardCharsets.UTF_8)).getAsJsonObject();
+                        String metaUser = mroot.has("username") && mroot.get("username").isJsonPrimitive() ? mroot.get("username").getAsString() : "";
+                        if (metaUser.isEmpty() || metaUser.equalsIgnoreCase(username)) {
+                            Path up = FabricLoader.getInstance().getConfigDir().resolve("minevex-custom-skin.png");
+                            String metaName = mroot.has("skinName") && mroot.get("skinName").isJsonPrimitive() ? mroot.get("skinName").getAsString() : "";
+                            if (Files.isRegularFile(up)) uploadedSkin = up;
+                            else if (!metaName.trim().isEmpty()) effectiveName = metaName.trim();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    Path localSkin = uploadedSkin != null ? uploadedSkin
+                            : FabricLoader.getInstance().getConfigDir().resolve("minevex-skin-cache")
+                                    .resolve(effectiveName.toLowerCase(Locale.ROOT) + ".png");
                     if (Files.isRegularFile(localSkin)) {
                         try (InputStream in = Files.newInputStream(localSkin)) {
                             NativeImage full = NativeImage.read(in);
@@ -351,7 +372,7 @@ public class MinevexAccountScreen extends Screen {
                 } catch (Throwable ignored) {}
 
                 // 2. Online head fetch fallback
-                String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(username, StandardCharsets.UTF_8) + "/32";
+                String url = "https://mc-heads.net/avatar/" + URLEncoder.encode(effectiveName, StandardCharsets.UTF_8) + "/32";
                 HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
                 conn.setConnectTimeout(3500);
                 conn.setReadTimeout(3500);

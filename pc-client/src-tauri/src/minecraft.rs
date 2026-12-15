@@ -1163,7 +1163,9 @@ pub fn sync_hud_to_profile(profile: &ProfileRecord) -> Result<(), String> {
 }
 
 /// Persists the selected username and optional uploaded PNG for the in-game Fabric skin loader.
-pub fn sync_skin_to_profile(profile: &ProfileRecord, skin_name: &str, skin_png: Option<&[u8]>) -> Result<(), String> {
+/// The metadata is tagged with the owning account username so the mod only applies the
+/// override to that account (switching accounts never inherits another account's skin).
+pub fn sync_skin_to_profile(profile: &ProfileRecord, username: &str, skin_name: &str, skin_png: Option<&[u8]>) -> Result<(), String> {
     let cfg_dir = Path::new(&profile.game_dir).join("config");
     fs::create_dir_all(&cfg_dir).map_err(|e| e.to_string())?;
 
@@ -1202,12 +1204,42 @@ pub fn sync_skin_to_profile(profile: &ProfileRecord, skin_name: &str, skin_png: 
     fs::write(hud_file, txt).map_err(|e| e.to_string())?;
 
     let skin_metadata = serde_json::json!({
+        "username": username.trim(),
         "skinName": skin_name.trim(),
         "customSkinPath": if skin_png.is_some() { "minevex-custom-skin.png" } else { "" },
     });
     fs::write(cfg_dir.join("minevex-skin.json"), serde_json::to_vec_pretty(&skin_metadata).map_err(|e| e.to_string())?)
         .map_err(|e| format!("Failed saving skin metadata: {}", e))?;
     Ok(())
+}
+
+/// Re-tags an existing profile skin metadata file with the account that is about to
+/// launch, preserving the saved skinName/customSkinPath. Called at launch so the
+/// in-game skin always belongs to the launching account (single-player & multiplayer).
+pub fn retag_skin_metadata(profile: &ProfileRecord, username: &str) {
+    let cfg_dir = Path::new(&profile.game_dir).join("config");
+    let meta_file = cfg_dir.join("minevex-skin.json");
+    let png_file = cfg_dir.join("minevex-custom-skin.png");
+    let mut skin_name = String::new();
+    let mut custom_path = String::new();
+    if let Ok(raw) = fs::read_to_string(&meta_file) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            skin_name = v.get("skinName").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            custom_path = v.get("customSkinPath").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        }
+    }
+    if custom_path.is_empty() && png_file.is_file() {
+        custom_path = "minevex-custom-skin.png".to_string();
+    }
+    if skin_name.is_empty() && custom_path.is_empty() && !meta_file.is_file() {
+        return; // nothing synced yet — nothing to retag
+    }
+    let meta = serde_json::json!({
+        "username": username.trim(),
+        "skinName": skin_name,
+        "customSkinPath": custom_path,
+    });
+    let _ = fs::write(&meta_file, serde_json::to_vec_pretty(&meta).unwrap_or_default());
 }
 
 pub fn apply_options_preset(profile: &ProfileRecord, preset_id: &str) -> Result<usize, String> {

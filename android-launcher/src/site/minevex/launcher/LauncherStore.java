@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.150";
+    public static final String APP_VERSION = "2.2.151";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -107,10 +107,12 @@ public final class LauncherStore {
     public LauncherStore(Context ctx) {
         this.ctx = ctx.getApplicationContext();
         this.prefs = this.ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        restoreStateFromDiskIfNeeded();
-        ensureDefaults();
-        reattachOrphanedProfileDirs();
-        enforceSupportedMcVersion();
+        // Storage hardening: a corrupt mirror/prefs problem must never crash-loop
+        // startup. Each stage is isolated; defaults fill in at the end if needed.
+        try { restoreStateFromDiskIfNeeded(); } catch (Throwable ignored) {}
+        try { ensureDefaults(); } catch (Throwable ignored) {}
+        try { reattachOrphanedProfileDirs(); } catch (Throwable ignored) {}
+        try { enforceSupportedMcVersion(); } catch (Throwable ignored) {}
     }
 
     public static boolean isSupportedMcVersion(String v) {
@@ -199,6 +201,18 @@ public final class LauncherStore {
         if (changed) persistStateToDisk();
     }
 
+    /** True when a stored JSON array string is missing/empty or no longer parses (torn write). */
+    private static boolean isBrokenJsonArray(String s) {
+        if (s == null) return true;
+        String t = s.trim();
+        if (t.isEmpty() || "[]".equals(t)) return true;
+        try {
+            return t.length() <= 2 || new org.json.JSONArray(t).length() == 0;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private File[] getStateMirrorFiles() {
         File ext = ctx.getExternalFilesDir(null);
         if (ext != null) {
@@ -278,8 +292,8 @@ public final class LauncherStore {
     /** Restores launcher profiles, accounts, active selection, and HUD prefs from disk mirrors
      *  if SharedPreferences was cleared/lost across restart or APK update. */
     private void restoreStateFromDiskIfNeeded() {
-        boolean missingProfiles = !prefs.contains("profiles") || "[]".equals(prefs.getString("profiles", "[]").trim());
-        boolean missingAccounts = !prefs.contains("accounts_v2") || "[]".equals(prefs.getString("accounts_v2", "[]").trim());
+        boolean missingProfiles = !prefs.contains("profiles") || isBrokenJsonArray(prefs.getString("profiles", "[]"));
+        boolean missingAccounts = !prefs.contains("accounts_v2") || isBrokenJsonArray(prefs.getString("accounts_v2", "[]"));
         boolean missingActive = !prefs.contains("active_profile") || prefs.getString("active_profile", "").trim().isEmpty();
         if (!missingProfiles && !missingAccounts && !missingActive) return;
 
@@ -633,6 +647,11 @@ public final class LauncherStore {
         Account a = getActiveAccount();
         prefs.edit().putString("username", a.username).commit();
         persistStateToDisk();
+        // Skin sync fix: re-write the profile skin meta for the NEW account, otherwise
+        // the previous account's uploaded PNG / skin-name keeps applying in-game.
+        try {
+            SkinViewer3DView.syncProfileSkinMeta(ctx, getProfileDir(getActiveProfile()), a.username);
+        } catch (Throwable ignored) {}
     }
 
     public Account addOfflineAccount(String rawName) {
@@ -932,6 +951,17 @@ public final class LauncherStore {
         CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_FULLSCREEN, v);
         persistStateToDisk();
     }
+
+    /** AI pet fox overlay. Default OFF — users opt in from Settings. */
+    public boolean isPetEnabled() {
+        return ctx.getSharedPreferences("minevex_pet_v1", Context.MODE_PRIVATE)
+                .getBoolean("enabled", false);
+    }
+    public void setPetEnabled(boolean v) {
+        ctx.getSharedPreferences("minevex_pet_v1", Context.MODE_PRIVATE)
+                .edit().putBoolean("enabled", v).apply();
+    }
+
 
     public boolean isTouchSupportEnabled() {
         return CrossProcessFlags.getBoolean(ctx, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);

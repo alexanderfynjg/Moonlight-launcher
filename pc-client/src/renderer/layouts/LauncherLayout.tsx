@@ -31,6 +31,7 @@ import { formatBytes, mvx, resolveAccountAvatarAsync, resolveAccountAvatarSync, 
 import minevexLogo from '../assets/minevex-logo.png'
 import minevexHeroBg from '../assets/minevex-hero-bg.jpg'
 import { ScreenRecorderController } from '../components/ScreenRecorder'
+import PetCompanion from '../components/PetCompanion'
 
 export type NavId = 'home' | 'play' | 'versions' | 'mods' | 'skins' | 'imports' | 'hud' | 'accounts' | 'settings'
 
@@ -654,6 +655,7 @@ export default function LauncherLayout({
               </button>
             ) : (
               <button
+                id="minevex-play-anchor"
                 type="button"
                 disabled={isBusy || !activeProfile}
                 onClick={onPlayGame}
@@ -667,6 +669,10 @@ export default function LauncherLayout({
           </div>
           )}
         </div>
+
+
+        {/* Minevex AI pet fox (opt-in from Settings; draggable, walks/jumps around) */}
+        <PetCompanion />
 
         {/* Slide-Up Console Drawer (Matte Obsidian Card) */}
         {consoleOpen && (

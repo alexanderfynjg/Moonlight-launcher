@@ -643,6 +643,8 @@ impl AppDb {
                 enable_telemetry: false,
                 game_fullscreen: true,
                 allow_offline_accounts: true,
+                pet_enabled: false,
+                pet_name: "Vexo".into(),
                 accent_color: "#8B5CF6".into(),
                 microsoft_client_id: "00000000402b5328".into(),
             };
@@ -686,6 +688,8 @@ impl AppDb {
                 enable_telemetry: false,
                 game_fullscreen: true,
                 allow_offline_accounts: true,
+                pet_enabled: false,
+                pet_name: "Vexo".into(),
                 accent_color: "#8B5CF6".into(),
                 microsoft_client_id: "00000000402b5328".into(),
             })

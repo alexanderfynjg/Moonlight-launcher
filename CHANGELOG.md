@@ -1,8 +1,16 @@
 ﻿# Minevex Launcher Changelog
 
+## Windows PC â€” v1.0.83 (2026-12-15)
+- **Added (AI Pet Fox):** Opt-in pet companion (Settings, off by default) that walks/jumps around the launcher, can be dragged and thrown, gets hungry/sleepy, shows emotions, and chats by text or voice via the Minevex AI assistant. Rename her anytime in Settings.
+- **Fixed (Skin Sync Per Account):** Skin metadata written at save and re-tagged at launch with the active account username â€” the in-game skin (single-player & multiplayer) and the switcher head now always belong to the account actually in use.
+
 ## Windows PC â€” v1.0.82 (2026-12-15)
 - **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
 
+## Android APK â€” v2.2.151 (2026-12-15)
+- **Fixed (HUD Storage Bug):** HUD module toggles and presets in the launcher now auto-save â€” removed modules (FPS, Server IP, etc.) no longer come back on launch. The client mod's tool-flag sync is now bidirectional and its legacy Coordinates fallback no longer force-enables.
+- **Fixed (Settings Lost on Exit):** The launcher now waits for the game JVM to finish saving (options/accessibility sliders and HUD config) before terminating the game process, instead of killing it after a fixed 250ms.
+- **Fixed (Storage Corruption):** Corrupt/torn launcher-state JSON is now detected and healed from disk mirrors at startup instead of silently resetting profiles/accounts; flag-file reads retry once on atomic replace.
 ## Android APK â€” v2.2.150 (2026-12-15)
 - **Added (Vexy AI Pet):** A draggable pixel fox companion floats over the launcher â€” she walks and jumps around on her own, can be thrown anywhere with fling physics, gets hungry/sleepy over time, and shows emotions (happy/excited/sleepy/hungry) with hearts and bounce effects. Long-press her to Feed, Pet, or Talk.
 - **Added (AI Pet Chat by Text & Voice):** Talk to Vexy by typing or by voice (system speech recognition); replies appear as text bubbles powered by the Minevex AI assistant endpoint (keys stay server-side) with local replies as offline fallback.
