@@ -382,8 +382,13 @@ export default function ModsPage({
   ).length
 
   const filteredInstalled = installed.filter(m => {
-    if (kind !== 'mod' || category === 'All') return true
-    return classifyModFile(m.fileName) === category
+    if (kind === 'mod' && category !== 'All' && classifyModFile(m.fileName) !== category) return false
+    // In Installed mode the search box live-filters locally (never jumps to Modrinth browse).
+    if (tab === 'installed') {
+      const q = query.trim().toLowerCase()
+      if (q && !(m.name.toLowerCase().includes(q) || m.fileName.toLowerCase().includes(q))) return false
+    }
+    return true
   })
 
   return (
@@ -414,18 +419,18 @@ export default function ModsPage({
         <div className="inline-flex items-center gap-0.5 rounded-[13px] border border-white/[0.11] bg-[#111114]/90 p-1">
           <button
             type="button"
-            onClick={() => { setKind('mod'); setTab('browse') }}
+            onClick={() => { if (kind !== 'schematic') setTab('browse') }}
             className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
-              kind === 'mod' && tab === 'browse' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+              tab === 'browse' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
             }`}
           >
             Browse
           </button>
           <button
             type="button"
-            onClick={() => { setKind('mod'); setTab('installed') }}
+            onClick={() => { if (kind === 'modpack') { setKind('mod') } setTab('installed') }}
             className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition ${
-              kind === 'mod' && tab === 'installed' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
+              tab === 'installed' ? 'bg-white/[0.12] text-white' : 'text-[#A1A1AA] hover:text-white'
             }`}
           >
             <span>Installed</span>
@@ -480,16 +485,18 @@ export default function ModsPage({
             onChange={e => setQuery(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter') {
+                if (tab === 'installed' && kind !== 'schematic') return // live local filter, stay in Installed
                 if (tab !== 'browse' && kind !== 'schematic') setTab('browse')
                 void doSearch(0)
               }
             }}
-            placeholder={`Search Modrinth ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
+            placeholder={tab === 'installed' ? `Search installed ${kind === 'mod' ? 'mods' : `${kind}s`}...` : `Search Modrinth ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
             className="w-full bg-transparent text-xs text-white placeholder-[#71717A] outline-none"
           />
           <button
             type="button"
             onClick={() => {
+              if (tab === 'installed' && kind !== 'schematic') return // live local filter, stay in Installed
               if (tab !== 'browse' && kind !== 'schematic') setTab('browse')
               void doSearch(0)
             }}

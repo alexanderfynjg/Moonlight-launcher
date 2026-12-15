@@ -1579,42 +1579,38 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
         );
     }
 
-    // 6b. Dynamic FPS (third-party mod): default every power state's target frame
-    //     rate to Unlimited (-1 = NO_FRAME_RATE_LIMIT in upstream FrameRateTarget)
-    //     so focused/hovered play is never capped by the mod's 60 FPS defaults —
-    //     no manual setup needed. Merged into any existing config (other fields
-    //     preserved); only written when the mod jar is actually present.
+    // 6b. Dynamic FPS config writing REMOVED (crashed launches: shipped builds
+    //     differ in frame_rate_target type (number vs object) and PowerState enum
+    //     members (no OCCLUDED on 26.3 build), so any launcher-written config
+    //     risks a startup Gson crash). Cleanup only: delete config/dynamic_fps.json
+    //     when it matches the signature of configs this launcher previously wrote
+    //     (every state present with target -1, number or object form) so broken
+    //     installs self-heal and the mod regenerates its own defaults. Genuine
+    //     user configs are kept. Mirrors mobile MinecraftInstaller cleanup.
     {
-        let mods_dir = Path::new(&profile.game_dir).join("mods");
-        let has_dyn_fps = fs::read_dir(&mods_dir)
-            .map(|rd| {
-                rd.flatten().any(|e| {
-                    let n = e.file_name().to_string_lossy().to_lowercase();
-                    n.ends_with(".jar") && (n.contains("dynamic-fps") || n.contains("dynamicfps"))
-                })
-            })
-            .unwrap_or(false);
-        if has_dyn_fps {
-            let dyn_path = cfg_dir.join("dynamic_fps.json");
-            let mut root = fs::read_to_string(&dyn_path)
-                .ok()
-                .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-                .filter(|v| v.is_object())
-                .unwrap_or_else(|| serde_json::json!({}));
-            if !root["states"].is_object() {
-                root["states"] = serde_json::json!({});
-            }
-            for state in ["focused", "hovered", "unfocused", "occluded", "invisible", "unplugged", "critical", "abandoned"] {
-                if !root["states"][state].is_object() {
-                    root["states"][state] = serde_json::json!({});
+        let dyn_path = cfg_dir.join("dynamic_fps.json");
+        if let Ok(raw) = fs::read_to_string(&dyn_path) {
+            if let Ok(root) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let is_unlimited = |v: &serde_json::Value| -> bool {
+                    match v {
+                        serde_json::Value::Number(n) => n.as_i64() == Some(-1),
+                        serde_json::Value::Object(o) => o.get("value").and_then(|x| x.as_i64()) == Some(-1),
+                        _ => false,
+                    }
+                };
+                let ours = root.get("states").and_then(|s| s.as_object()).map(|states| {
+                    states.len() >= 6
+                        && states.values().all(|so| {
+                            so.as_object()
+                                .and_then(|o| o.get("frame_rate_target"))
+                                .map(is_unlimited)
+                                .unwrap_or(false)
+                        })
+                }).unwrap_or(false);
+                if ours {
+                    let _ = fs::remove_file(&dyn_path);
                 }
-                // NUMBER form (-1 = unlimited): shipped Dynamic FPS builds expect a
-                // plain int here (object form crashes Gson: "Expected NUMBER but
-                // was BEGIN_OBJECT"); newer builds upgrade numbers to objects on
-                // load, so the number form is safe in both directions.
-                root["states"][state]["frame_rate_target"] = serde_json::json!(-1);
             }
-            let _ = fs::write(&dyn_path, serde_json::to_string_pretty(&root).unwrap_or_default());
         }
     }
 

@@ -2420,39 +2420,31 @@ public final class MinecraftInstaller {
             File cfgDir = new File(profileDir, "config");
             if (!cfgDir.exists()) cfgDir.mkdirs();
 
-            // Dynamic FPS (third-party mod): default every power state's target
-            // frame rate to Unlimited (-1 = NO_FRAME_RATE_LIMIT upstream) so no
-            // manual setup is needed. Merged into any existing config; only
-            // written when the mod jar is present. Mirrors PC apply_hardware_fps_configs.
+            // Dynamic FPS config writing REMOVED (crashed 26.3 launches: shipped
+            // builds differ in frame_rate_target type and PowerState enum members,
+            // so any launcher-written config risks a startup Gson crash). Cleanup
+            // only: delete config/dynamic_fps.json when it matches the signature
+            // of configs this launcher previously wrote (every state present with
+            // target -1, number or object form) so broken installs self-heal and
+            // the mod regenerates its own defaults. Genuine user configs are kept.
             try {
-                File dynModsDir = new File(profileDir, "mods");
-                boolean hasDynFps = false;
-                File[] mf = dynModsDir.listFiles();
-                if (mf != null) {
-                    for (File f : mf) {
-                        String n = f.getName().toLowerCase(Locale.US);
-                        if (n.endsWith(".jar") && (n.contains("dynamic-fps") || n.contains("dynamicfps"))) { hasDynFps = true; break; }
-                    }
-                }
-                if (hasDynFps) {
-                    File dynCfg = new File(cfgDir, "dynamic_fps.json");
-                    org.json.JSONObject root = new org.json.JSONObject();
-                    if (dynCfg.isFile()) {
-                        try { root = new org.json.JSONObject(readFileString(dynCfg)); } catch (Throwable ignored) { root = new org.json.JSONObject(); }
-                    }
+                File dynCfg = new File(cfgDir, "dynamic_fps.json");
+                if (dynCfg.isFile()) {
+                    org.json.JSONObject root = new org.json.JSONObject(readFileString(dynCfg));
                     org.json.JSONObject states = root.optJSONObject("states");
-                    if (states == null) { states = new org.json.JSONObject(); root.put("states", states); }
-                    String[] dynStates = {"focused", "hovered", "unfocused", "occluded", "invisible", "unplugged", "critical", "abandoned"};
-                    for (String st : dynStates) {
-                        org.json.JSONObject so = states.optJSONObject(st);
-                        if (so == null) { so = new org.json.JSONObject(); states.put(st, so); }
-                        // NUMBER form (-1 = unlimited): shipped Dynamic FPS builds
-                        // expect a plain int (object form crashes Gson with
-                        // "Expected NUMBER but was BEGIN_OBJECT"); newer builds
-                        // upgrade numbers to objects on load, so number is safe both ways.
-                        so.put("frame_rate_target", -1);
+                    if (states != null && states.length() >= 6) {
+                        boolean ours = true;
+                        java.util.Iterator<String> keys = states.keys();
+                        while (keys.hasNext()) {
+                            org.json.JSONObject so = states.optJSONObject(keys.next());
+                            if (so == null) { ours = false; break; }
+                            Object frt = so.opt("frame_rate_target");
+                            boolean unlimited = (frt instanceof Number && ((Number) frt).intValue() == -1)
+                                    || (frt instanceof org.json.JSONObject && ((org.json.JSONObject) frt).optInt("value", 0) == -1);
+                            if (!unlimited) { ours = false; break; }
+                        }
+                        if (ours) dynCfg.delete();
                     }
-                    writeString(dynCfg, root.toString(2));
                 }
             } catch (Throwable ignored) {}
 

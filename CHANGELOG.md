@@ -1,14 +1,12 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC - v1.0.91 (2026-12-15)
-- **Fixed (Vexo Replies):** pet AI now routes through the Rust backend (ai_assistant) instead of the unreliable webview fetch that Cloudflare/CORS rejected; replies render inside the chat panel and the floating bubble hides while chat is open, ending the overlap/clipping.
-- **Improved (Installed Cards):** installed mods/packs/textures/shaders/schematics now use the Browse card grid with cleaned names, size pills, status and toggle/delete.
-- Includes the v1.0.90 fixes: 1.21.1 PC gate, More FPS badge on 26.3, Dynamic FPS unlimited default, per-account skin sync, switcher heads/names, Discord top bar.
+## Windows PC - v1.0.92 (2026-12-15)
+- **Fixed (Dynamic FPS Crash):** launcher writing of dynamic_fps.json is removed entirely. Shipped Dynamic FPS builds differ in config schema across Minecraft versions (frame_rate_target number vs object; PowerState members such as OCCLUDED missing on 26.3), so any launcher-written config could crash startup with a Gson error. Configs previously written by this launcher (all states unlimited) are cleaned up automatically on launch so affected profiles self-heal, and the mod regenerates its own defaults.
+- Includes the v1.0.91 fixes: Vexo AI via Rust backend + in-panel replies, Installed Browse-style cards, Discord top bar, More FPS badge, per-account skin sync.
 
-## Android - v2.2.160 (2026-12-15)
-- **Improved (Installed Cards):** installed mods and texture packs now use the Browse 2-column card grid (jar icons, clean names, size pills, status, toggle/delete).
-- **Fixed (Pet Panel):** chat panel is now glass (translucent + elevation; near-black only on the input), anchors on-screen by pet position instead of clipping, and the bubble has stronger contrast.
-- Includes the v2.2.159 fixes: resume black-screen rebind, Vulkan Mali GL_RENDERER probe, switcher heads/names, Best FPS badge, pet glass card, Discord top bar, Dynamic FPS unlimited.
+## Android - v2.2.161 (2026-12-15)
+- **Fixed (Dynamic FPS Crash):** launcher writing of dynamic_fps.json is removed entirely (schema differs across shipped Dynamic FPS builds and crashed 26.3 launches at startup). Previously written all-unlimited configs are cleaned up automatically on launch so affected profiles self-heal.
+- Includes the v2.2.160 fixes: installed Browse-style cards, glass pet chat panel with on-screen anchoring, resume black-screen rebind, Vulkan Mali GL_RENDERER probe, switcher heads/names, Best FPS badge, Discord top bar.
 
 ## Windows PC â€” v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them â€” previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.

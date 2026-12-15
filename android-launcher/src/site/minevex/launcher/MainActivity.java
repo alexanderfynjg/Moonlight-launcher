@@ -115,6 +115,11 @@ public final class MainActivity extends Activity {
 
     private int currentTab = TAB_HOME;
     private int modsMode = MODS_INSTALLED;
+    // Content kind last picked (MODS_BROWSE=mods, MODS_PACKS, MODS_TEXTURES,
+    // MODS_SHADERS, MODS_SCHEMATICS). Browse/Installed are the MODE axis and
+    // Packs/Textures/Shaders/Schematics the KIND axis: switching kind keeps the
+    // current mode (Installed stays in Installed instead of jumping to search).
+    private int modsKind = MODS_BROWSE;
     private int pendingModsScrollY = -1;
     private boolean hudShowTouch = false;
     private boolean isBusy = false;
@@ -1600,33 +1605,33 @@ public final class MainActivity extends Activity {
 
         modsTabBrowseBtn = makeText("Browse", 9.5f, UiKit.MUTED, true);
         modsTabBrowseBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
-        modsTabBrowseBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_BROWSE));
+        modsTabBrowseBtn.setOnClickListener(new SwitchModsBrowseListener(this));
         typeSeg.addView(modsTabBrowseBtn);
 
         modsTabInstalledBtn = makeText("Installed", 9.5f, UiKit.TEXT, true);
         modsTabInstalledBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
-        modsTabInstalledBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_INSTALLED));
+        modsTabInstalledBtn.setOnClickListener(new SwitchModsInstalledListener(this));
         typeSeg.addView(modsTabInstalledBtn);
 
         modsTabPacksBtn = makeText("Packs", 9.5f, UiKit.MUTED, true);
         modsTabPacksBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
-        modsTabPacksBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_PACKS));
+        modsTabPacksBtn.setOnClickListener(new SwitchModsKindListener(this, MODS_PACKS));
         typeSeg.addView(modsTabPacksBtn);
 
         modsTabTexturesBtn = makeText("Textures", 9.5f, UiKit.MUTED, true);
         modsTabTexturesBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
-        modsTabTexturesBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_TEXTURES));
+        modsTabTexturesBtn.setOnClickListener(new SwitchModsKindListener(this, MODS_TEXTURES));
         typeSeg.addView(modsTabTexturesBtn);
 
         modsTabShadersBtn = makeText("Shaders", 9.5f, UiKit.MUTED, true);
         modsTabShadersBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
-        modsTabShadersBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_SHADERS));
+        modsTabShadersBtn.setOnClickListener(new SwitchModsKindListener(this, MODS_SHADERS));
         typeSeg.addView(modsTabShadersBtn);
 
         modsTabSchematicsBtn = makeText("Schematics", 9.5f, UiKit.MUTED, true);
         modsTabSchematicsBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 5), UiKit.dp(this, 8), UiKit.dp(this, 5));
         modsTabSchematicsBtn.setVisibility(View.GONE);
-        modsTabSchematicsBtn.setOnClickListener(new SwitchModsModeListener(this, MODS_SCHEMATICS));
+        modsTabSchematicsBtn.setOnClickListener(new SwitchModsKindListener(this, MODS_SCHEMATICS));
         typeSeg.addView(modsTabSchematicsBtn);
 
         LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -6190,15 +6195,51 @@ public final class MainActivity extends Activity {
 
     // ==================== MODS & MODPACKS MANAGER ====================
 
+    /** Kind-axis pick (Packs/Textures/Shaders/Schematics): keeps the current
+     *  Browse/Installed mode instead of always jumping to Modrinth search. */
+    void switchModsKind(int kindMode) {
+        modsKind = kindMode;
+        if (kindMode == MODS_SCHEMATICS) {
+            switchModsMode(MODS_SCHEMATICS);
+        } else if (modsMode == MODS_INSTALLED) {
+            switchModsMode(MODS_INSTALLED); // stay installed; sections include this kind
+        } else {
+            switchModsMode(kindMode); // browsing this kind
+        }
+    }
+
+    /** Mode-axis pick: Browse for the currently selected kind. */
+    void switchModsShowBrowse() {
+        if (modsKind == MODS_SCHEMATICS) return; // schematics are installed-only
+        switchModsMode(modsKind);
+    }
+
+    /** Mode-axis pick: Installed for the currently selected kind (packs install
+     *  as profiles, so they fall back to installed mods). */
+    void switchModsShowInstalled() {
+        if (modsKind == MODS_PACKS) modsKind = MODS_BROWSE;
+        switchModsMode(modsKind == MODS_SCHEMATICS ? MODS_SCHEMATICS : MODS_INSTALLED);
+    }
+
     void switchModsMode(int mode) {
         modsMode = mode;
+        // Keep the kind axis in sync when a kind mode is entered directly
+        // (shortcuts, search results); INSTALLED leaves modsKind untouched.
+        if (mode == MODS_PACKS || mode == MODS_TEXTURES || mode == MODS_SHADERS
+                || mode == MODS_SCHEMATICS || mode == MODS_BROWSE) {
+            modsKind = mode;
+        }
         refreshSchematicControlsVisibility();
-        UiKit.applySegmentStyle(modsTabInstalledBtn, mode == MODS_INSTALLED);
-        UiKit.applySegmentStyle(modsTabBrowseBtn, mode == MODS_BROWSE);
-        if (modsTabBrowseShortcutBtn != null) UiKit.applySegmentStyle(modsTabBrowseShortcutBtn, mode == MODS_BROWSE || mode == MODS_PACKS || mode == MODS_TEXTURES || mode == MODS_SHADERS);
-        UiKit.applySegmentStyle(modsTabPacksBtn, mode == MODS_PACKS);
-        if (modsTabTexturesBtn != null) UiKit.applySegmentStyle(modsTabTexturesBtn, mode == MODS_TEXTURES);
-        if (modsTabShadersBtn != null) UiKit.applySegmentStyle(modsTabShadersBtn, mode == MODS_SHADERS);
+        // Dual-axis highlighting: mode buttons follow Browse/Installed family,
+        // kind buttons follow the selected kind — both can be active together.
+        boolean browseFam = mode == MODS_BROWSE || mode == MODS_PACKS || mode == MODS_TEXTURES || mode == MODS_SHADERS;
+        boolean instFam = mode == MODS_INSTALLED || mode == MODS_SCHEMATICS;
+        UiKit.applySegmentStyle(modsTabInstalledBtn, instFam);
+        UiKit.applySegmentStyle(modsTabBrowseBtn, browseFam);
+        if (modsTabBrowseShortcutBtn != null) UiKit.applySegmentStyle(modsTabBrowseShortcutBtn, browseFam);
+        UiKit.applySegmentStyle(modsTabPacksBtn, modsKind == MODS_PACKS);
+        if (modsTabTexturesBtn != null) UiKit.applySegmentStyle(modsTabTexturesBtn, modsKind == MODS_TEXTURES);
+        if (modsTabShadersBtn != null) UiKit.applySegmentStyle(modsTabShadersBtn, modsKind == MODS_SHADERS);
         if (modsTabSchematicsBtn != null) UiKit.applySegmentStyle(modsTabSchematicsBtn, mode == MODS_SCHEMATICS);
 
         modsBrowseBar.setVisibility(View.VISIBLE);
@@ -6749,6 +6790,67 @@ public final class MainActivity extends Activity {
             }
             if (packs.size() % 2 == 1 && packRow != null) {
                 packRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+        }
+
+        // Also list Installed Shader Packs (shaderpacks/*.zip) with 1-tap Delete,
+        // same Browse-style cards — Installed mode hooks every content type.
+        File spDir = new File(store.getProfileDir(store.getActiveProfile()), "shaderpacks");
+        File[] spFiles = spDir.isDirectory() ? spDir.listFiles() : null;
+        java.util.ArrayList<File> shaders = new java.util.ArrayList<File>();
+        if (spFiles != null) {
+            for (int i = 0; i < spFiles.length; i++) {
+                if (spFiles[i].isFile() && spFiles[i].getName().toLowerCase(java.util.Locale.US).endsWith(".zip")) {
+                    shaders.add(spFiles[i]);
+                }
+            }
+        }
+        if (installedQuery.length() > 0) {
+            java.util.Iterator<File> sit = shaders.iterator();
+            while (sit.hasNext()) {
+                if (!sit.next().getName().toLowerCase(java.util.Locale.US).contains(installedQuery)) sit.remove();
+            }
+        }
+        if (shaders.size() > 0) {
+            TextView spHdr = makeText("INSTALLED SHADER PACKS (" + shaders.size() + ")", UiKit.TEXT_CAPTION_SP, UiKit.ACCENT_SOFT, true);
+            UiKit.styleSectionLabel(spHdr);
+            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            shLp.topMargin = UiKit.dp(this, 10);
+            shLp.bottomMargin = UiKit.dp(this, 5);
+            modsListContainer.addView(spHdr, shLp);
+
+            LinearLayout shaderRow = null;
+            for (int i = 0; i < shaders.size(); i++) {
+                final File pf = shaders.get(i);
+                if (i % 2 == 0) {
+                    shaderRow = new LinearLayout(this);
+                    shaderRow.setOrientation(LinearLayout.HORIZONTAL);
+                    shaderRow.setBaselineAligned(false);
+                    LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rowLp.bottomMargin = UiKit.dp(this, 8);
+                    modsListContainer.addView(shaderRow, rowLp);
+                }
+                TextView delBtn = makeCompactButton("Delete", false);
+                delBtn.setTextColor(0xFFF87171);
+                delBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (pf.delete()) {
+                            toast("Removed shader pack: " + pf.getName());
+                            loadInstalledModsList();
+                        } else {
+                            toast("Could not remove shader pack");
+                        }
+                    }
+                });
+                LinearLayout card = buildInstalledCard(pf.getName().replace(".zip", ""),
+                        "shaderpacks/" + pf.getName(), pf.length(), null, true, false, null, delBtn);
+                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i % 2 == 0) cardLp.rightMargin = UiKit.dp(this, 8);
+                shaderRow.addView(card, cardLp);
+            }
+            if (shaders.size() % 2 == 1 && shaderRow != null) {
+                shaderRow.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             }
         }
     }
@@ -8838,6 +8940,28 @@ public final class MainActivity extends Activity {
         private final int mode;
         SwitchModsModeListener(MainActivity act, int mode) { this.act = act; this.mode = mode; }
         @Override public void onClick(View v) { act.switchModsMode(mode); }
+    }
+
+    /** Kind-axis pick: preserves the current Browse/Installed mode. */
+    private static final class SwitchModsKindListener implements View.OnClickListener {
+        private final MainActivity act;
+        private final int kindMode;
+        SwitchModsKindListener(MainActivity act, int kindMode) { this.act = act; this.kindMode = kindMode; }
+        @Override public void onClick(View v) { act.switchModsKind(kindMode); }
+    }
+
+    /** Mode-axis pick: Browse for the currently selected kind. */
+    private static final class SwitchModsBrowseListener implements View.OnClickListener {
+        private final MainActivity act;
+        SwitchModsBrowseListener(MainActivity act) { this.act = act; }
+        @Override public void onClick(View v) { act.switchModsShowBrowse(); }
+    }
+
+    /** Mode-axis pick: Installed for the currently selected kind. */
+    private static final class SwitchModsInstalledListener implements View.OnClickListener {
+        private final MainActivity act;
+        SwitchModsInstalledListener(MainActivity act) { this.act = act; }
+        @Override public void onClick(View v) { act.switchModsShowInstalled(); }
     }
 
     private static final class ToggleModClickListener implements View.OnClickListener {
