@@ -1,12 +1,20 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC â€” v1.0.81 (2026-12-14)
-- **Fixed (Crash-Safe DB Persistence & Auto-Recovery):** Upgraded `minevex-client-db.json` and `ms_tokens.json` to fsync atomic writes with Windows rename retry backoff, rolling `.bak` backups, corrupt-file quarantine, lenient per-record JSON recovery, `#[serde(default)]` schema resilience, and automatic re-registration of orphaned profile folders on disk (recovering all installed mods & HUD configs).
-- **Fixed (Brand Font):** Unblocked `MinevexClient-Regular.ttf` in Tauri CSP (`font-src 'self' data:`) so the top-bar Minevex Client brand renders in the custom Minevex font matching Mobile.
-- **Improved (Mods Search Bar):** Replaced the `mcVersion Â· loader` badge inside the Mods search box with a clean icon-only purple Search button.
+## Windows PC â€” v1.0.82 (2026-12-15)
+- **Fixed (Import Misroute Protection):** Uploads now verify archive contents by type â€” a shader pack picked as a texture pack is detected (shaders/ folder, no pack.mcmeta) and routed into `shaderpacks/`; a non-shader zip picked as a shader is rejected with a clear message instead of being saved where it would break the game.
 
-## Android APK â€” v2.2.147 (2026-12-14)
-- **Fixed (Mods Search Keyboard):** Pressing Done/Search on the Android soft keyboard or tapping the Search icon button in Mods Browse now properly dismisses the keyboard and clears input focus.
+## Android APK â€” v2.2.148 (2026-12-15)
+- **Fixed (Shader Import):** Shader packs imported via the Import Hub now land in `shaderpacks/`; a shader zip mistakenly picked as a texture pack is auto-detected and redirected.
+- **Fixed (Back From Game):** Returning from a game no longer leaves the launcher dark/black or randomly shrunken (density/window relayout + display-mode reset).
+- **Fixed (Attribute Swap Keybinds):** Touch buttons mixing hotbar-slot and attack keys now fire in assigned key order within the same tick, so slots 3/4 work for attribute swaps.
+- **Fixed (Mod Toggle Pills):** Enabled is now violet with white text; Disabled is dark with readable text.
+- **Fixed (Controls Import):** Hardened for all devices â€” OEM file-manager URI fallbacks, picker fallback, UTF-16 exports, and complete external v1/v2 touch-layout support (joystickButtons, buttonSize, buttonStyle, GLFW key names).
+- **Fixed (Shader Crashes):** A shader-capable renderer is forced when a pack is present, and a pack that crashed the game is auto-deselected before the next launch.
+- **Fixed (Android 16 / Vulkan):** Native libraries packaged for 16KB-page backcompat loading; Turnip Vulkan driver support on Adreno GPUs with automatic MobileGlues fallback on Mali.
+- **Added (Minevex Heap Tiers v2):** Smarter RAM allocation for 5 GB-12 GB+ devices.
+- **Added (Mods-Scan Cache):** Launch-time mod safety scans are skipped when the mods folder is unchanged.
+- **Added (Sustained Performance Mode):** Steadier clocks during long play sessions.
+- **Improved (Faster Cold Start):** Only the Home tab builds before the first frame; other tabs load lazily.
 
 ## Android APK â€” v2.2.133 (2026-12-14)
 - **Fixed (MC 26.3 Black Terrain World):** Upgraded bundled MobileGlues v2.0.1.1 (`libmobileglues.so`) to the PR #65-patched build fixing `minecraft:core/terrain` GLSL uniform mangling (`L0002: Undeclared variable '_uniform'`) and OIT dynamic fragment output indexing on Mali & Adreno GPUs (upstream MobileGlues Issue #66 / PR #65; fully compatible with MC 1.21.1, 1.21.11 & 26.3) and auto-wiped stale `MG/glsl_cache*` files (`.mg_cfg_v10`).

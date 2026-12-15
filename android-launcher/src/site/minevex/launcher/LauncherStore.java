@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.147";
+    public static final String APP_VERSION = "2.2.148";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -149,6 +149,22 @@ public final class LauncherStore {
         } else if (hw.totalRamMb >= 6000 && prefs.getInt("heap_mb", 1024) <= 1024 && !prefs.getBoolean("heap_upgraded_v2", false)) {
             prefs.edit().putInt("heap_mb", Math.min(1536, hw.maxSafeHeapMb)).putBoolean("heap_upgraded_v2", true).commit();
             changed = true;
+        }
+        // One-time raise to the new heap tiers, but only for users still sitting on an
+        // old tier value (custom sizes above the old recommendation are left untouched).
+        if (!prefs.getBoolean("heap_tier_v2", false)) {
+            int cur = prefs.getInt("heap_mb", hw.recommendedHeapMb);
+            int oldRec = hw.totalRamMb <= 3400 ? 768
+                    : hw.totalRamMb <= 4800 ? 1024
+                    : hw.totalRamMb <= 6800 ? 1536 : 2048;
+            boolean raised = false;
+            if (cur == oldRec && hw.recommendedHeapMb > cur) {
+                prefs.edit().putInt("heap_mb", hw.recommendedHeapMb).putBoolean("heap_tier_v2", true).apply();
+                raised = true;
+            } else {
+                prefs.edit().putBoolean("heap_tier_v2", true).apply();
+            }
+            if (raised) changed = true;
         }
         if (!prefs.contains("jvm_args")) {
             prefs.edit().putString("jvm_args", JVM_UNIVERSAL).commit();
@@ -500,14 +516,18 @@ public final class LauncherStore {
         hw.cpuCores = Runtime.getRuntime().availableProcessors();
         hw.totalRamMb = Math.max(2048L, mi.totalMem / (1024L * 1024L));
         hw.availRamMb = Math.max(512L, mi.availMem / (1024L * 1024L));
+        // Minevex heap tiers: leave at least ~1.5–2 GB for Android/background apps.
+        // (The old 2048 MB cap starved GC on 8 GB+ devices running the full mod stack.)
         if (hw.totalRamMb <= 3400) {
             hw.recommendedHeapMb = 768;
         } else if (hw.totalRamMb <= 4800) {
-            hw.recommendedHeapMb = 1024;
+            hw.recommendedHeapMb = 1280;
         } else if (hw.totalRamMb <= 6800) {
-            hw.recommendedHeapMb = 1536;
+            hw.recommendedHeapMb = 1792;
+        } else if (hw.totalRamMb <= 10240) {
+            hw.recommendedHeapMb = 2560;
         } else {
-            hw.recommendedHeapMb = 2048;
+            hw.recommendedHeapMb = 3072;
         }
         long reservedMb = Math.max(1536L, hw.totalRamMb / 4L);
         long heapCeilingMb = Math.max(768L, hw.totalRamMb - reservedMb);

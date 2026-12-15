@@ -594,6 +594,7 @@ public final class MinecraftInstaller {
         File[] files = dir.listFiles();
         if (files == null) return;
         int quarantined = 0;
+        boolean validShaderZip = false;
         for (int i = 0; i < files.length; i++) {
             File f = files[i];
             if (!f.isFile() || !f.getName().toLowerCase(Locale.US).endsWith(".zip")) continue;
@@ -601,6 +602,7 @@ public final class MinecraftInstaller {
             try {
                 zf = new java.util.zip.ZipFile(f);
                 zf.entries();
+                validShaderZip = true;
             } catch (Throwable t) {
                 File q = new File(dir, f.getName() + ".corrupt");
                 if (q.exists()) q.delete();
@@ -612,6 +614,70 @@ public final class MinecraftInstaller {
         if (quarantined > 0) {
             LauncherLog.append(ctx, "SHADERS", "Quarantined " + quarantined + " corrupt shader pack(s)");
         }
+        // Crash-loop breaker: the selected pack stays enabled in iris.properties /
+        // options.txt after a crash, so the next launch crashes again before the
+        // player can turn shaders off in-game. If the previous session for this
+        // profile ended in a crash, deselect the pack so the game can start clean.
+        if (validShaderZip && ctx != null) {
+            try {
+                JSONObject marker = CrossProcessFlags.read(ctx, CrossProcessFlags.SESSION_FILE);
+                String status = marker != null ? marker.optString("status", "") : "";
+                String markerDir = marker != null ? marker.optString("gameDir", "") : "";
+                boolean crashed = status.length() > 0 && !"CLEAN_EXIT".equals(status)
+                        && !"RUNNING".equals(status) && !"NATIVE_BOOTING".equals(status);
+                boolean sameProfile = markerDir.length() == 0
+                        || new File(markerDir).getAbsolutePath().equals(profileDir.getAbsolutePath());
+                if (crashed && sameProfile && disableSelectedShaderPack(profileDir)) {
+                    LauncherLog.append(ctx, "SHADERS", "Previous session crashed (" + status
+                            + "); disabled selected shader pack to break the crash loop");
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Removes the selected shader pack from Iris/OptiFine config so the next launch is vanilla-clean. */
+    private static boolean disableSelectedShaderPack(File profileDir) {
+        boolean changed = false;
+        changed |= clearShaderSelection(new File(new File(profileDir, "config"), "iris.properties"), true);
+        changed |= clearShaderSelection(new File(profileDir, "options.txt"), false);
+        return changed;
+    }
+
+    private static boolean clearShaderSelection(File f, boolean irisProps) {
+        if (f == null || !f.isFile()) return false;
+        java.io.BufferedReader br = null;
+        java.io.FileOutputStream fos = null;
+        boolean changed = false;
+        try {
+            StringBuilder sb = new StringBuilder();
+            br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                String t = line.trim();
+                String lower = t.toLowerCase(Locale.US);
+                if (irisProps && lower.startsWith("enableshaderpack")) {
+                    if (!lower.contains("false")) changed = true;
+                    sb.append("enableShaderPack=false\n");
+                    continue;
+                }
+                if (lower.startsWith("shaderpack=") || lower.startsWith("shaderpack:")) {
+                    changed = true;
+                    continue; // drop selection (Iris keeps the zip; nothing loads until re-picked)
+                }
+                sb.append(line).append("\n");
+            }
+            if (changed) {
+                fos = new java.io.FileOutputStream(f);
+                fos.write(sb.toString().getBytes("UTF-8"));
+                fos.flush();
+            }
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { if (br != null) br.close(); } catch (Throwable ignored) {}
+            try { if (fos != null) fos.close(); } catch (Throwable ignored) {}
+        }
+        return changed;
     }
 
     public static void sanitizeAndFixProfileMods(Context ctx, File modsDir, String mcVersion) {
@@ -1214,6 +1280,22 @@ public final class MinecraftInstaller {
         return false;
     }
 
+    /** Fingerprint of the mods folder for the scan cache: version/loader + name:size:mtime per file. */
+    private static String modsDirFingerprint(File modsDir, String mcVersion, String loader) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(mcVersion != null ? mcVersion : "").append('|').append(loader != null ? loader : "");
+        File[] fs = modsDir != null ? modsDir.listFiles() : null;
+        if (fs != null) {
+            java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
+                @Override public int compare(File a, File b) { return a.getName().compareTo(b.getName()); }
+            });
+            for (File f : fs) {
+                sb.append('\n').append(f.getName()).append(':').append(f.length()).append(':').append(f.lastModified());
+            }
+        }
+        return sb.toString();
+    }
+
     /** Ensures the bundled Minevex mod & full PC optimization stack load cleanly with mod safety checks. */
     public static void syncMinevexOptimizationStack(LauncherStore store, LauncherStore.Profile profile, InstallProgress cb) throws Exception {
         if (!"fabric".equals(profile.loader)) return;
@@ -1222,7 +1304,16 @@ public final class MinecraftInstaller {
         if (!modsDir.exists()) modsDir.mkdirs();
 
         // First safety pass: clear corrupt/incompatible/duplicate jars before syncing core stack.
-        sanitizeAndFixProfileMods(store.getContext(), modsDir, profile.mcVersion);
+        // Minevex scan cache: opening every jar on every launch is slow; skip the pass
+        // entirely when the mods folder fingerprint (names+sizes+mtimes+mcVersion) is unchanged.
+        File scanMarker = new File(profileDir, ".mvx_modscan_v2");
+        String fpBefore = modsDirFingerprint(modsDir, profile.mcVersion, profile.loader);
+        String cachedScan = null;
+        try { if (scanMarker.isFile()) cachedScan = readFileString(scanMarker); } catch (Throwable ignored) {}
+        if (cachedScan == null || !fpBefore.trim().equals(cachedScan.trim())) {
+            sanitizeAndFixProfileMods(store.getContext(), modsDir, profile.mcVersion);
+            try { writeString(scanMarker, modsDirFingerprint(modsDir, profile.mcVersion, profile.loader)); } catch (Throwable ignored) {}
+        }
         // A truncated shader zip can crash Iris during resource reload, so quarantine corrupt packs.
         sanitizeShaderpacks(store.getContext(), profileDir);
 
@@ -1905,6 +1996,15 @@ public final class MinecraftInstaller {
         boolean legacy = isLegacyVersion(profile.mcVersion);
         boolean needsGl33 = requiresModernGl33(profile.mcVersion);
         String mobileGluesLib = legacy ? null : findMobileGluesLibrary(ctx);
+        boolean hasShaderPack = false;
+        if (!legacy && profileDir != null) {
+            File[] spFiles = new File(profileDir, "shaderpacks").listFiles();
+            if (spFiles != null) {
+                for (File f : spFiles) {
+                    if (f.isFile() && f.getName().toLowerCase(Locale.US).endsWith(".zip")) { hasShaderPack = true; break; }
+                }
+            }
+        }
         String renderer;
         if (legacy) {
             renderer = "opengles2";
@@ -1917,6 +2017,14 @@ public final class MinecraftInstaller {
             String lib = rendererLibFor(prefRenderer);
             if (lib != null && nativeLibExists(ctx, lib)) {
                 renderer = prefRenderer;
+                if (hasShaderPack && mobileGluesLib != null && !"mobileglues".equals(renderer)
+                        && !"vulkan_zink".equals(renderer)) {
+                    // LTW (GL 3.0) / GL4ES (GL 2.x) cannot compile Iris shader pipelines:
+                    // enabling a pack on them crashes/black-screens. MobileGlues is the
+                    // shader-capable translation layer (same approach as Zalith 2).
+                    LauncherLog.append(ctx, "INSTALL", "Shader pack present: forcing MobileGlues over explicit renderer " + renderer);
+                    renderer = "mobileglues";
+                }
                 if (needsGl33 && !"mobileglues".equals(renderer) && !"vulkan_zink".equals(renderer)) {
                     LauncherLog.append(ctx, "INSTALL", "Renderer " + renderer
                             + " explicitly selected for MC " + profile.mcVersion

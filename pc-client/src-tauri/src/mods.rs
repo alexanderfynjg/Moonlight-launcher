@@ -29,6 +29,34 @@ fn is_schematic_ext(ext: &str) -> bool {
     matches!(ext, "litematic" | "schem" | "schematic" | "nbt")
 }
 
+/// OptiFine/Iris shader zip: has a shaders/ entry and no pack.mcmeta
+/// (resource packs carry pack.mcmeta). Mirrors the mobile import guard.
+fn zip_looks_like_shader_pack(path: &Path) -> bool {
+    let f = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    let mut archive = match zip::ZipArchive::new(f) {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    let mut has_shaders = false;
+    for i in 0..archive.len() {
+        let entry = match archive.by_index(i) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let n = entry.name().replace('\\', "/").to_ascii_lowercase();
+        if n.ends_with("pack.mcmeta") {
+            return false;
+        }
+        if n.starts_with("shaders/") || n.contains("/shaders/") {
+            has_shaders = true;
+        }
+    }
+    has_shaders
+}
+
 fn has_worldedit_mod(profile: &ProfileRecord) -> bool {
     let mods_dir = Path::new(&profile.game_dir).join("mods");
     if let Ok(rd) = fs::read_dir(mods_dir) {
@@ -251,6 +279,33 @@ pub fn upload_content(
     if let Err(e) = verified {
         let _ = fs::remove_file(&dest);
         return Err(e);
+    }
+
+    // Same misroute protection as mobile: a shader zip picked as a texture pack
+    // belongs in shaderpacks/; a non-shader zip picked as a shader is rejected
+    // instead of crashing Iris when the pack is enabled.
+    if ext == "zip" && (kind == "shader" || kind == "resourcepack") {
+        let looks_like_shader = zip_looks_like_shader_pack(&dest);
+        if kind == "shader" && !looks_like_shader {
+            let _ = fs::remove_file(&dest);
+            return Err(format!(
+                "'{}' is not a shader pack (no shaders/ folder inside). If this is a texture pack, import it via Texture Packs instead.",
+                name
+            ));
+        }
+        if kind == "resourcepack" && looks_like_shader {
+            let sp_dir = content_dir(profile, "shader");
+            let sp_dest = sp_dir.join(&name);
+            if sp_dest.exists() {
+                let _ = fs::remove_file(&dest);
+                return Err(format!(
+                    "'{}' is a shader pack and already exists in shaderpacks/. Remove it there before importing again.",
+                    name
+                ));
+            }
+            fs::rename(&dest, &sp_dest).map_err(|e| format!("Cannot move shader pack into shaderpacks/: {}", e))?;
+            return Ok(format!("{} (shader pack -> shaderpacks/)", name));
+        }
     }
 
     Ok(name)

@@ -541,7 +541,17 @@ public final class JREUtils {
             boolean hasSystemVulkan = new File("/system/lib64/libvulkan.so").exists()
                     || new File("/vendor/lib64/libvulkan.so").exists();
             boolean hasOsMesa = new File(nativeLibDir, LIB_OSMESA).isFile();
-            if (hasSystemVulkan && hasOsMesa) {
+            // GPU family from vendor EGL presence (no GL context exists yet at env setup).
+            boolean isAdreno = new File("/vendor/lib64/egl/libEGL_adreno.so").exists()
+                    || (Build.HARDWARE != null && Build.HARDWARE.toLowerCase(java.util.Locale.US).contains("qcom"));
+            boolean isMali = new File("/vendor/lib64/egl/libEGL_mali.so").exists();
+            File turnipLib = isAdreno ? new File(nativeLibDir, "libvulkan_freedreno.so") : null;
+            boolean canUseTurnip = turnipLib != null && turnipLib.isFile();
+            // Mali + OSMesa Zink crashes/hangs on many devices (upstream dropped OSMesa
+            // for real EGL/Kopper); only Adreno+Turnip or non-Mali system Vulkan may use it.
+            // Everything else falls back to MobileGlues below instead of crashing.
+            boolean canUseZink = hasSystemVulkan && hasOsMesa && (canUseTurnip || !isMali);
+            if (canUseZink) {
                 env.put("LIBGL_ES", "3");
                 env.put("GALLIUM_DRIVER", "zink");
                 env.put("MESA_LOADER_DRIVER_OVERRIDE", "zink");
@@ -553,8 +563,15 @@ public final class JREUtils {
                 env.put("POJAV_VSYNC_IN_ZINK", "0");
                 env.put("POJAV_RENDERER", "vulkan_zink");
                 env.put("POJAVEXEC_EGL", LIB_OSMESA);
+                if (canUseTurnip) {
+                    // Bundled Turnip (Freedreno) ICD: the only working Vulkan 1.2+ driver
+                    // on many Adreno GPUs whose system driver is Vulkan 1.0/1.1 only.
+                    env.put("VK_DRIVER_FILES", turnipLib.getAbsolutePath());
+                    env.put("VK_ICD_FILENAMES", turnipLib.getAbsolutePath());
+                }
             } else {
-                trace("[Minevex] Vulkan/OSMesa unavailable on this device (vk=" + hasSystemVulkan + ", osmesa=" + hasOsMesa + "), falling back to MobileGlues.");
+                trace("[Minevex] Vulkan/Zink unavailable on this device (vk=" + hasSystemVulkan + ", osmesa=" + hasOsMesa
+                        + ", adreno=" + isAdreno + ", mali=" + isMali + ", turnip=" + canUseTurnip + "), falling back to MobileGlues.");
                 site.minevex.launcher.RendererPluginHelper.ResolvedMobileGlues mg =
                         site.minevex.launcher.RendererPluginHelper.resolveMobileGlues(ctx, nativeLibDir, currentLaunchIsMc26);
                 String mgGlPath = mg != null ? mg.fullGlPath : (nativeLibDir + "/libmobileglues.so");

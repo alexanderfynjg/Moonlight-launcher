@@ -1926,6 +1926,43 @@ public final class ControlEditor {
         }
 
         if (down) {
+            boolean hasMouseKey = false;
+            boolean hasSlotKey = false;
+            for (int i = 0; i < uniqueCount; i++) {
+                if (unique[i] <= 4) hasMouseKey = true;
+                else if (unique[i] >= 49 && unique[i] <= 57) hasSlotKey = true; // GLFW_KEY_1..9
+            }
+            if (hasMouseKey && hasSlotKey) {
+                // Attribute-swap / sequential macro: fire in assigned key1..key4 order within
+                // the same tick. [attack -> slot] attacks with the held item, then switches
+                // (breach/lunge swap); [slot -> attack -> slot -> attack] attacks between
+                // switches. Grouped keyboard-first order would collapse this into
+                // "last slot pressed, then attack" — a normal attack with no swap carry-over.
+                int[] mouseSent = new int[4];
+                int mouseSentCount = 0;
+                for (int i = 0; i < 4; i++) {
+                    int c = raw[i];
+                    if (c < 0 || c == SPECIAL_KEY_KEYBOARD || c == SPECIAL_KEY_TOGGLE_GUI) continue;
+                    if (c > 4) {
+                        boolean already = false;
+                        for (int j = 0; j < i; j++) if (raw[j] == c) { already = true; break; }
+                        if (already) continue;
+                        int prev = keyHoldCounts.get(c, 0);
+                        keyHoldCounts.put(c, prev + 1);
+                        sendCode(c, true);
+                    } else {
+                        boolean rePress = false;
+                        for (int j = 0; j < mouseSentCount; j++) if (mouseSent[j] == c) { rePress = true; break; }
+                        int prev = keyHoldCounts.get(c, 0);
+                        if (prev > 0) sendCode(c, false); // reset click / re-press between switches
+                        if (!rePress) {
+                            keyHoldCounts.put(c, prev + 1);
+                            mouseSent[mouseSentCount++] = c;
+                        }
+                        sendCode(c, true);
+                    }
+                }
+            } else {
             // Keyboard keys FIRST (e.g. hotbar slot 3/4/6), then mouse clicks (LMB/RMB),
             // so Minecraft always switches to the target slot BEFORE firing the click.
             for (int i = 0; i < uniqueCount; i++) {
@@ -1944,6 +1981,7 @@ public final class ControlEditor {
                 if (prev > 0) sendCode(c, false);
                 keyHoldCounts.put(c, prev + 1);
                 sendCode(c, true);
+            }
             }
         } else {
             // Release mouse clicks FIRST, then keyboard keys, only sending UP when no other button holds the key.
@@ -2799,7 +2837,7 @@ public final class ControlEditor {
         MapPickListener(ControlEditor editor, Def def, int slot) { this.editor = editor; this.def = def; this.slot = slot; }
         @Override public void onClick(DialogInterface dialog, int which) {
             int code = KEY_CODES[which];
-            if (slot == 1) def.key1 = code; else def.key2 = code;
+            def.setKeySlot(slot, code);
             editor.save(); editor.refreshProps();
         }
     }
@@ -2810,7 +2848,7 @@ public final class ControlEditor {
         private final int slot;
         ClearMappingListener(ControlEditor editor, Def def, int slot) { this.editor = editor; this.def = def; this.slot = slot; }
         @Override public void onClick(DialogInterface dialog, int which) {
-            if (slot == 1) def.key1 = -1; else def.key2 = -1;
+            def.setKeySlot(slot, -1);
             editor.save(); editor.refreshProps();
         }
     }

@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private static final int REQ_IMPORT_MOD_ASSET = 9108;
     private static final int REQ_SCREEN_RECORD = 9109;
     private static final int REQ_PICK_CUSTOM_SKIN = 9110;
+    private static final int REQ_IMPORT_SHADER_ZIP = 9111;
 
     private String pendingDirectImporterId = "";
     private LinearLayout topRecPill;
@@ -282,12 +283,8 @@ public final class MainActivity extends Activity {
         LauncherLog.append(this, "APP", "onCreate launcher version " + LauncherStore.APP_VERSION);
         LogcatCapture.start(this);
 
-        // Best-effort telemetry, once per install, only when the user opted in.
-        // The flag is persisted because Android can restore this activity in a fresh
-        // main process after the game process boots; a static flag alone would fire a
-        // second client_use session on that restore.
-        MobileTelemetry.start(this);
-        maybeFireClientUseTelemetry();
+        // Best-effort telemetry is started in the post-first-frame block below
+        // (see appOverlayRoot.post): it is not needed to draw the first frame.
 
         configureFullscreenWindow();
 
@@ -322,23 +319,15 @@ public final class MainActivity extends Activity {
         attachSideDocks(workspace);
         root.addView(workspace);
 
+        // Lazy pages: only Home is built before the first frame. Building all 9 pages
+        // upfront (thousands of views + drawable decodes on the main thread) made cold
+        // start take tens of seconds on slower devices. Other pages build on first
+        // selectTab() via ensurePageBuilt().
         pages[TAB_HOME] = buildHomePage();
-        pages[TAB_PROFILES] = buildProfilesPage();
-        pages[TAB_VERSIONS] = buildVersionsPage();
-        pages[TAB_MODS] = buildModsPage();
-        pages[TAB_HUD] = buildHudPage();
-        pages[TAB_OPTIMIZE] = buildOptimizePage();
-        pages[TAB_ACCOUNTS] = buildAccountsPage();
-        pages[TAB_SETTINGS] = buildSettingsPage();
-        pages[TAB_UPDATES] = buildUpdatesPage();
-        pages[TAB_IMPORT] = buildImportHubPage();
-
-        for (int i = 0; i < pages.length; i++) {
-            pages[i].setVisibility(i == TAB_HOME ? View.VISIBLE : View.GONE);
-            contentHost.addView(pages[i], new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ));
-        }
+        pages[TAB_HOME].setVisibility(View.VISIBLE);
+        contentHost.addView(pages[TAB_HOME], new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
 
         appOverlayRoot = new FrameLayout(this);
         appOverlayRoot.setBackgroundColor(UiKit.BG_BASE);
@@ -371,19 +360,57 @@ public final class MainActivity extends Activity {
                 && getIntent().getBooleanExtra(UpdateNotificationService.EXTRA_OPEN_UPDATES, false);
         selectTab(openUpdatesFromNotif ? TAB_UPDATES : TAB_HOME, false);
         refreshHomeState();
-        UpdateNotificationService.scheduleBackgroundChecks(this);
 
+        // Defer non-critical startup work until after the first frame is queued so
+        // cold start is not blocked behind it.
         // Android can destroy the main process/task while GameActivity (:game) is in
         // front and then restore MainActivity with a fresh onCreate. While that game
         // session is still active, keep the restore passive: no duplicate update check
         // and no stale crash dialog on top of the running game.
-        if (!isGameSessionActive()) {
-            if (isCheckUpdatesOnStartup()) checkUpdatesSilently();
-            String prevCrash = SafetyGuard.consumeLastCrashReport(this);
-            if (prevCrash != null && prevCrash.length() > 0) {
-                showErrorDialog("Previous Session Crash", "Minevex Launcher caught an unexpected error in the last session.", prevCrash);
-            }
+        if (appOverlayRoot != null) {
+            appOverlayRoot.post(new Runnable() {
+                @Override public void run() {
+                    // Best-effort telemetry, once per install, only when the user opted in.
+                    // The flag is persisted because Android can restore this activity in a fresh
+                    // main process after the game process boots; a static flag alone would fire a
+                    // second client_use session on that restore.
+                    MobileTelemetry.start(MainActivity.this);
+                    maybeFireClientUseTelemetry();
+                    UpdateNotificationService.scheduleBackgroundChecks(MainActivity.this);
+                    if (!isGameSessionActive()) {
+                        if (isCheckUpdatesOnStartup()) checkUpdatesSilently();
+                        String prevCrash = SafetyGuard.consumeLastCrashReport(MainActivity.this);
+                        if (prevCrash != null && prevCrash.length() > 0) {
+                            showErrorDialog("Previous Session Crash", "Minevex Launcher caught an unexpected error in the last session.", prevCrash);
+                        }
+                    }
+                }
+            });
         }
+    }
+
+    /** Builds a tab page on first use and attaches it hidden; no-op if already built. */
+    private void ensurePageBuilt(int tab) {
+        if (tab < 0 || tab >= pages.length || pages[tab] != null || contentHost == null) return;
+        View page;
+        switch (tab) {
+            case TAB_PROFILES: page = buildProfilesPage(); break;
+            case TAB_VERSIONS: page = buildVersionsPage(); break;
+            case TAB_MODS: page = buildModsPage(); break;
+            case TAB_HUD: page = buildHudPage(); break;
+            case TAB_OPTIMIZE: page = buildOptimizePage(); break;
+            case TAB_ACCOUNTS: page = buildAccountsPage(); break;
+            case TAB_SETTINGS: page = buildSettingsPage(); break;
+            case TAB_UPDATES: page = buildUpdatesPage(); break;
+            case TAB_IMPORT: page = buildImportHubPage(); break;
+            default: return;
+        }
+        if (page == null) return;
+        pages[tab] = page;
+        page.setVisibility(View.GONE);
+        contentHost.addView(page, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
     }
 
     @Override
@@ -397,8 +424,39 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // The game switches the panel to its high-refresh display mode (sometimes a
+        // different resolution). On return our window size/insets change, but the
+        // programmatic UI keeps px sizes from create time — force a full relayout
+        // instead of leaving a shrunken layout on a stale black surface.
+        applyFullscreenMode();
+        if (appOverlayRoot != null) {
+            appOverlayRoot.requestLayout();
+            appOverlayRoot.invalidate();
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        // Returning from GameActivity (:game): re-assert window attrs and force a
+        // relayout so a stale dark/black surface or old window size cannot stick.
+        applyFullscreenMode();
+        if (appOverlayRoot != null) {
+            appOverlayRoot.requestLayout();
+            appOverlayRoot.invalidate();
+            appOverlayRoot.post(new Runnable() {
+                @Override public void run() {
+                    // Window size settles a frame later after a display-mode switch.
+                    if (appOverlayRoot != null) {
+                        appOverlayRoot.requestLayout();
+                        appOverlayRoot.invalidate();
+                    }
+                    applyImmersiveFlags();
+                }
+            });
+        }
         if (homeSkin3d != null && !isBusy) homeSkin3d.setAnimationPaused(false);
         // Some skins/Vendor layers set FLAG_SECURE globally, which makes screen recorders
         // and TikTok Live refuse to capture the launcher with a security message.
@@ -2150,6 +2208,7 @@ public final class MainActivity extends Activity {
     void selectTab(int tab, boolean animate) {
         if (tab != TAB_IMPORT) lastNonImportTab = tab;
         currentTab = tab;
+        ensurePageBuilt(tab);
         if (globalScrim != null) {
             globalScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -3048,6 +3107,17 @@ public final class MainActivity extends Activity {
         boolean hasMobileGlues = new File(getApplicationInfo().nativeLibraryDir, "libmobileglues.so").isFile();
         if ("auto".equals(pref) || pref == null || pref.length() == 0) {
             return hasMobileGlues ? "mobileglues" : "opengles3_ltw";
+        }
+        // Mirror MinecraftInstaller: with a shader pack present, LTW/GL4ES cannot run Iris
+        // pipelines (crash on enable), so MobileGlues wins over an explicit LTW/GL4ES pick.
+        if (hasMobileGlues && profile != null && store != null
+                && ("opengles3_ltw".equals(pref) || "opengles2".equals(pref))) {
+            File[] spFiles = new File(store.getProfileDir(profile), "shaderpacks").listFiles();
+            if (spFiles != null) {
+                for (File f : spFiles) {
+                    if (f.isFile() && f.getName().toLowerCase(java.util.Locale.US).endsWith(".zip")) return "mobileglues";
+                }
+            }
         }
         // Mirror MinecraftInstaller: honor an explicit choice when its native library exists.
         String lib = rendererLibraryFor(pref);
@@ -4577,9 +4647,20 @@ public final class MainActivity extends Activity {
             i.addCategory(Intent.CATEGORY_OPENABLE);
             // Use plain */* so Android SAF file pickers (Xiaomi/Samsung/Pixel) never grey out .json files from Pojav/Zalith/Mojo folders
             i.setType("*/*");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(i, REQ_IMPORT_CONTROLS_JSON);
         } catch (Throwable t) {
-            toast("Unable to open file picker: " + t.getMessage());
+            // Some OEM builds have no ACTION_OPEN_DOCUMENT handler (or it crashes):
+            // fall back to ACTION_GET_CONTENT, which every device ships.
+            try {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(i, REQ_IMPORT_CONTROLS_JSON);
+            } catch (Throwable t2) {
+                toast("Unable to open file picker: " + t2.getMessage());
+            }
         }
     }
 
@@ -4606,6 +4687,20 @@ public final class MainActivity extends Activity {
                 "application/zip", "application/x-zip-compressed"
             });
             startActivityForResult(i, REQ_IMPORT_TEXTURE_ZIP);
+        } catch (Throwable t) {
+            toast("Unable to open file picker: " + t.getMessage());
+        }
+    }
+
+    void launchImportShaderZipPicker() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/zip", "application/x-zip-compressed"
+            });
+            startActivityForResult(i, REQ_IMPORT_SHADER_ZIP);
         } catch (Throwable t) {
             toast("Unable to open file picker: " + t.getMessage());
         }
@@ -5023,7 +5118,9 @@ public final class MainActivity extends Activity {
                         runOnUiThread(new Runnable() {
                             @Override public void run() {
                                 if (modsMode == MODS_INSTALLED) loadInstalledModsList();
-                                toast("Texture pack imported: " + res.fileName);
+                                toast(res.shaderPack
+                                    ? "Shader pack imported: " + res.fileName + " -> shaderpacks/"
+                                    : "Texture pack imported: " + res.fileName);
                             }
                         });
                     } catch (final Throwable e) {
@@ -5037,6 +5134,32 @@ public final class MainActivity extends Activity {
                     }
                 }
             }, "minevex-import-tex");
+            t.setDaemon(true);
+            t.start();
+        } else if (requestCode == REQ_IMPORT_SHADER_ZIP) {
+            toast("Importing shader pack (.zip)...");
+            Thread t = new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        final ImportManager.ImportedFileResult res =
+                            ImportManager.importShaderPackZip(MainActivity.this, store, uri);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                if (modsMode == MODS_INSTALLED) loadInstalledModsList();
+                                toast("Shader pack imported: " + res.fileName + " -> shaderpacks/");
+                            }
+                        });
+                    } catch (final Throwable e) {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                showErrorDialog("Shader Pack Upload Failed",
+                                    "Only valid .zip Iris/OptiFine shader packs (with a shaders/ folder) can be imported.",
+                                    String.valueOf(e.getMessage()));
+                            }
+                        });
+                    }
+                }
+            }, "minevex-import-shader");
             t.setDaemon(true);
             t.start();
         } else if (requestCode == REQ_PICK_CUSTOM_SKIN) {
@@ -6020,6 +6143,7 @@ public final class MainActivity extends Activity {
     }
 
     void loadInstalledModsList() {
+        ensurePageBuilt(TAB_MODS);
         LauncherStore.Profile p = store.getActiveProfile();
         modsStatusText.setText("Scanning " + p.name + " mods folder...");
         if (pendingModsScrollY < 0) {
@@ -6599,11 +6723,12 @@ public final class MainActivity extends Activity {
 
     void checkUpdatesSilently() {
         lastUpdateCheckMs = System.currentTimeMillis();
-        updStatusBadge.setText("Checking minevex.site...");
+        if (updStatusBadge != null) updStatusBadge.setText("Checking minevex.site...");
         engine.checkMobileUpdates(new UpdateCheckCb(this));
     }
 
     void onUpdateResult(MinecraftEngine.UpdatePayload payload, String error) {
+        ensurePageBuilt(TAB_UPDATES);
         if (error != null || payload == null) {
             updStatusBadge.setText("Offline · Could not check updates");
             updMetaText.setText(error != null ? error : "Connection failed");
@@ -7913,7 +8038,8 @@ public final class MainActivity extends Activity {
             impBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if ("worlds".equals(id)) launchWorldZipPicker();
-                    else if ("shaders".equals(id) || "textures".equals(id)) launchImportTextureZipPicker();
+                    else if ("shaders".equals(id)) launchImportShaderZipPicker();
+                    else if ("textures".equals(id)) launchImportTextureZipPicker();
                     else if ("schematics".equals(id)) launchImportSchematicPicker();
                     else if ("controls".equals(id)) launchImportControlsJsonPicker();
                 }

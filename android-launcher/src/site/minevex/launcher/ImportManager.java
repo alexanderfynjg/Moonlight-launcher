@@ -51,6 +51,7 @@ public final class ImportManager {
         public String fileName;
         public long sizeBytes;
         public File destFile;
+        public boolean shaderPack;
     }
 
     public static final class ModsZipImportResult {
@@ -294,7 +295,59 @@ public final class ImportManager {
         LauncherStore.Profile prof = store.getActiveProfile();
         File rpDir = new File(store.getProfileDir(prof), "resourcepacks");
         if (!rpDir.exists()) rpDir.mkdirs();
-        return copyValidatedArchive(ctx, uri, rpDir, rawName, ".zip");
+        ImportedFileResult res = copyValidatedArchive(ctx, uri, rpDir, rawName, ".zip");
+        // Safety net: a shader pack picked here must never land in resourcepacks/ (Iris reads shaderpacks/).
+        if (isShaderPackZip(res.destFile)) {
+            File spDir = new File(store.getProfileDir(prof), "shaderpacks");
+            if (!spDir.exists()) spDir.mkdirs();
+            File dest = SafetyGuard.safeResolveChild(spDir, res.fileName);
+            if (dest.exists()) dest.delete();
+            if (!res.destFile.renameTo(dest)) {
+                throw new Exception("This looks like a shader pack, but it could not be moved into shaderpacks/.");
+            }
+            res.destFile = dest;
+            res.shaderPack = true;
+        }
+        return res;
+    }
+
+    /** Imports a user's own downloaded Shader Pack (.zip, e.g. Iris/OptiFine) into the active profile's shaderpacks/ folder. */
+    public static ImportedFileResult importShaderPackZip(Context ctx, LauncherStore store, Uri uri) throws Exception {
+        String rawName = resolveDisplayName(ctx, uri, "shader-pack.zip");
+        if (!rawName.toLowerCase().endsWith(".zip")) {
+            throw new Exception("Only .zip files can be imported as Shaders (selected: " + rawName + ").");
+        }
+        LauncherStore.Profile prof = store.getActiveProfile();
+        File spDir = new File(store.getProfileDir(prof), "shaderpacks");
+        if (!spDir.exists()) spDir.mkdirs();
+        ImportedFileResult res = copyValidatedArchive(ctx, uri, spDir, rawName, ".zip");
+        if (!isShaderPackZip(res.destFile)) {
+            res.destFile.delete();
+            throw new Exception("\"" + res.fileName + "\" is not a shader pack (no shaders/ folder inside). "
+                    + "If this is a texture pack, import it via Texture Packs instead.");
+        }
+        res.shaderPack = true;
+        return res;
+    }
+
+    /** True for OptiFine/Iris shader zips: a shaders/ folder and no pack.mcmeta (resource packs have pack.mcmeta). */
+    private static boolean isShaderPackZip(File f) {
+        ZipFile zf = null;
+        try {
+            zf = new ZipFile(f);
+            boolean hasShaders = false;
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                String n = en.nextElement().getName().replace('\\', '/').toLowerCase(Locale.US);
+                if (n.endsWith("pack.mcmeta")) return false;
+                if (n.startsWith("shaders/") || n.contains("/shaders/")) hasShaders = true;
+            }
+            return hasShaders;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            if (zf != null) try { zf.close(); } catch (Throwable ignored) {}
+        }
     }
 
     private static ImportedFileResult copyValidatedArchive(Context ctx, Uri uri, File targetDir, String rawName, String requiredExt) throws Exception {
@@ -868,8 +921,12 @@ public final class ImportManager {
         if (styles != null) {
             for (int i = 0; i < styles.length(); i++) {
                 JSONObject st = styles.optJSONObject(i);
-                if (st != null && st.optString("id", "").length() > 0) {
-                    styleMap.put(st.optString("id", ""), st);
+                if (st != null) {
+                    // Real ZL2 styles are keyed by uuid; older exports use id.
+                    String sid = st.optString("uuid", st.optString("id", ""));
+                    if (sid.length() > 0) styleMap.put(sid, st);
+                    String alt = st.optString("id", "");
+                    if (alt.length() > 0 && !alt.equals(sid)) styleMap.put(alt, st);
                 }
             }
         }
@@ -904,7 +961,8 @@ public final class ImportManager {
                     // Size: Zalith 2 stores size.{widthPercentage, heightPercentage} (0..10000 or 0..100) or widthDp/heightDp
                     int wDp = 48;
                     int hDp = 48;
-                    JSONObject sz = b.optJSONObject("size");
+                    JSONObject sz = b.optJSONObject("buttonSize");
+                    if (sz == null) sz = b.optJSONObject("size");
                     if (sz != null) {
                         if (sz.has("widthDp") || sz.has("heightDp")) {
                             wDp = safeButtonDp(sz.optDouble("widthDp", 48.0), 1f, density, screenW, 22, 140, 48);
@@ -940,8 +998,13 @@ public final class ImportManager {
                     if (clickEvents != null) {
                         for (int ei = 0; ei < clickEvents.length() && slot < 4; ei++) {
                             JSONObject ev = clickEvents.optJSONObject(ei);
-                            if (ev == null) continue;
-                            int code = mapZalithEventToKeycode(ev);
+                            int code;
+                            if (ev != null) {
+                                code = mapZalithEventToKeycode(ev);
+                            } else {
+                                String s = clickEvents.optString(ei, "");
+                                code = s.length() > 0 ? mapMinecraftKeyString(s) : -1;
+                            }
                             if (code >= 0) mapped[slot++] = code;
                         }
                     }
@@ -964,14 +1027,21 @@ public final class ImportManager {
                     d.put("inGame", layerInGame && !"IN_MENU".equals(vis));
                     d.put("inMenu", layerInMenu && !"IN_GAME".equals(vis));
 
-                    // Apply Zalith 2 style if present
-                    JSONObject st = styleMap.get(b.optString("styleId", ""));
+                    // Apply Zalith 2 style if present (real ZL2: buttonStyle uuid / nested object)
+                    String styleRef = b.optString("buttonStyle", "");
+                    if (styleRef.length() == 0) styleRef = b.optString("styleId", "");
+                    JSONObject st = styleMap.get(styleRef);
+                    if (st == null) st = b.optJSONObject("buttonStyle");
                     if (st != null) {
                         JSONObject light = st.optJSONObject("lightStyle");
                         JSONObject dark = st.optJSONObject("darkStyle");
                         JSONObject activeSt = dark != null ? dark : (light != null ? light : st);
+                        JSONObject nested = activeSt.optJSONObject("buttonStyle");
+                        if (nested != null) activeSt = nested;
                         if (activeSt.has("backgroundColor")) d.put("bgColor", activeSt.optInt("backgroundColor", 0x8C151C2E));
+                        else if (activeSt.has("fillColor")) d.put("bgColor", activeSt.optInt("fillColor", 0x8C151C2E));
                         if (activeSt.has("borderColor")) d.put("strokeColor", activeSt.optInt("borderColor", 0x88334155));
+                        else if (activeSt.has("strokeColor")) d.put("strokeColor", activeSt.optInt("strokeColor", 0x88334155));
                         if (activeSt.has("borderWidth")) d.put("strokeWidthDp", Math.max(0f, Math.min(10f, (float) activeSt.optDouble("borderWidth", 1.5))));
                         if (activeSt.has("borderRadius")) d.put("cornerRadiusDp", Math.max(0f, Math.min(40f, (float) activeSt.optDouble("borderRadius", 10.0))));
                     }
@@ -984,8 +1054,9 @@ public final class ImportManager {
                 }
             }
 
-            // Also import Zalith 2 joysticks if present in the layer
-            JSONArray joys = layer.optJSONArray("joysticks");
+            // Also import Zalith 2 joysticks if present in the layer (real ZL2 key: joystickButtons)
+            JSONArray joys = layer.optJSONArray("joystickButtons");
+            if (joys == null) joys = layer.optJSONArray("joysticks");
             if (joys != null) {
                 for (int ji = 0; ji < joys.length() && out.length() < MAX_IMPORTED_CONTROLS; ji++) {
                     JSONObject j = joys.optJSONObject(ji);
@@ -1136,6 +1207,20 @@ public final class ImportManager {
             if ("keyboard".equals(mv) || "kbd".equals(mv)) return ControlEditor.SPECIAL_KEY_KEYBOARD;
             if ("gui".equals(mv) || "toggle_gui".equals(mv) || "hide_hud".equals(mv)) return ControlEditor.SPECIAL_KEY_TOGGLE_GUI;
             return -1;
+        }
+        if (k.startsWith("glfw_mouse_button_")) {
+            String m = k.substring("glfw_mouse_button_".length());
+            if ("left".equals(m) || "1".equals(m)) return 0;
+            if ("right".equals(m) || "2".equals(m)) return 1;
+            if ("middle".equals(m) || "3".equals(m)) return 2;
+            if ("4".equals(m)) return 3;
+            if ("5".equals(m)) return 4;
+            return -1;
+        }
+        if (k.startsWith("glfw_key_")) {
+            // GLFW_KEY_W / GLFW_KEY_LEFT_SHIFT / GLFW_KEY_KP_0 -> w / left.shift / keypad.0
+            String rest = k.substring("glfw_key_".length());
+            k = rest.startsWith("kp_") ? ("keypad." + rest.substring(3)) : rest.replace('_', '.');
         }
         if (k.startsWith("key.mouse.")) {
             String m = k.substring("key.mouse.".length());
@@ -1643,8 +1728,20 @@ public final class ImportManager {
     }
 
     private static String readUriString(Context ctx, Uri uri) throws Exception {
-        InputStream in = ctx.getContentResolver().openInputStream(uri);
-        if (in == null) throw new Exception("Could not open selected file.");
+        InputStream in = null;
+        if ("file".equals(uri.getScheme())) {
+            // Some OEM pickers (Xiaomi Mi File Manager, older Samsung) return file:// URIs.
+            in = new FileInputStream(new File(uri.getPath()));
+        } else {
+            try { in = ctx.getContentResolver().openInputStream(uri); } catch (Throwable ignored) {}
+            if (in == null) {
+                // Provider cannot stream (common on Xiaomi/Samsung download providers):
+                // fall back to the real file path from the _data column / document id.
+                File f = resolveFilePathFromUri(ctx, uri);
+                if (f != null && f.exists()) in = new FileInputStream(f);
+            }
+        }
+        if (in == null) throw new Exception("Could not open selected file. Try picking it again from Files/Downloads (some phone file managers block reading).");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
@@ -1656,6 +1753,47 @@ public final class ImportManager {
         } finally {
             try { in.close(); } catch (Throwable ignored) {}
         }
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        byte[] bytes = out.toByteArray();
+        // Shares via some file managers/PC tools arrive as UTF-16; plain UTF-8 decoding garbles them.
+        if (bytes.length >= 2 && ((bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xFE
+                || (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF)) {
+            return new String(bytes, StandardCharsets.UTF_16);
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /** Best-effort real file path behind a content URI, for providers that refuse streaming. */
+    private static File resolveFilePathFromUri(Context ctx, Uri uri) {
+        try {
+            Cursor c = ctx.getContentResolver().query(uri,
+                    new String[] { android.provider.MediaStore.MediaColumns.DATA }, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        String p = c.getString(0);
+                        if (p != null && p.length() > 0) return new File(p);
+                    }
+                } finally { try { c.close(); } catch (Throwable ignored) {} }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            String docId = android.provider.DocumentsContract.getDocumentId(uri);
+            if (docId != null) {
+                if (docId.startsWith("raw:")) return new File(docId.substring(4));
+                int colon = docId.indexOf(':');
+                if (colon > 0) {
+                    String volume = docId.substring(0, colon);
+                    String rel = docId.substring(colon + 1);
+                    return new File("primary".equals(volume)
+                            ? "/storage/emulated/0/" + rel : "/storage/" + volume + "/" + rel);
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            String p = Uri.decode(uri.getPath());
+            int idx = p != null ? p.indexOf("/storage/") : -1;
+            if (idx >= 0) return new File(p.substring(idx));
+        } catch (Throwable ignored) {}
+        return null;
     }
 }

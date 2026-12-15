@@ -55,8 +55,28 @@ if ($LASTEXITCODE -ne 0) { throw "jar uf assets failed" }
 if ($LASTEXITCODE -ne 0) { throw "jar uf classes.dex failed" }
 
 Copy-Item -Force (Join-Path $root "jniLibs\arm64-v8a\*.so") (Join-Path $build "native\lib\arm64-v8a\")
-& "$env:JAVA_HOME\bin\jar.exe" uf (Join-Path $build "unsigned.apk") -C (Join-Path $build "native") lib
-if ($LASTEXITCODE -ne 0) { throw "jar uf native libs failed" }
+# Store .so entries UNCOMPRESSED: Android 15/16 16KB-page backcompat mode requires
+# uncompressed, 4KB zip-aligned ELF entries (jar uf deflates them, which breaks
+# loading on 16KB-page devices). zipalign below then aligns each stored entry.
+# (.NET ZipArchive on this machine ignores NoCompression, hence Python zipfile.)
+$apkPath = Join-Path $build "unsigned.apk"
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "python is required for stored native-lib packaging" }
+$storeScript = @'
+import zipfile, glob, os, sys
+apk, natives = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(apk, 'a', compression=zipfile.ZIP_DEFLATED) as z:
+    existing = {i.filename for i in z.infolist()}
+    for path in sorted(glob.glob(os.path.join(natives, '*.so'))):
+        name = 'lib/arm64-v8a/' + os.path.basename(path)
+        if name in existing:
+            continue
+        zi = zipfile.ZipInfo(name)
+        zi.compress_type = zipfile.ZIP_STORED
+        with open(path, 'rb') as f, z.open(zi, 'w', force_zip64=True) as out:
+            out.write(f.read())
+'@
+$storeScript | python - $apkPath (Join-Path $build "native\lib\arm64-v8a")
+if ($LASTEXITCODE -ne 0) { throw "stored native lib packaging failed" }
 
 # Guard against Windows backslash asset paths (which Android AssetManager cannot read)
 Add-Type -AssemblyName System.IO.Compression.FileSystem

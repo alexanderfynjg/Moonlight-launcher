@@ -472,12 +472,12 @@ public class MinevexToolsScreen extends Screen {
             MinevexUiDraw.drawNineSlice(ctx, gearHov ? MinevexUiDraw.CHROME_BTN_HOVER : MinevexUiDraw.CHROME_BTN, c.gearX, c.gearY, c.gearW, c.gearH);
             MinevexUiDraw.drawSmoothAtlasIcon(ctx, MinevexUiDraw.ICON_SLIDERS, c.gearX + 3, c.gearY + 2, 12);
 
-            // Bottom-right ENABLE (Minevex Purple) / DISABLE (dark muted gray text)
-            // Violet = the module is ON. (It was inverted: the muted pill was shown when enabled.)
+            // Bottom-right state pill: Enabled = Minevex Purple with white text,
+            // Disabled = dark pill with clearly readable light text.
             int pillTile = enabled ? (hov && !gearHov ? MinevexUiDraw.CHROME_BTN_PRIMARY_HOVER : MinevexUiDraw.CHROME_BTN_PRIMARY) : MinevexUiDraw.CHROME_BTN_MUTED;
-            int pillTxt = enabled ? 0xFFA1A1AA : 0xFFFFFFFF;
+            int pillTxt = enabled ? 0xFFFFFFFF : 0xFFD4D4D8;
             MinevexUiDraw.drawNineSlice(ctx, pillTile, c.togX, c.togY, c.togW, c.togH);
-            ctx.drawCenteredTextWithShadow(this.textRenderer, enabled ? "Disable" : "Enable",
+            ctx.drawCenteredTextWithShadow(this.textRenderer, enabled ? "Enabled" : "Disabled",
                     c.togX + c.togW / 2, c.togY + 4, pillTxt);
         }
         ctx.disableScissor();

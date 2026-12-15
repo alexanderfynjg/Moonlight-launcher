@@ -274,6 +274,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         LauncherLog.appendGame(this, "STAGE", "before configureFullscreen");
         configureFullscreen();
+        // Minevex sustained-performance mode: keeps CPU/GPU clocks boosted during long
+        // sessions instead of letting Android throttle down after a few minutes.
+        try {
+            if (Build.VERSION.SDK_INT >= 24 && getWindow() != null) {
+                getWindow().setSustainedPerformanceMode(true);
+            }
+        } catch (Throwable ignored) {}
         mainHandler = new Handler(Looper.getMainLooper());
         keyPrefs = getSharedPreferences(PREFS_KEYS, Context.MODE_PRIVATE);
         uiPrefs = getSharedPreferences(PREFS_UI, Context.MODE_PRIVATE);
@@ -921,6 +928,20 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // A rejected duplicate instance must not tear down the live game's log capture,
         // timer, grab listener or bridge window.
         if (owner) {
+            // Release the high-refresh display-mode vote so the panel switches back
+            // before this window/process dies; OEMs otherwise keep the game mode and
+            // the launcher resumes dark and at the wrong size/density.
+            try {
+                Window w = getWindow();
+                if (w != null) {
+                    WindowManager.LayoutParams lp = w.getAttributes();
+                    if (lp != null) {
+                        lp.preferredDisplayModeId = 0;
+                        lp.preferredRefreshRate = 0f;
+                        w.setAttributes(lp);
+                    }
+                }
+            } catch (Throwable ignored) {}
             // JVM ownership is observed under the same lock used to claim it. A live JVM must
             // keep instanceAlive, jvmThreadStarted, activeSurface and the bridge window: tearing
             // any of them down while libltw.so / libpojavexec.so is rendering causes a native
