@@ -72,16 +72,16 @@ See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SE
 
 ```text
 .
-+-- pc-client/                 # Windows desktop launcher (Rust + Tauri + React + TypeScript)
-+-- android-launcher/          # Android ARM64 launcher (Java + Android SDK)
-+-- fabric-mods/
-|   +-- mod-fabric-1.21.1/     # Minevex Client Core for Minecraft 1.21.1
-|   +-- mod-fabric-1.21.11/    # Minevex Client Core for Minecraft 1.21.11
-|   +-- mod-fabric-26.3/       # Minevex Client Core for Minecraft 26.3
-+-- docs/screenshots/          # Interface previews
-+-- CHANGELOG.md
-+-- CONTRIBUTING.md
-+-- SECURITY.md
+├── pc-client/                 # Windows desktop launcher (Rust + Tauri + React + TypeScript)
+├── android-launcher/          # Android ARM64 launcher (Java + Android SDK)
+├── fabric-mods/
+│   ├── mod-fabric-1.21.1/     # Minevex Client Core for Minecraft 1.21.1
+│   ├── mod-fabric-1.21.11/    # Minevex Client Core for Minecraft 1.21.11
+│   └── mod-fabric-26.3/       # Minevex Client Core for Minecraft 26.3
+├── docs/screenshots/          # Interface previews
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── SECURITY.md
 ```
 
 ## Building from Source
@@ -107,9 +107,9 @@ gradle build --no-daemon
 Requires **JDK 21**, **Android SDK (API 34 + build-tools 34.0.0)**, and a local signing keystore configured via environment variables (MINEVEX_KEYSTORE_PATH and MINEVEX_KEYSTORE_PASS).
 
 ```powershell
-$env:MINEVEX_KEYSTORE_PATH = "path	oelease.jks"
+$env:MINEVEX_KEYSTORE_PATH = "path\to\release.jks"
 $env:MINEVEX_KEYSTORE_PASS = "your-keystore-password"
-.ndroid-launcheruild-apk.ps1
+.\android-launcher\build-apk.ps1
 ```
 
 ## Legal
