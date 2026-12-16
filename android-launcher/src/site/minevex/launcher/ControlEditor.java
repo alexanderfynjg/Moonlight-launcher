@@ -334,6 +334,15 @@ public final class ControlEditor {
     // never cancel each other's shared mouse button or trigger Minecraft's 200ms right-click hold delay.
     private final android.util.SparseIntArray keyHoldCounts = new android.util.SparseIntArray();
     private final int[] tmpLoc = new int[2];
+    // Attribute-swap macro state: steps are spaced 80ms apart (one per Minecraft tick+poll)
+    // because same-tick keybind batches can never interleave slot-switch and attack.
+    private final android.os.Handler macroHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final long MACRO_STEP_MS = 80L;
+    private int macroSeqToken = 0;
+    private boolean macroSeqActive = false;
+    private boolean macroReleaseDeferred = false;
+    private String macroOwnerId = null;
+    private int[] macroHeldCodes = new int[0];
 
     private String selectedId;
     private boolean editMode = false;
@@ -1753,6 +1762,11 @@ public final class ControlEditor {
 
     /** Failsafe: forces every non-toggled held button & D-pad to release so a key can never stay stuck running. */
     public void releaseAllHeldKeys() {
+        macroSeqToken++;
+        macroSeqActive = false;
+        macroReleaseDeferred = false;
+        macroOwnerId = null;
+        macroHeldCodes = new int[0];
         swipeActivePointers.clear();
         lastSwipeToggleDef.clear();
         for (int i = 0; i < activeDpadPointers.size(); i++) {
@@ -1933,35 +1947,14 @@ public final class ControlEditor {
                 else if (unique[i] >= 49 && unique[i] <= 57) hasSlotKey = true; // GLFW_KEY_1..9
             }
             if (hasMouseKey && hasSlotKey) {
-                // Attribute-swap / sequential macro: fire in assigned key1..key4 order within
-                // the same tick. [attack -> slot] attacks with the held item, then switches
-                // (breach/lunge swap); [slot -> attack -> slot -> attack] attacks between
-                // switches. Grouped keyboard-first order would collapse this into
-                // "last slot pressed, then attack" — a normal attack with no swap carry-over.
-                int[] mouseSent = new int[4];
-                int mouseSentCount = 0;
-                for (int i = 0; i < 4; i++) {
-                    int c = raw[i];
-                    if (c < 0 || c == SPECIAL_KEY_KEYBOARD || c == SPECIAL_KEY_TOGGLE_GUI) continue;
-                    if (c > 4) {
-                        boolean already = false;
-                        for (int j = 0; j < i; j++) if (raw[j] == c) { already = true; break; }
-                        if (already) continue;
-                        int prev = keyHoldCounts.get(c, 0);
-                        keyHoldCounts.put(c, prev + 1);
-                        sendCode(c, true);
-                    } else {
-                        boolean rePress = false;
-                        for (int j = 0; j < mouseSentCount; j++) if (mouseSent[j] == c) { rePress = true; break; }
-                        int prev = keyHoldCounts.get(c, 0);
-                        if (prev > 0) sendCode(c, false); // reset click / re-press between switches
-                        if (!rePress) {
-                            keyHoldCounts.put(c, prev + 1);
-                            mouseSent[mouseSentCount++] = c;
-                        }
-                        sendCode(c, true);
-                    }
-                }
+                // Attribute-swap / sequential macro: fire in assigned key1..key4 order, but
+                // spaced MACRO_STEP_MS apart. Firing the whole batch in one instant never worked:
+                // Minecraft consumes attack clicks and hotbar-slot clicks in fixed separate loops
+                // per tick, so a same-tick [slot -> attack -> slot -> attack] batch collapses into
+                // attacks with one item and no swap. Spacing puts each step in its own tick/poll so
+                // the slot is actually selected before its attack lands. A quick tap still runs the
+                // full sequence: the release is deferred until the last step fires (see below).
+                startSequentialMacro(d, raw);
             } else {
             // Keyboard keys FIRST (e.g. hotbar slot 3/4/6), then mouse clicks (LMB/RMB),
             // so Minecraft always switches to the target slot BEFORE firing the click.
@@ -1984,27 +1977,18 @@ public final class ControlEditor {
             }
             }
         } else {
-            // Release mouse clicks FIRST, then keyboard keys, only sending UP when no other button holds the key.
-            for (int i = 0; i < uniqueCount; i++) {
-                int c = unique[i];
-                if (c > 4) continue;
-                int next = Math.max(0, keyHoldCounts.get(c, 0) - 1);
-                if (next == 0) {
-                    keyHoldCounts.delete(c);
-                    sendCode(c, false);
-                } else {
-                    keyHoldCounts.put(c, next);
+            // Macro still running: finish the sequence first, UP keys when the last step lands.
+            if (macroSeqActive && macroOwnerId != null && macroOwnerId.equals(d.id)) {
+                macroReleaseDeferred = true;
+            } else {
+                // Release mouse clicks FIRST, then keyboard keys, only sending UP when no other button holds the key.
+                for (int i = 0; i < uniqueCount; i++) {
+                    int c = unique[i];
+                    if (c <= 4) releaseHeldCode(c);
                 }
-            }
-            for (int i = 0; i < uniqueCount; i++) {
-                int c = unique[i];
-                if (c <= 4) continue;
-                int next = Math.max(0, keyHoldCounts.get(c, 0) - 1);
-                if (next == 0) {
-                    keyHoldCounts.delete(c);
-                    sendCode(c, false);
-                } else {
-                    keyHoldCounts.put(c, next);
+                for (int i = 0; i < uniqueCount; i++) {
+                    int c = unique[i];
+                    if (c > 4) releaseHeldCode(c);
                 }
             }
         }
@@ -2015,6 +1999,107 @@ public final class ControlEditor {
             // If combined with Chat (T) or another key on the same button, wait 75ms so Minecraft opens Chat first, then pop up the phone keyboard!
             // If bound alone, toggle the phone keyboard immediately.
             act.openSoftKeyboardFromKeybind(!hasOtherKey, hasOtherKey ? 75L : 0L);
+        }
+    }
+
+    /** Decrement one hold count; send key UP only when the last holder releases. */
+    private void releaseHeldCode(int c) {
+        int next = Math.max(0, keyHoldCounts.get(c, 0) - 1);
+        if (next == 0) {
+            keyHoldCounts.delete(c);
+            sendCode(c, false);
+        } else {
+            keyHoldCounts.put(c, next);
+        }
+    }
+
+    private void fireMacroStep(int c, boolean countHold, boolean isLast) {
+        if (c <= 4) {
+            int prev = keyHoldCounts.get(c, 0);
+            if (prev > 0) sendCode(c, false); // reset click / re-press between switches
+            if (countHold) keyHoldCounts.put(c, prev + 1);
+            sendCode(c, true);
+        } else {
+            int prev = keyHoldCounts.get(c, 0);
+            keyHoldCounts.put(c, prev + 1);
+            sendCode(c, true);
+        }
+        boolean seen = false;
+        for (int h : macroHeldCodes) if (h == c) { seen = true; break; }
+        if (!seen) {
+            int[] grown = new int[macroHeldCodes.length + 1];
+            System.arraycopy(macroHeldCodes, 0, grown, 0, macroHeldCodes.length);
+            grown[macroHeldCodes.length] = c;
+            macroHeldCodes = grown;
+        }
+        if (isLast) {
+            macroSeqActive = false;
+            if (macroReleaseDeferred) {
+                macroReleaseDeferred = false;
+                macroOwnerId = null;
+                int[] held = macroHeldCodes;
+                macroHeldCodes = new int[0];
+                for (int h : held) if (h <= 4) releaseHeldCode(h);
+                for (int h : held) if (h > 4) releaseHeldCode(h);
+            }
+        }
+    }
+
+    private void startSequentialMacro(Def d, int[] raw) {
+        // Clean slate if a previous sequence is still running (rapid re-press): cancel its
+        // pending steps and UP whatever it already pressed so hold counts cannot leak.
+        macroSeqToken++;
+        if ((macroSeqActive || macroReleaseDeferred) && macroHeldCodes.length > 0) {
+            int[] held = macroHeldCodes;
+            for (int h : held) if (h <= 4) releaseHeldCode(h);
+            for (int h : held) if (h > 4) releaseHeldCode(h);
+        }
+        macroHeldCodes = new int[0];
+        macroReleaseDeferred = false;
+        macroSeqActive = true;
+        macroOwnerId = d.id;
+        final int token = macroSeqToken;
+        // Steps in assigned order; keyboard codes deduped (first occurrence wins), mouse kept
+        // per occurrence so [slot -> attack -> slot -> attack] re-presses between switches.
+        int[] steps = new int[4];
+        boolean[] countHold = new boolean[4];
+        int stepCount = 0;
+        int[] mouseSeen = new int[4];
+        int mouseSeenCount = 0;
+        for (int i = 0; i < 4; i++) {
+            int c = raw[i];
+            if (c < 0 || c == SPECIAL_KEY_KEYBOARD || c == SPECIAL_KEY_TOGGLE_GUI) continue;
+            if (c > 4) {
+                boolean dup = false;
+                for (int j = 0; j < stepCount; j++) if (steps[j] == c) { dup = true; break; }
+                if (dup) continue;
+                steps[stepCount] = c;
+                countHold[stepCount] = true;
+                stepCount++;
+            } else {
+                boolean rePress = false;
+                for (int j = 0; j < mouseSeenCount; j++) if (mouseSeen[j] == c) { rePress = true; break; }
+                if (!rePress) mouseSeen[mouseSeenCount++] = c;
+                steps[stepCount] = c;
+                countHold[stepCount] = !rePress;
+                stepCount++;
+            }
+        }
+        final int total = stepCount;
+        for (int s = 0; s < total; s++) {
+            final int code = steps[s];
+            final boolean hold = countHold[s];
+            final boolean last = s == total - 1;
+            if (s == 0) {
+                fireMacroStep(code, hold, last);
+            } else {
+                macroHandler.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (token != macroSeqToken) return; // superseded / released-all
+                        fireMacroStep(code, hold, last);
+                    }
+                }, s * MACRO_STEP_MS);
+            }
         }
     }
 
