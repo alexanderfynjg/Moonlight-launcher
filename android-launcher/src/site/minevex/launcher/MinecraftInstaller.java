@@ -2105,10 +2105,17 @@ public final class MinecraftInstaller {
                     LauncherLog.append(ctx, "INSTALL", "Shader pack present: forcing MobileGlues over explicit renderer " + renderer);
                     renderer = "mobileglues";
                 }
-                if (needsGl33 && !"mobileglues".equals(renderer) && !"vulkan_zink".equals(renderer)) {
+                if (needsGl33 && mobileGluesLib != null
+                        && ("opengles2".equals(renderer) || "opengles3_ltw".equals(renderer))) {
+                    // GL4ES/LTW cannot run 1.21.5+: GL4ES glMapBufferRange returns null for
+                    // Minecraft's persistent buffer mapping (crash "Can't map buffer, opengl
+                    // error 0" on the loading screen, reproduced on other launchers too), and
+                    // both fail 1.21.5+ core shaders. Force MobileGlues for this launch like
+                    // the shader-pack case above; saved preference stays untouched.
                     LauncherLog.append(ctx, "INSTALL", "Renderer " + renderer
-                            + " explicitly selected for MC " + profile.mcVersion
-                            + "; it may fail on 1.21.5+ if it cannot compile core shaders");
+                            + " cannot run MC " + profile.mcVersion
+                            + " (1.21.5+ needs GL 3.3 core shaders / buffer mapping); using mobileglues for this launch");
+                    renderer = "mobileglues";
                 }
             } else {
                 renderer = mobileGluesLib != null ? "mobileglues" : "opengles3_ltw";
