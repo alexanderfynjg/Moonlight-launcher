@@ -2410,16 +2410,20 @@ public final class MinecraftInstaller {
                     "tutorialStep:none\n" +
                     "onboardAccessibility:false\n";
                 writeString(optFile, defaults);
+                writeString(optMarker, "ok");
             } else {
                 String content = readFileString(optFile);
                 String patched = content
                     .replace("fullscreen:true", "fullscreen:false")
                     .replace("graphicsMode:2", "graphicsMode:0");
-                // Auto-upgrade existing mobile profiles once to Unlimited FPS / VSync OFF / anti-chunk-stutter,
-                // while preserving optional VSync if the player intentionally toggles it later in-game.
+                // Unlimited FPS is a hard launcher rule (VSync OFF + maxFps 260 on EVERY launch):
+                // a one-time preset let options.txt drift back to enableVsync:true on 120Hz
+                // devices, which capped presentation at 60 (measuredFps=60 vsync=true in logs)
+                // no matter what the panel/surface votes requested.
+                patched = upsertOption(patched, "enableVsync", "false");
+                patched = upsertOption(patched, "maxFps", "260");
+                // Auto-upgrade existing mobile profiles once to Unlimited FPS / VSync OFF / anti-chunk-stutter.
                 if (applyPresetV5) {
-                    patched = upsertOption(patched, "enableVsync", "false");
-                    patched = upsertOption(patched, "maxFps", "260");
                     patched = upsertOption(patched, "inactivityFpsLimit", "\"minimized\"");
                     patched = upsertOption(patched, "graphicsMode", "0");
                     patched = upsertOption(patched, "ao", "false");
@@ -2436,6 +2440,10 @@ public final class MinecraftInstaller {
                 if (!patched.equals(content)) {
                     writeString(optFile, patched);
                 }
+                // The marker was READ above but never WRITTEN anywhere: applyPresetV5 stayed
+                // true forever, so every launch re-applied the preset and reset the player's
+                // video settings. Write it now that the preset keys are in place.
+                if (applyPresetV5) writeString(optMarker, "ok");
             }
 
             // Write hardware-adaptive Ultra-FPS Sodium, Sodium Extra & ImmediatelyFast configs.

@@ -421,6 +421,17 @@ public class MinevexClientMod implements ClientModInitializer {
             double minMs = diagMinFrameNs / 1_000_000.0;
             double maxMs = diagMaxFrameNs / 1_000_000.0;
             boolean vsyncOn = Boolean.TRUE.equals(client.options.getEnableVsync().getValue());
+            // Re-apply every diag window (not just once): options toggled in-game after the
+            // one-shot setup otherwise leave the swap interval/vidmode stale, which pinned
+            // 120Hz panels to 60fps presentation despite a 120Hz surface vote.
+            try {
+                GLFW.glfwSwapInterval(vsyncOn ? 1 : 0);
+                long monNow = GLFW.glfwGetPrimaryMonitor();
+                GLFWVidMode vmNow = GLFW.glfwGetVideoMode(monNow);
+                if (vmNow != null && vmNow.refreshRate() < targetHz) {
+                    MemoryUtil.memPutInt(vmNow.address() + GLFWVidMode.REFRESHRATE, targetHz);
+                }
+            } catch (Throwable ignored) {}
             System.out.printf(java.util.Locale.US,
                     "[FPS_DIAG] measuredFps=%.1f mcFps=%d avgFrameMs=%.2f minFrameMs=%.2f maxFrameMs=%.2f displayHz=%d vsync=%s maxFps=%d renderer=%s surface=%s%n",
                     measuredFps, client.getCurrentFps(), avgMs, minMs, maxMs, targetHz,
