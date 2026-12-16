@@ -2450,18 +2450,21 @@ public final class MinecraftInstaller {
             File cfgDir = new File(profileDir, "config");
             if (!cfgDir.exists()) cfgDir.mkdirs();
 
-            // Dynamic FPS config writing REMOVED (crashed 26.3 launches: shipped
-            // builds differ in frame_rate_target type and PowerState enum members,
-            // so any launcher-written config risks a startup Gson crash). Cleanup
-            // only: delete config/dynamic_fps.json when it matches the signature
-            // of configs this launcher previously wrote (every state present with
-            // target -1, number or object form) so broken installs self-heal and
-            // the mod regenerates its own defaults. Genuine user configs are kept.
+            // Dynamic FPS state configs are never written by the launcher (crashed 26.3
+            // launches: shipped builds differ in frame_rate_target type and PowerState
+            // enum members). Cleanup only: delete config/dynamic_fps.json when it matches
+            // the signature of configs this launcher previously wrote (every state present
+            // with target -1, number or object form) so broken installs self-heal.
+            // After cleanup/merge below we only ensure the single stable scalar key
+            // "uncap_menu_frame_rate": true (present since Dynamic FPS 3.x; the mod fills
+            // in defaults for everything else). Without it the main menu is capped at
+            // 60 FPS by design, which reads as a launcher FPS cap on 120Hz panels.
             try {
                 File dynCfg = new File(cfgDir, "dynamic_fps.json");
+                org.json.JSONObject dynRoot = null;
                 if (dynCfg.isFile()) {
-                    org.json.JSONObject root = new org.json.JSONObject(readFileString(dynCfg));
-                    org.json.JSONObject states = root.optJSONObject("states");
+                    dynRoot = new org.json.JSONObject(readFileString(dynCfg));
+                    org.json.JSONObject states = dynRoot.optJSONObject("states");
                     if (states != null && states.length() >= 6) {
                         boolean ours = true;
                         java.util.Iterator<String> keys = states.keys();
@@ -2473,8 +2476,13 @@ public final class MinecraftInstaller {
                                     || (frt instanceof org.json.JSONObject && ((org.json.JSONObject) frt).optInt("value", 0) == -1);
                             if (!unlimited) { ours = false; break; }
                         }
-                        if (ours) dynCfg.delete();
+                        if (ours) { dynCfg.delete(); dynRoot = null; }
                     }
+                }
+                if (dynRoot == null) dynRoot = new org.json.JSONObject();
+                if (!dynRoot.optBoolean("uncap_menu_frame_rate", false)) {
+                    dynRoot.put("uncap_menu_frame_rate", true);
+                    writeString(dynCfg, dynRoot.toString(2));
                 }
             } catch (Throwable ignored) {}
 
