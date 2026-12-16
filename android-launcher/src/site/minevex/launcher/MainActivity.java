@@ -9409,7 +9409,9 @@ public final class MainActivity extends Activity {
         private final MainActivity act;
         StackSyncCb(MainActivity act) { this.act = act; }
         @Override public void onProgress(int pct, String stage) {
-            act.modsStatusText.setText(stage + " (" + pct + "%)");
+            // modsStatusText only exists after the Mods page is built; profile-create sync
+            // fires before that and NPE-crashed the launcher (09:08 fatal in reports).
+            if (act.modsStatusText != null) act.modsStatusText.setText(stage + " (" + pct + "%)");
         }
         @Override public void onDone(boolean ok, String message) {
             act.toast(message);
@@ -9432,13 +9434,13 @@ public final class MainActivity extends Activity {
         ModInstallCb(MainActivity act) { this.act = act; }
         @Override
         public void onProgress(int pct, String stage) {
-            act.modsProgressBar.setProgress(pct);
-            act.modsStatusText.setText(stage + " (" + pct + "%)");
+            if (act.modsProgressBar != null) act.modsProgressBar.setProgress(pct);
+            if (act.modsStatusText != null) act.modsStatusText.setText(stage + " (" + pct + "%)");
         }
         @Override
         public void onDone(boolean ok, String message) {
-            act.modsProgressBar.setVisibility(View.GONE);
-            act.modsStatusText.setText(message);
+            if (act.modsProgressBar != null) act.modsProgressBar.setVisibility(View.GONE);
+            if (act.modsStatusText != null) act.modsStatusText.setText(message);
             if (!ok) {
                 act.showErrorDialog("Mod Install Failed", message, "");
             } else {
@@ -9454,13 +9456,13 @@ public final class MainActivity extends Activity {
         ModpackInstallCb(MainActivity act) { this.act = act; }
         @Override
         public void onProgress(int pct, String stage) {
-            act.modsProgressBar.setProgress(pct);
-            act.modsStatusText.setText(stage + " (" + pct + "%)");
+            if (act.modsProgressBar != null) act.modsProgressBar.setProgress(pct);
+            if (act.modsStatusText != null) act.modsStatusText.setText(stage + " (" + pct + "%)");
         }
         @Override
         public void onDone(boolean ok, ModpackInstaller.PackInstallResult res, String message) {
-            act.modsProgressBar.setVisibility(View.GONE);
-            act.modsStatusText.setText(message);
+            if (act.modsProgressBar != null) act.modsProgressBar.setVisibility(View.GONE);
+            if (act.modsStatusText != null) act.modsStatusText.setText(message);
             if (!ok) {
                 act.showErrorDialog("Modpack Install Failed", message, "");
             } else {

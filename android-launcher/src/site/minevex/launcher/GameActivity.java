@@ -781,6 +781,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Never interrupt loading with a modal "Game Boot Stalled" popup — just keep showing
         // live elapsed clock and engine progress until the first frame renders.
 
+        // Last-resort safety: if the load-signal lines were ever lost from the log feed,
+        // never leave the overlay stuck over a running game forever (slow devices load
+        // for minutes; 240s is past every observed successful boot).
+        if (jvmLaunchSeen && !fatalFrameGuard && elapsedSec >= 240L) {
+            dismissBootOverlay();
+            return;
+        }
         long mins = elapsedSec / 60L;
         long secs = elapsedSec % 60L;
         String clock = (mins < 10 ? "0" : "") + mins + ":" + (secs < 10 ? "0" : "") + secs;
@@ -807,8 +814,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 && (spec.mcVersion.startsWith("26.") || spec.mcVersion.startsWith("1.26."));
         String jreVer = isMc26 ? "25" : "21";
 
+        // NOTE: no "[fps_diag]" trigger here. That line is launcher surface-rate-vote noise
+        // emitted seconds after launch, long before Minecraft loads; dismissing on it lifted
+        // the overlay over the Mojang splash, so impatient taps leaked into title menus and
+        // accidentally joined the last server. Dismiss on real load signals only (below).
         if (lower.contains("first sdl3 gl frame swapped") || lower.contains("overlay is removed")
-                || lower.contains("[fps_diag]") || lower.contains("[sdl3_grab]")
+                || lower.contains("[sdl3_grab]")
                 || lower.contains("connecting to ") || lower.contains("joined the game")) {
             nextPct = 100;
             nextStage = "Minecraft frame active!";
