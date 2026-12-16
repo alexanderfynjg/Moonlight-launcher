@@ -1502,10 +1502,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 Window w = getWindow();
                 if (w != null && detectedBestDisplayModeId != 0) {
                     WindowManager.LayoutParams lp = w.getAttributes();
-                    if (lp != null && lp.preferredDisplayModeId != detectedBestDisplayModeId) {
+                    if (lp != null && (lp.preferredDisplayModeId != detectedBestDisplayModeId
+                            || Math.abs(lp.preferredRefreshRate - detectedMaxRefreshRateHz) > 0.5f)) {
                         lp.preferredDisplayModeId = detectedBestDisplayModeId;
-                        lp.preferredRefreshRate = 0f;
+                        lp.preferredRefreshRate = detectedMaxRefreshRateHz;
                         w.setAttributes(lp);
+                        LauncherLog.append(this, "FPS_DIAG", "Display mode vote applied id=" + detectedBestDisplayModeId
+                            + " rate=" + detectedMaxRefreshRateHz);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -1531,6 +1534,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void applySurfaceHighRefreshRate(Surface surf, View view) {
         float targetHz = Math.max(60f, detectedMaxRefreshRateHz);
+        // Also force the window display-mode vote here: this path runs on every surface
+        // ready/focus, so the vote lands even if the earlier focus-time call raced ahead
+        // of display detection. Several OEMs ignore the mode id unless the rate matches too.
+        try {
+            Window w = getWindow();
+            if (w != null && detectedBestDisplayModeId != 0) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                if (lp != null && (lp.preferredDisplayModeId != detectedBestDisplayModeId
+                        || Math.abs(lp.preferredRefreshRate - targetHz) > 0.5f)) {
+                    lp.preferredDisplayModeId = detectedBestDisplayModeId;
+                    lp.preferredRefreshRate = targetHz;
+                    w.setAttributes(lp);
+                    LauncherLog.append(this, "FPS_DIAG", "Display mode vote (surface) id=" + detectedBestDisplayModeId
+                        + " rate=" + targetHz);
+                }
+            }
+        } catch (Throwable ignored) {}
         String surfaceResult = "skipped";
         if (surf != null && surf.isValid() && Build.VERSION.SDK_INT >= 30) {
             try {
