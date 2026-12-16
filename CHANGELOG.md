@@ -1,12 +1,16 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC - v1.0.94 (2026-12-15)
-- **Improved (Installed Icons):** installed cards now show the real mod icon extracted from inside the jar (fabric.mod.json icon path, falling back to a matched Modrinth icon) instead of letter tiles, matching Browse.
-- Includes the v1.0.93-beta fixes: per-kind Browse/Installed tab hooking, Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend.
+## Windows PC Beta - v1.0.95-beta (2026-12-15)
+- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and Mods/Packs/Textures/Shaders (kind) are now independent axes - switching kind keeps your mode, so Installed then Shaders shows installed shaders instead of jumping to Modrinth browse; searching in Installed live-filters locally.
+- **Improved (Installed Icons):** installed cards show the real mod icon extracted from inside the jar (fabric.mod.json icon path, falling back to a matched Modrinth icon) instead of letter tiles, like Browse.
+- **Added (Multi-Select Import):** pick any number of mods/texture packs/shaders/schematics at once; each imports in turn with one summary.
+- Includes the v1.0.94 fixes: Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend, per-kind tab hooking, Discord top bar, More FPS badge.
 
-## Android - v2.2.163 (2026-12-15)
-- **Improved (Empty Kind States):** when a kind folder is empty (e.g. no shader packs installed), Installed shows a centered folder icon with "This folder doesn't have any ... yet" instead of a blank list.
-- Includes the v2.2.162-beta fixes: per-kind Browse/Installed tab hooking with kind-filtered installed sections, Dynamic FPS removal with cleanup, installed Browse-style cards.
+## Android Beta - v2.2.164-beta (2026-12-15)
+- **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and kind are now independent - switching to Textures/Shaders from Installed shows that kind's installed section (scroll resets to its top) instead of jumping to Modrinth search or staying on the mods list.
+- **Improved (Empty Kind States):** when a kind folder has nothing installed (e.g. no shader packs), Installed shows a centered folder icon with "This folder doesn't have any ... yet" instead of a blank list.
+- **Added (Multi-Select Import):** pick any number of mods, texture packs, shader packs, schematics or mod zips at once; all selected files import in one pass.
+- Includes the v2.2.163 fixes: Dynamic FPS config-writing removal with cleanup, installed Browse-style cards, glass pet panel, resume black-screen rebind, Vulkan Mali probe.
 
 ## Windows PC - v1.0.88 (2026-12-15)
 - **Fixed (Skin):** HD skins (128px) are now accepted at save time instead of being rejected, and the mod downscales them to 64px (then legacy-converts 64x32) instead of silently discarding them - previously an uploaded HD skin never appeared in-game, so the preview and the player disagreed.
