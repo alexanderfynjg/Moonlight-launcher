@@ -812,7 +812,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 || lower.contains("connecting to ") || lower.contains("joined the game")) {
             nextPct = 100;
             nextStage = "Minecraft frame active!";
-            if (!firstGameFrameRendered && !fatalFrameGuard) {
+            if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) {
                 dismissBootOverlay();
             }
         } else if (lower.contains("stage 1/5")) {
@@ -852,7 +852,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (!firstGameFrameRendered && mainHandler != null) {
                 mainHandler.postDelayed(new Runnable() {
                     @Override public void run() {
-                        if (!firstGameFrameRendered && !fatalFrameGuard) dismissBootOverlay();
+                        if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
                     }
                 }, 1200);
             }
@@ -863,7 +863,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (!firstGameFrameRendered && mainHandler != null) {
                 mainHandler.postDelayed(new Runnable() {
                     @Override public void run() {
-                        if (!firstGameFrameRendered && !fatalFrameGuard) dismissBootOverlay();
+                        if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
                     }
                 }, 1800);
             }
@@ -900,7 +900,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     void dismissBootOverlay() {
-        if (fatalFrameGuard) return;
+        // A latched fatal guard must never permanently cover a game that is
+        // demonstrably running (init milestones observed): dismiss anyway.
+        if (fatalFrameGuard && !milestoneInitCompleted) return;
         if (firstGameFrameRendered) return;
         firstGameFrameRendered = true;
         timerActive = false;
@@ -3868,7 +3870,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (tail.length() > 1200) tail = tail.substring(tail.length() - 1200);
         recentLogTail = tail;
         // Latch Fabric mod incompatibility BEFORE JVM shutdown triggers a secondary native SIGSEGV!
-        if (!fatalMarkerWritten && !firstGameFrameRendered
+        // Gated on jvmLaunchSeen: logcat backlog from PREVIOUS launches must never
+        // latch this launch's fatal guard (it permanently blocked boot dismissal).
+        if (!fatalMarkerWritten && !firstGameFrameRendered && jvmLaunchSeen
                 && (text.contains("Incompatible mods found!") || text.contains("Mod resolution failed"))) {
             fatalMarkerWritten = true;
             fatalFrameGuard = true;
@@ -3879,7 +3883,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         // A fatal native signal is a terminal launch failure even when no Java exception is
         // thrown. Record it once, with the stage and log tail already available.
-        if (!fatalMarkerWritten && !firstGameFrameRendered && looksLikeFatalSignal(text)) {
+        if (!fatalMarkerWritten && !firstGameFrameRendered && jvmLaunchSeen && looksLikeFatalSignal(text)) {
             fatalMarkerWritten = true;
             // Latched immediately on the main thread: a queued surface-update callback must
             // never turn a fatal signal into CLEAN_EXIT.

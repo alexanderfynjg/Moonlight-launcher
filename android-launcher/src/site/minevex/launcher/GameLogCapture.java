@@ -59,7 +59,13 @@ public final class GameLogCapture {
         @Override
         public void run() {
             try {
-                proc = Runtime.getRuntime().exec("logcat -v threadtime");
+                // -T <epoch-seconds>: only records from THIS capture start onwards.
+                // Plain "logcat" replays the whole ring-buffer backlog (previous
+                // launches' SIGSEGV/FORTIFY crash lines), which latched
+                // GameActivity's fatalFrameGuard and left the boot overlay stuck
+                // over a running game (black screen with clickable buttons).
+                proc = Runtime.getRuntime().exec(new String[] {
+                        "logcat", "-v", "threadtime", "-T", String.valueOf(System.currentTimeMillis() / 1000L) });
                 if (stop) return;
                 BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream()));
                 String line;

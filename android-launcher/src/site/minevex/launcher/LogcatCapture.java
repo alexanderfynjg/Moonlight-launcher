@@ -402,7 +402,11 @@ public final class LogcatCapture {
         public void run() {
             BufferedReader reader = null;
             try {
-                proc = Runtime.getRuntime().exec("logcat -v threadtime");
+                // -T <epoch-seconds>: only records from THIS capture start onwards;
+                // plain "logcat" replays previous launches' backlog (stale crash
+                // lines then poison GameActivity's boot/fatal tracking).
+                proc = Runtime.getRuntime().exec(new String[] {
+                        "logcat", "-v", "threadtime", "-T", String.valueOf(System.currentTimeMillis() / 1000L) });
                 reader = new BufferedReader(new InputStreamReader(proc.getInputStream()));
                 LogRecord pending = null;
                 String line;

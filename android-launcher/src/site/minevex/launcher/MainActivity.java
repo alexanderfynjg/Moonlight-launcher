@@ -4926,6 +4926,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                 "application/java-archive", "application/x-java-archive", "application/octet-stream", "*/*"
             });
@@ -4940,6 +4941,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                 "application/zip", "application/x-zip-compressed"
             });
@@ -4954,6 +4956,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                 "application/zip", "application/x-zip-compressed"
             });
@@ -4968,6 +4971,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                 "application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"
             });
@@ -4982,6 +4986,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             startActivityForResult(i, REQ_IMPORT_SCHEMATIC);
         } catch (Throwable t) {
             toast("Unable to open schematic picker: " + t.getMessage());
@@ -5173,8 +5178,19 @@ public final class MainActivity extends Activity {
             recHandler.postDelayed(recUiTicker, 300L);
             return;
         }
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || (data.getData() == null && data.getClipData() == null)) return;
         final Uri uri = data.getData();
+        // Multi-select results arrive in ClipData (getData() may be null/OEM-dependent).
+        final java.util.List<Uri> importUris = new java.util.ArrayList<>();
+        try {
+            if (data.getClipData() != null) {
+                for (int ci = 0; ci < data.getClipData().getItemCount(); ci++) {
+                    Uri u = data.getClipData().getItemAt(ci).getUri();
+                    if (u != null) importUris.add(u);
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (importUris.isEmpty() && uri != null) importUris.add(uri);
         if (requestCode == REQ_IMPORT_PROFILE_ZIP) {
             toast("Extracting profile .zip...");
             Thread t = new Thread(new Runnable() {
@@ -5241,26 +5257,37 @@ public final class MainActivity extends Activity {
             toast("Importing mod (.jar)...");
             Thread t = new Thread(new Runnable() {
                 @Override public void run() {
-                    try {
-                        final ImportManager.ImportedFileResult res =
-                            ImportManager.importModJar(MainActivity.this, store, uri);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                    int ok = 0;
+                    String firstErr = null;
+                    StringBuilder names = new StringBuilder();
+                    for (Uri u : importUris) {
+                        try {
+                            ImportManager.ImportedFileResult res =
+                                ImportManager.importModJar(MainActivity.this, store, u);
+                            ok++;
+                            if (names.length() > 0) names.append(", ");
+                            names.append(res.fileName);
+                        } catch (Throwable e) {
+                            if (firstErr == null) firstErr = String.valueOf(e.getMessage());
+                        }
+                    }
+                    final int okCount = ok;
+                    final String okNames = names.toString();
+                    final String errMsg = firstErr;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (okCount > 0) {
                                 refreshSchematicControlsVisibility();
                                 if (modsMode == MODS_INSTALLED) loadInstalledModsList();
-                                toast("Mod imported: " + res.fileName);
+                                toast(okCount == 1 ? "Mod imported: " + okNames : "Imported " + okCount + " mods");
                                 runAutoCompatibilityCheck(true);
-                            }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                            } else {
                                 showErrorDialog("Mod Upload Failed",
                                     "Only valid .jar mod files can be imported.",
-                                    String.valueOf(e.getMessage()));
+                                    errMsg);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }, "minevex-import-mod");
             t.setDaemon(true);
@@ -5269,27 +5296,37 @@ public final class MainActivity extends Activity {
             toast("Extracting mods from .zip...");
             Thread t = new Thread(new Runnable() {
                 @Override public void run() {
-                    try {
-                        final ImportManager.ModsZipImportResult res =
-                            ImportManager.importModsZip(MainActivity.this, store, uri);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                    int ok = 0;
+                    int jars = 0;
+                    String firstErr = null;
+                    for (Uri u : importUris) {
+                        try {
+                            ImportManager.ModsZipImportResult res =
+                                ImportManager.importModsZip(MainActivity.this, store, u);
+                            ok++;
+                            jars += res.jarsExtracted;
+                        } catch (Throwable e) {
+                            if (firstErr == null) firstErr = String.valueOf(e.getMessage());
+                        }
+                    }
+                    final int okCount = ok;
+                    final int jarCount = jars;
+                    final String errMsg = firstErr;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (okCount > 0) {
                                 refreshSchematicControlsVisibility();
                                 if (modsMode == MODS_INSTALLED) loadInstalledModsList();
                                 else switchModsMode(MODS_INSTALLED);
-                                toast("Imported " + res.jarsExtracted + " mod(s) from " + res.archiveName);
+                                toast("Imported " + jarCount + " mod(s) from " + okCount + " archive(s)");
                                 runAutoCompatibilityCheck(true);
-                            }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                            } else {
                                 showErrorDialog("Mods (.zip) Upload Failed",
                                     "Could not import mods from .zip archive.",
-                                    String.valueOf(e.getMessage()));
+                                    errMsg);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }, "minevex-import-mods-zip");
             t.setDaemon(true);
@@ -5299,26 +5336,39 @@ public final class MainActivity extends Activity {
             final boolean hasWe = hasWorldEditMod(store.getActiveProfile());
             Thread t = new Thread(new Runnable() {
                 @Override public void run() {
-                    try {
-                        final ImportManager.SchematicImportResult res =
-                            ImportManager.importSchematicFile(MainActivity.this, store, uri, hasWe);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                    int ok = 0;
+                    int total = 0;
+                    boolean syncedWe = false;
+                    String firstErr = null;
+                    for (Uri u : importUris) {
+                        try {
+                            ImportManager.SchematicImportResult res =
+                                ImportManager.importSchematicFile(MainActivity.this, store, u, hasWe);
+                            ok++;
+                            total += res.count;
+                            syncedWe |= res.syncedToWorldEdit;
+                        } catch (Throwable e) {
+                            if (firstErr == null) firstErr = String.valueOf(e.getMessage());
+                        }
+                    }
+                    final int okCount = ok;
+                    final int totalCount = total;
+                    final boolean syncedFinal = syncedWe;
+                    final String errMsg = firstErr;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (okCount > 0) {
                                 refreshSchematicControlsVisibility();
                                 if (modsMode == MODS_SCHEMATICS) loadSchematicsList();
-                                toast("Imported " + res.count + " schematic(s) to schematics/"
-                                    + (res.syncedToWorldEdit ? " (+ WorldEdit)" : ""));
-                            }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                                toast("Imported " + totalCount + " schematic(s) to schematics/"
+                                    + (syncedFinal ? " (+ WorldEdit)" : ""));
+                            } else {
                                 showErrorDialog("Schematic Upload Failed",
                                     "Supports .litematic, .schem, .schematic, .nbt, or .zip containing schematics.",
-                                    String.valueOf(e.getMessage()));
+                                    errMsg);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }, "minevex-import-schematic");
             t.setDaemon(true);
@@ -5376,26 +5426,35 @@ public final class MainActivity extends Activity {
             toast("Importing texture pack (.zip)...");
             Thread t = new Thread(new Runnable() {
                 @Override public void run() {
-                    try {
-                        final ImportManager.ImportedFileResult res =
-                            ImportManager.importResourcePackZip(MainActivity.this, store, uri);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                    int ok = 0;
+                    String firstErr = null;
+                    StringBuilder names = new StringBuilder();
+                    for (Uri u : importUris) {
+                        try {
+                            ImportManager.ImportedFileResult res =
+                                ImportManager.importResourcePackZip(MainActivity.this, store, u);
+                            ok++;
+                            if (names.length() > 0) names.append(", ");
+                            names.append(res.fileName);
+                        } catch (Throwable e) {
+                            if (firstErr == null) firstErr = String.valueOf(e.getMessage());
+                        }
+                    }
+                    final int okCount = ok;
+                    final String okNames = names.toString();
+                    final String errMsg = firstErr;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (okCount > 0) {
                                 if (modsMode == MODS_INSTALLED) loadInstalledModsList();
-                                toast(res.shaderPack
-                                    ? "Shader pack imported: " + res.fileName + " -> shaderpacks/"
-                                    : "Texture pack imported: " + res.fileName);
-                            }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                                toast(okCount == 1 ? "Texture pack imported: " + okNames : "Imported " + okCount + " texture packs");
+                            } else {
                                 showErrorDialog("Texture Pack Upload Failed",
                                     "Only valid .zip resource pack files can be imported.",
-                                    String.valueOf(e.getMessage()));
+                                    errMsg);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }, "minevex-import-tex");
             t.setDaemon(true);
@@ -5404,24 +5463,35 @@ public final class MainActivity extends Activity {
             toast("Importing shader pack (.zip)...");
             Thread t = new Thread(new Runnable() {
                 @Override public void run() {
-                    try {
-                        final ImportManager.ImportedFileResult res =
-                            ImportManager.importShaderPackZip(MainActivity.this, store, uri);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                    int ok = 0;
+                    String firstErr = null;
+                    StringBuilder names = new StringBuilder();
+                    for (Uri u : importUris) {
+                        try {
+                            ImportManager.ImportedFileResult res =
+                                ImportManager.importShaderPackZip(MainActivity.this, store, u);
+                            ok++;
+                            if (names.length() > 0) names.append(", ");
+                            names.append(res.fileName);
+                        } catch (Throwable e) {
+                            if (firstErr == null) firstErr = String.valueOf(e.getMessage());
+                        }
+                    }
+                    final int okCount = ok;
+                    final String okNames = names.toString();
+                    final String errMsg = firstErr;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (okCount > 0) {
                                 if (modsMode == MODS_INSTALLED) loadInstalledModsList();
-                                toast("Shader pack imported: " + res.fileName + " -> shaderpacks/");
-                            }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
+                                toast(okCount == 1 ? "Shader pack imported: " + okNames + " -> shaderpacks/" : "Imported " + okCount + " shader packs");
+                            } else {
                                 showErrorDialog("Shader Pack Upload Failed",
                                     "Only valid .zip Iris/OptiFine shader packs (with a shaders/ folder) can be imported.",
-                                    String.valueOf(e.getMessage()));
+                                    errMsg);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }, "minevex-import-shader");
             t.setDaemon(true);

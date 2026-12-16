@@ -284,39 +284,56 @@ export default function ModsPage({
   }
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>, forcedKind?: 'mod' | 'resourcepack' | 'shader' | 'schematic') => {
-    const file = e.currentTarget.files?.[0]
+    const files = Array.from(e.currentTarget.files ?? [])
     e.currentTarget.value = ''
-    if (!file || !activeProfile) return
+    if (files.length === 0 || !activeProfile) return
     const targetKind: 'mod' | 'resourcepack' | 'shader' | 'schematic' =
       forcedKind ?? (kind === 'resourcepack' ? 'resourcepack' : kind === 'shader' ? 'shader' : kind === 'schematic' ? 'schematic' : 'mod')
     const label = targetKind === 'resourcepack' ? 'Texture Pack' : targetKind === 'shader' ? 'Shader' : targetKind === 'schematic' ? 'Schematic' : 'Mod'
-    if (targetKind === 'mod' && !/\.(jar|zip)$/i.test(file.name)) {
-      notify('error', 'Upload Mod Failed', 'Only .jar and .zip files are supported for mods.')
-      return
-    }
-    if (targetKind === 'schematic' && !/\.(litematic|schem|schematic|nbt|zip)$/i.test(file.name)) {
-      notify('error', 'Upload Schematic Failed', 'Supported formats: .litematic, .schem, .schematic, .nbt, or .zip.')
-      return
-    }
-    if ((targetKind === 'resourcepack' || targetKind === 'shader') && !/\.zip$/i.test(file.name)) {
-      notify('error', `Upload ${label} Failed`, `Only .zip files are supported for ${label.toLowerCase()}s.`)
-      return
-    }
+    const extOk = (name: string) =>
+      targetKind === 'mod' ? /\.(jar|zip)$/i.test(name)
+      : targetKind === 'schematic' ? /\.(litematic|schem|schematic|nbt|zip)$/i.test(name)
+      : /\.zip$/i.test(name)
+    const extHint = targetKind === 'mod'
+      ? 'Only .jar and .zip files are supported for mods.'
+      : targetKind === 'schematic'
+        ? 'Supported formats: .litematic, .schem, .schematic, .nbt, or .zip.'
+        : `Only .zip files are supported for ${label.toLowerCase()}s.`
     setUploading(true)
-    let stagedPath: string | null = null
+    let okCount = 0
+    const addedNames: string[] = []
+    const failures: string[] = []
     try {
-      const nativePath = (file as File & { path?: string }).path
-      const uploadPath = nativePath || (stagedPath = await stageBrowserFile(file))
-      const added = await mvx().mods.uploadFile(activeProfile.id, uploadPath, targetKind, undefined)
-      await loadInstalled()
-      if (targetKind === 'mod') await runAutoCompatCheck(true)
-      notify('success', `${label} Uploaded`, `${added} was added to ${activeProfile.name}.`)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      notify('error', `Upload ${label} Failed`, msg)
-      onError?.(`Upload ${label} Failed`, msg)
+      for (const file of files) {
+        if (!extOk(file.name)) {
+          failures.push(`${file.name}: ${extHint}`)
+          continue
+        }
+        let stagedPath: string | null = null
+        try {
+          const nativePath = (file as File & { path?: string }).path
+          const uploadPath = nativePath || (stagedPath = await stageBrowserFile(file))
+          const added = await mvx().mods.uploadFile(activeProfile.id, uploadPath, targetKind, undefined)
+          addedNames.push(added)
+          okCount++
+        } catch (err) {
+          failures.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`)
+        } finally {
+          if (stagedPath) void cleanupStagedFile(stagedPath)
+        }
+      }
+      if (okCount > 0) {
+        await loadInstalled()
+        if (targetKind === 'mod') await runAutoCompatCheck(true)
+        notify('success', `${label} Uploaded`, okCount === 1
+          ? `${addedNames[0]} was added to ${activeProfile.name}.`
+          : `${okCount} ${label.toLowerCase()}s added to ${activeProfile.name}.${failures.length ? ` ${failures.length} failed.` : ''}`)
+      }
+      if (failures.length > 0) {
+        notify('error', `Upload ${label} Failed`, failures.join('\n'))
+        if (okCount === 0) onError?.(`Upload ${label} Failed`, failures[0])
+      }
     } finally {
-      if (stagedPath) void cleanupStagedFile(stagedPath)
       setUploading(false)
     }
   }
@@ -399,6 +416,7 @@ export default function ModsPage({
           <input
             ref={uploadRef}
             type="file"
+            multiple
             accept={kind === 'mod' ? '.jar' : kind === 'schematic' ? '.litematic,.schem,.schematic,.nbt,.zip' : '.zip'}
             onChange={e => void handleUploadFile(e)}
             className="hidden"
@@ -406,6 +424,7 @@ export default function ModsPage({
           <input
             ref={uploadZipRef}
             type="file"
+            multiple
             accept=".zip"
             onChange={e => void handleUploadFile(e, 'mod')}
             className="hidden"
