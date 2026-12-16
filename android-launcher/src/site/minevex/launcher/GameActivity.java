@@ -822,8 +822,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             || tail.contains("logged in with entity id");
         if (loaded) {
             bootDebug("trigger=file-poll len=" + len);
-            if (!fatalFrameGuard || milestoneInitCompleted) dismissBootOverlay();
-            else bootDebug("file-poll BLOCKED by gate");
+            if (!fatalFrameGuard || milestoneInitCompleted) {
+                // Grace delay like the feed path: the last atlas is flushed to the file a
+                // few seconds before the title screen actually presents on slow devices.
+                if (mainHandler != null) {
+                    mainHandler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            bootDebug("file-poll delayed fired");
+                            if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
+                            else bootDebug("file-poll delayed BLOCKED by gate");
+                        }
+                    }, 3000L);
+                } else {
+                    dismissBootOverlay();
+                }
+            } else {
+                bootDebug("file-poll BLOCKED by gate");
+            }
         }
     }
 
