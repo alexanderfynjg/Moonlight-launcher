@@ -812,8 +812,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } finally {
             if (raf != null) try { raf.close(); } catch (Throwable ignored) {}
         }
+        // Sound intentionally NOT a file-poll trigger: it fires before the final atlases,
+        // so dismissing on it lifted the overlay ~6s before the title screen was ready
+        // (seen in 2.2.171 BOOTDBG: file-poll beat the feed's grace-delayed dismissal).
         boolean loaded = (tail.contains("created:") && tail.contains("shulker_boxes"))
-            || tail.contains("sound engine started")
             || tail.contains("connecting to ")
             || tail.contains("joined the game")
             || tail.contains("logged in with entity id");
