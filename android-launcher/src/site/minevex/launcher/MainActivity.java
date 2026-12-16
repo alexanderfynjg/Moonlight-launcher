@@ -7810,6 +7810,24 @@ public final class MainActivity extends Activity {
                 .append(" | Last Native Stage: ").append(structuredNativeStage(sessionObj))
                 .append(" | Exit: ").append(sessionObj.optInt("exitCode", -1)).append("\n");
         }
+        // Boot-overlay debugger snapshot: every dismissal decision from the last launch,
+        // extracted up front so a stuck-loading report answers itself in seconds.
+        {
+            StringBuilder bootDbg = new StringBuilder();
+            int bootDbgCount = 0;
+            for (String ln : launcherLog.split("\n")) {
+                if (ln.contains("BOOTDBG")) { bootDbg.append(ln).append("\n"); bootDbgCount++; }
+            }
+            report.append("\n--- Boot Debugger (BOOTDBG) ---\n");
+            if (bootDbgCount == 0) {
+                report.append("(No BOOTDBG lines in the launcher log yet. Launch the game once, then reopen.)\n");
+            } else {
+                String all = bootDbg.toString();
+                int keepFrom = Math.max(0, all.length() - 4000);
+                int nl = all.indexOf('\n', keepFrom);
+                report.append(nl >= 0 && nl < all.length() - 1 ? all.substring(nl + 1) : all);
+            }
+        }
         if (exitReasons.length() > 0) {
             report.append("\n--- Process Exit Reasons (Android) ---\n").append(exitReasons).append("\n");
         }

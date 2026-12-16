@@ -206,6 +206,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private TextView bootPercentText;
     private ProgressBar bootProgressBar;
     private int bootProgressPct = 10;
+    private int bootTickCount = 0;
     private long bootStartMs = 0L;
     // Freshness anchor for the 120s watchdog: a live log line means boot is still making progress.
     private volatile long lastLogAtMs = 0L;
@@ -770,6 +771,19 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return tv;
     }
 
+    /** Boot-dismissal debugger: one snapshot of every gate that can keep the overlay up,
+     *  so a stuck-loading report shows the exact blocker instead of guesswork. */
+    private String bootGateSnapshot() {
+        return "fatal=" + fatalFrameGuard + " initStarted=" + milestoneInitStarted
+            + " initDone=" + milestoneInitCompleted + " jvmSeen=" + jvmLaunchSeen
+            + " firstFrame=" + firstGameFrameRendered + " pct=" + bootProgressPct
+            + " stage=" + lastBootStage;
+    }
+
+    private void bootDebug(String msg) {
+        try { LauncherLog.append(this, "BOOTDBG", msg + " | " + bootGateSnapshot()); } catch (Throwable ignored) {}
+    }
+
     void tickBootTimer() {
         // The timer must survive a manual overlay hide: a stalled boot still needs to be
         // detected even when the player chose to look at the game surface instead.
@@ -777,6 +791,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         long elapsedSec = Math.max(0L, (System.currentTimeMillis() - bootStartMs) / 1000L);
+        // Debugger heartbeat every ~30s while the overlay is up: shows progress stalls.
+        if (++bootTickCount % 60 == 0) bootDebug("heartbeat elapsed=" + elapsedSec + "s");
 
         // Never interrupt loading with a modal "Game Boot Stalled" popup — just keep showing
         // live elapsed clock and engine progress until the first frame renders.
@@ -785,6 +801,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // never leave the overlay stuck over a running game forever (slow devices load
         // for minutes; 240s is past every observed successful boot).
         if (jvmLaunchSeen && !fatalFrameGuard && elapsedSec >= 240L) {
+            bootDebug("fallback-dismiss at " + elapsedSec + "s (no load signal seen)");
             dismissBootOverlay();
             return;
         }
@@ -823,8 +840,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 || lower.contains("connecting to ") || lower.contains("joined the game")) {
             nextPct = 100;
             nextStage = "Minecraft frame active!";
+            bootDebug("trigger=immediate line=" + trim);
             if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) {
                 dismissBootOverlay();
+            } else {
+                bootDebug("trigger=immediate BLOCKED by gate");
             }
         } else if (lower.contains("stage 1/5")) {
             nextPct = Math.max(nextPct, 18);
@@ -860,10 +880,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } else if (lower.contains("created:") && lower.contains("atlas")) {
             nextPct = Math.max(nextPct, 96);
             nextStage = "Finishing Title Screen render...";
+            bootDebug("trigger=atlas line=" + trim);
             if (!firstGameFrameRendered && mainHandler != null) {
                 mainHandler.postDelayed(new Runnable() {
                     @Override public void run() {
+                        bootDebug("atlas-delayed fired");
                         if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
+                        else bootDebug("atlas-delayed BLOCKED by gate");
                     }
                 }, 1200);
             }
@@ -871,10 +894,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 || (lower.contains("minevex client") && lower.contains("initialized"))) {
             nextPct = Math.max(nextPct, 92);
             nextStage = "Loading textures, models & sound engine...";
+            bootDebug("trigger=sound line=" + trim);
             if (!firstGameFrameRendered && mainHandler != null) {
                 mainHandler.postDelayed(new Runnable() {
                     @Override public void run() {
+                        bootDebug("sound-delayed fired");
                         if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
+                        else bootDebug("sound-delayed BLOCKED by gate");
                     }
                 }, 1800);
             }
@@ -911,9 +937,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     void dismissBootOverlay() {
+        bootDebug("dismissBootOverlay called");
         // A latched fatal guard must never permanently cover a game that is
         // demonstrably running (init milestones observed): dismiss anyway.
-        if (fatalFrameGuard && !milestoneInitCompleted) return;
+        if (fatalFrameGuard && !milestoneInitCompleted) { bootDebug("dismissBootOverlay BLOCKED fatal guard"); return; }
         if (firstGameFrameRendered) return;
         firstGameFrameRendered = true;
         timerActive = false;
@@ -3887,6 +3914,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 && (text.contains("Incompatible mods found!") || text.contains("Mod resolution failed"))) {
             fatalMarkerWritten = true;
             fatalFrameGuard = true;
+            bootDebug("fatal latch=mod-incompatible line=" + text.trim());
             bootOnsetLogTail = tail;
             recentLogTail = tail;
             timerActive = false;
@@ -3899,6 +3927,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Latched immediately on the main thread: a queued surface-update callback must
             // never turn a fatal signal into CLEAN_EXIT.
             fatalFrameGuard = true;
+            bootDebug("fatal latch=native-signal line=" + text.trim());
             bootOnsetLogTail = tail;
             recentLogTail = tail;
             timerActive = false;
