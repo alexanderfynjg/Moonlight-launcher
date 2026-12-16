@@ -3371,45 +3371,153 @@ public final class MainActivity extends Activity {
         showErrorDialog("Install / Launch Error", msg, "");
     }
 
-    /** Admin-pushed launcher control: blocking dialog for disabled app versions,
+    /** Admin-pushed launcher control: blocking Minevex card for disabled app versions,
      *  otherwise the newest unseen launcher announcement (once per dismissal). */
     void showLauncherControlDialogs() {
         if (isFinishing() || isDestroyed()) return;
         String appBlock = LauncherControl.appBlockReason(this);
         if (appBlock != null) {
-            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-            b.setTitle("This version is disabled");
-            b.setMessage("Minevex Launcher " + LauncherStore.APP_VERSION + " can no longer be used.\n\n" + appBlock
-                + "\n\nPlease update to the latest release.");
-            b.setCancelable(false);
-            b.setPositiveButton("Open download page", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface d, int w) {
-                    try {
-                        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://minevex.site/client/mobile")));
-                    } catch (Throwable ignored) {}
-                }
-            });
-            b.setNegativeButton("Close", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface d, int w) { finishAffinity(); }
-            });
-            b.show();
+            showLauncherNotice(
+                "VERSION DISABLED",
+                "This version can no longer be used",
+                "Minevex Launcher " + LauncherStore.APP_VERSION + " is disabled by the Minevex team.\n\n" + appBlock
+                    + "\n\nPlease update to the latest release to keep playing.",
+                0xFFFB7185, 0x33F43F5E, 0x66F43F5E,
+                "Open download page", new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://minevex.site/client/mobile")));
+                        } catch (Throwable ignored) {}
+                    }
+                },
+                "Close", new View.OnClickListener() {
+                    @Override public void onClick(View v) { finishAffinity(); }
+                },
+                false, null);
             return;
         }
         for (final String[] ann : LauncherControl.announcements(this)) {
             if (!LauncherControl.isAnnDismissed(this, ann[0])) {
-                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-                b.setTitle(ann[1]);
-                b.setMessage(ann[2]);
-                b.setPositiveButton("Got it", new android.content.DialogInterface.OnClickListener() {
-                    @Override public void onClick(android.content.DialogInterface d, int w) {
-                        LauncherControl.dismissAnnouncement(MainActivity.this, ann[0]);
-                    }
-                });
-                b.show();
+                String type = ann.length > 3 && ann[3] != null ? ann[3].toLowerCase() : "info";
+                int fg = 0xFFC4B5FD, bg = UiKit.ACCENT_WASH, border = UiKit.ACCENT;
+                String pill = "UPDATE";
+                if ("maintenance".equals(type)) { fg = 0xFFFCD34D; bg = 0x1AF59E0B; border = 0x66F59E0B; pill = "MAINTENANCE"; }
+                else if ("warning".equals(type)) { fg = 0xFFFB7185; bg = 0x1AF43F5E; border = 0x66F43F5E; pill = "WARNING"; }
+                else if ("update".equals(type)) { pill = "UPDATE"; }
+                else { fg = 0xFF7DD3FC; bg = 0x1A38BDF8; border = 0x6638BDF8; pill = "INFO"; }
+                final String annId = ann[0];
+                showLauncherNotice(
+                    pill,
+                    ann[1],
+                    ann[2],
+                    fg, bg, border,
+                    "Got it", null, null, null,
+                    true, new Runnable() {
+                        @Override public void run() {
+                            LauncherControl.dismissAnnouncement(MainActivity.this, annId);
+                        }
+                    });
                 break; // one at a time; next launch shows the next unseen one
             }
         }
+    }
+
+    /** Minevex-styled notice card (same obsidian/violet language as showMinevexDialog,
+     *  plus a type pill, panel body and PC-style footer buttons). primary/secondary
+     *  listeners run after dismiss when non-null; onDismiss always runs on close. */
+    private void showLauncherNotice(final String pill, String title, String bodyText,
+                                    int pillFg, int pillBg, int pillBorder,
+                                    String primaryLabel, final View.OnClickListener primaryAction,
+                                    String secondaryLabel, final View.OnClickListener secondaryAction,
+                                    boolean cancelable, final Runnable onDismiss) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiKit.rounded(this, 0xFF111115, 0x26FFFFFF, 14));
+        card.setClipToOutline(true);
+
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(this, 14);
+        inner.setPadding(pad, UiKit.dp(this, 12), pad, pad);
+
+        // Eyebrow + type pill row (matches PC announcement banner chip).
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView eyebrow = makeText("MINEVEX LAUNCHER", 9f, UiKit.DIM, true);
+        eyebrow.setLetterSpacing(0.14f);
+        topRow.addView(eyebrow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView pillTv = makeText(pill, 8.5f, pillFg, true);
+        pillTv.setBackground(UiKit.rounded(this, pillBg, pillBorder, 999));
+        pillTv.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 3), UiKit.dp(this, 8), UiKit.dp(this, 3));
+        topRow.addView(pillTv);
+        inner.addView(topRow);
+
+        TextView heading = makeText(title, 16f, UiKit.TEXT, true);
+        LinearLayout.LayoutParams headLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headLp.topMargin = UiKit.dp(this, 8);
+        inner.addView(heading, headLp);
+
+        // Body panel: surface fill + hairline, scrollable for long announcements.
+        ScrollView scroller = new ScrollView(this);
+        scroller.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, UiKit.RADIUS_PANEL_DP));
+        TextView bodyTv = makeText(bodyText, 11.5f, UiKit.TEXT_SECONDARY, false);
+        bodyTv.setLineSpacing(0f, 1.25f);
+        bodyTv.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 10), UiKit.dp(this, 11), UiKit.dp(this, 10));
+        scroller.addView(bodyTv, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scLp.topMargin = UiKit.dp(this, 10);
+        scLp.height = Math.min(UiKit.dp(this, 220), Math.max(UiKit.dp(this, 54), bodyText.length() > 260 ? UiKit.dp(this, 220) : ViewGroup.LayoutParams.WRAP_CONTENT));
+        inner.addView(scroller, scLp);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actLp.topMargin = UiKit.dp(this, 12);
+        inner.addView(actions, actLp);
+        card.addView(inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(card);
+        dialog.setCancelable(cancelable);
+        dialog.setCanceledOnTouchOutside(cancelable);
+        Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            int width = Math.min(UiKit.dp(this, 360), (int) (metrics.widthPixels * 0.86f));
+            win.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(android.content.DialogInterface d) {
+                if (onDismiss != null) onDismiss.run();
+            }
+        });
+
+        if (secondaryLabel != null) {
+            TextView secBtn = makeCompactButton(secondaryLabel, false);
+            LinearLayout.LayoutParams secLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            secLp.rightMargin = UiKit.dp(this, 8);
+            actions.addView(secBtn, secLp);
+            secBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dialog.dismiss();
+                    if (secondaryAction != null) secondaryAction.onClick(v);
+                }
+            });
+        }
+        TextView primBtn = makeCompactButton(primaryLabel, true);
+        actions.addView(primBtn);
+        primBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                if (primaryAction != null) primaryAction.onClick(v);
+            }
+        });
+        dialog.show();
     }
 
     void showErrorDialog(String context, String message, String rawLog) {

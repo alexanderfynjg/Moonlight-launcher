@@ -4,6 +4,16 @@ import type { AccountRecord, DownloadItem, LaunchIssue, LaunchStatus, ProfileRec
 import { BRAND } from '../shared/constants'
 import { mvx } from './services/client'
 import LauncherLayout, { type NavId } from './layouts/LauncherLayout'
+import {
+  appBlockReason,
+  dismissAnnouncement as persistDismissedAnnouncement,
+  disabledMcMap,
+  fetchLauncherConfig,
+  mcBlockReason,
+  readDismissedAnnouncements,
+  type LauncherConfig,
+} from './services/launcherControl'
+import { LauncherAnnouncementBanner, LauncherBlockedModal } from './components/LauncherControlNotice'
 import AccountModal from './components/AccountModal'
 import ErrorModal, { type DiagnosticError } from './components/ErrorModal'
 import UpdateModal from './components/UpdateModal'
@@ -62,6 +72,8 @@ export default function App() {
   const [skippedVersion, setSkippedVersion] = useState<string | null>(() => {
     try { return localStorage.getItem('minevex_skipped_version') } catch { return null }
   })
+  const [launcherConfig, setLauncherConfig] = useState<LauncherConfig>({ announcements: [], disabled: [], platform: 'pc' })
+  const [dismissedAnnIds, setDismissedAnnIds] = useState<string[]>(() => readDismissedAnnouncements())
   const [news, setNews] = useState<SiteNewsItem[]>([])
   const [newsLoaded, setNewsLoaded] = useState(false)
   const [siteConnected, setSiteConnected] = useState(false)
@@ -142,6 +154,11 @@ export default function App() {
             if (alive) setNewsLoaded(true)
           })
 
+        // Admin launcher control (announcements + disabled versions), fail-open.
+        void fetchLauncherConfig()
+          .then(cfg => { if (alive) setLauncherConfig(cfg) })
+          .catch(() => {})
+
         void mvx().updates.check()
           .then(next => {
             if (!alive) return
@@ -198,8 +215,20 @@ export default function App() {
     profiles[0] ??
     null
 
+  const cfgAppBlock = appBlockReason(launcherConfig, updateState.currentVersion)
+  const bannerAnnouncement = launcherConfig.announcements.find(a => a.id && !dismissedAnnIds.includes(a.id)) ?? null
+  const handleDismissAnnouncement = useCallback((id: string) => {
+    persistDismissedAnnouncement(id)
+    setDismissedAnnIds(prev => [...new Set([...prev, id])])
+  }, [])
+
   const handleSelectProfile = async (id: string) => {
     const target = profiles.find(p => p.id === id)
+    const targetBlock = target ? mcBlockReason(launcherConfig, target.mcVersion) : null
+    if (target && targetBlock) {
+      notify('error', 'Version Disabled', `Minecraft ${target.mcVersion} is currently disabled.\n\n${targetBlock}`)
+      return
+    }
     if (target && !isSupportedMc(target.mcVersion)) {
       notify('info', 'Version Disabled', `MC ${target.mcVersion} is disabled. Supported versions: Minecraft 26.3, 1.21.11 and 1.21.1.`)
       return
@@ -219,6 +248,15 @@ export default function App() {
     }
     if (!activeProfile) {
       notify('error', 'No profile selected', 'Create or select a profile first.')
+      return
+    }
+    if (cfgAppBlock) {
+      notify('error', 'Version Disabled', `Minevex Client v${updateState.currentVersion} can no longer be used.\n\n${cfgAppBlock}`)
+      return
+    }
+    const activeBlock = mcBlockReason(launcherConfig, activeProfile.mcVersion)
+    if (activeBlock) {
+      notify('error', 'Version Disabled', `Minecraft ${activeProfile.mcVersion} is currently disabled.\n\n${activeBlock}`)
       return
     }
     if (!isSupportedMc(activeProfile.mcVersion)) {
@@ -371,6 +409,11 @@ export default function App() {
         }}
         notify={notify}
       >
+        {bannerAnnouncement && !cfgAppBlock && (
+          <div className="mx-auto w-full max-w-[1160px]">
+            <LauncherAnnouncementBanner announcement={bannerAnnouncement} onDismiss={handleDismissAnnouncement} />
+          </div>
+        )}
         {nav === 'home' && (
           <HomePage
             activeAccount={activeAccount}
@@ -404,6 +447,7 @@ export default function App() {
         )}
         {nav === 'versions' && (
           <VersionsPage
+            disabledMc={disabledMcMap(launcherConfig)}
             activeProfile={activeProfile}
             onPlay={handlePlay}
             onRefreshProfiles={loadProfiles}
@@ -448,6 +492,10 @@ export default function App() {
           />
         )}
       </LauncherLayout>
+
+      {bootDone && cfgAppBlock && (
+        <LauncherBlockedModal appVersion={updateState.currentVersion} reason={cfgAppBlock} />
+      )}
 
       <AccountModal
         open={accountModalOpen}

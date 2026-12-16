@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Ban,
   Blocks,
   Check,
   Cpu,
@@ -29,10 +30,12 @@ type VersionFilter = 'all' | 'installed' | 'fabric'
 
 export default function VersionsPage({
   activeProfile,
+  disabledMc,
   onRefreshProfiles,
   onNav,
   notify,
 }: {
+  disabledMc?: Record<string, string>
   activeProfile: ProfileRecord | null
   onPlay: (server?: string | null) => void
   onRefreshProfiles: () => Promise<void>
@@ -99,7 +102,14 @@ export default function VersionsPage({
     }
   }
 
+  const blockReasonFor = (mcVersion: string) => disabledMc?.[mcVersion.trim().toLowerCase()] ?? null
+
   const manualDownloadVersion = async (mcVersion: string) => {
+    const blocked = blockReasonFor(mcVersion)
+    if (blocked) {
+      notify('error', 'Version Disabled', `Minecraft ${mcVersion} is currently disabled.\n\n${blocked}`)
+      return
+    }
     setDownloadingId(mcVersion)
     try {
       const res = await mvx().versions.download(mcVersion, 'fabric')
@@ -118,6 +128,11 @@ export default function VersionsPage({
   }
 
   const installFabric = async (mcVersion: string) => {
+    const blocked = blockReasonFor(mcVersion)
+    if (blocked) {
+      notify('error', 'Version Disabled', `Minecraft ${mcVersion} is currently disabled.\n\n${blocked}`)
+      return
+    }
     setBusyId(mcVersion)
     try {
       const res = await mvx().versions.installFabric(mcVersion)
@@ -240,12 +255,15 @@ export default function VersionsPage({
           const isActive = activeProfile?.mcVersion === v.id
           const isBusy = busyId === v.id
           const isDl = downloadingId === v.id
+          const blockReason = blockReasonFor(v.id)
 
           return (
             <article
               key={v.id}
               className={`group flex flex-col overflow-hidden rounded-[22px] bg-[#111114] shadow-[0_14px_36px_rgba(0,0,0,0.45)] transition ${
-                isActive ? 'border-[1.5px] border-[#8B5CF6]/75' : 'border border-white/[0.12] hover:border-white/25'
+                blockReason
+                  ? 'border border-rose-500/35 opacity-60 saturate-50'
+                  : isActive ? 'border-[1.5px] border-[#8B5CF6]/75' : 'border border-white/[0.12] hover:border-white/25'
               }`}
             >
               {/* Real Minecraft Artwork Top Half */}
@@ -263,9 +281,15 @@ export default function VersionsPage({
                   }}
                 />
                 <div className="absolute inset-x-3 top-3 flex items-center justify-between">
-                  <span className="rounded-full border border-white/[0.14] bg-[#09090B]/70 px-2.5 py-1 text-[10.5px] font-bold text-[#FAFAFA] backdrop-blur-md">
-                    {is263 ? 'More FPS' : v.id === '1.21.1' ? 'Optimized' : 'Recommended'}
-                  </span>
+                  {blockReason ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[10.5px] font-bold text-rose-100 backdrop-blur-md">
+                      <Ban size={11} strokeWidth={3} /> Disabled
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-white/[0.14] bg-[#09090B]/70 px-2.5 py-1 text-[10.5px] font-bold text-[#FAFAFA] backdrop-blur-md">
+                      {is263 ? 'More FPS' : v.id === '1.21.1' ? 'Optimized' : 'Recommended'}
+                    </span>
+                  )}
                   {isActive ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-[#7C3AED]/85 px-2.5 py-1 text-[10.5px] font-bold text-white">
                       <Check size={11} strokeWidth={3} /> Active
@@ -293,9 +317,21 @@ export default function VersionsPage({
                   </div>
                 </div>
 
+                {blockReason && (
+                  <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-rose-200/90">{blockReason}</p>
+                )}
+
                 {/* Bottom Action Row */}
                 <div className="mt-4 flex items-center gap-2">
-                  {isActive ? (
+                  {blockReason ? (
+                    <button
+                      type="button"
+                      onClick={() => notify('error', 'Version Disabled', `Minecraft ${v.id} is currently disabled.\n\n${blockReason}`)}
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
+                    >
+                      <Ban size={12} /> Disabled
+                    </button>
+                  ) : isActive ? (
                     <button
                       type="button"
                       onClick={() => onNav?.('home')}
