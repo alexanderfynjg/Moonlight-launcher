@@ -353,6 +353,88 @@ pub async fn search_modrinth(query: &str, mc_version: &str, loader: &str, projec
     Ok(out)
 }
 
+/// Derive a Modrinth search query ("entity-model-features") from an installed jar
+/// file name by dropping trailing version/loader tokens.
+fn modrinth_query_for_file(file_name: &str) -> String {
+    let clean = file_name.trim_end_matches(".disabled");
+    let clean = clean.trim_end_matches(".jar").trim_end_matches(".zip");
+    let mut parts: Vec<&str> = clean.split(['-', '_']).filter(|s| !s.is_empty()).collect();
+    while parts.len() > 1 {
+        let last = parts[parts.len() - 1].to_lowercase();
+        let numeric = last.chars().any(|c| c.is_ascii_digit());
+        let loader = matches!(last.as_str(), "fabric" | "forge" | "neoforge" | "quilt" | "minecraft" | "mc" | "universal" | "all" | "release");
+        if numeric || loader { parts.pop(); } else { break; }
+    }
+    parts.join("-").to_lowercase()
+}
+
+fn normalize_key(s: &str) -> String {
+    s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+}
+
+#[derive(Clone)]
+struct ModrinthEnrichHit {
+    project_id: String,
+    title: String,
+    icon_url: Option<String>,
+    categories: Vec<String>,
+}
+
+/// Enrich installed mods with REAL Modrinth data (project id, title, categories,
+/// icon fallback) matched strictly by slug/title — never guessed. Results are
+/// session-cached per derived query; lookups time out after 5s each and run in
+/// parallel so an offline launch can never hang the Installed list.
+pub async fn enrich_installed_from_modrinth(mods: &mut Vec<InstalledMod>) {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<ModrinthEnrichHit>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    let mut queries: Vec<String> = Vec::new();
+    for m in mods.iter() {
+        if m.kind != "mod" { continue; }
+        let q = modrinth_query_for_file(&m.file_name);
+        if !q.is_empty() && !queries.contains(&q) { queries.push(q); }
+    }
+
+    let mut lookups: Vec<(String, tokio::task::JoinHandle<Option<ModrinthEnrichHit>>)> = Vec::new();
+    for q in queries {
+        let cached = cache.lock().map(|g| g.contains_key(&q)).unwrap_or(false);
+        if cached { continue; }
+        let query = q.clone();
+        lookups.push((q, tokio::spawn(async move {
+            let inner = async {
+                let hits = search_modrinth(&query, "", "", "mod", 0).await.ok()?;
+                let want = normalize_key(&query);
+                let hit = hits.iter().find(|h| normalize_key(&h.slug) == want || normalize_key(&h.title) == want)?;
+                Some(ModrinthEnrichHit {
+                    project_id: hit.project_id.clone(),
+                    title: hit.title.clone(),
+                    icon_url: hit.icon_url.clone(),
+                    categories: hit.categories.clone(),
+                })
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(5), inner).await.ok().flatten()
+        })));
+    }
+    for (q, handle) in lookups {
+        let found = handle.await.ok().flatten();
+        if let Ok(mut guard) = cache.lock() { guard.insert(q, found); }
+    }
+
+    for m in mods.iter_mut() {
+        if m.kind != "mod" { continue; }
+        let q = modrinth_query_for_file(&m.file_name);
+        let hit = cache.lock().ok().and_then(|g| g.get(&q).cloned().flatten());
+        if let Some(h) = hit {
+            if m.project_id.is_none() { m.project_id = Some(h.project_id); }
+            if m.categories.is_empty() { m.categories = h.categories; }
+            if m.modrinth_title.is_none() { m.modrinth_title = Some(h.title); }
+            if m.icon_url.is_none() { m.icon_url = h.icon_url; }
+        }
+    }
+}
+
 /// First two numeric segments of a Minecraft version id (1.21.10 -> 1.21, 26.3 -> 26.3).
 fn mc_version_family(v: &str) -> String {
     let mut nums = Vec::new();
@@ -884,11 +966,52 @@ fn installed_icon_url(path: &Path, kind: &str) -> Option<String> {
         if buf.is_empty() { None } else { Some(buf) }
     };
     let bytes = if kind == "mod" {
-        let meta = read_entry(&mut zip, "fabric.mod.json")?;
-        let v: Value = serde_json::from_slice(&meta).ok()?;
-        let icon_path = v.get("icon")?.as_str()?.trim().trim_start_matches('/');
-        if icon_path.is_empty() { return None; }
-        read_entry(&mut zip, icon_path).or_else(|| read_entry(&mut zip, "icon.png"))?
+        // Declared icon may be a string path, a {"16": path, "32": path} size map
+        // (common in modern Fabric mods), or an array. Pick the largest declared size.
+        let declared: Option<String> = read_entry(&mut zip, "fabric.mod.json").and_then(|meta| {
+            let v: Value = serde_json::from_slice(&meta).ok()?;
+            let clean = |s: &str| s.trim().trim_start_matches('/').to_string();
+            match v.get("icon")? {
+                Value::String(s) => Some(clean(s)),
+                Value::Object(map) => {
+                    let mut best: Option<(u64, String)> = None;
+                    for (k, val) in map {
+                        if let Some(s) = val.as_str() {
+                            let n: u64 = k.parse().unwrap_or(0);
+                            if best.as_ref().map(|(bn, _)| n > *bn).unwrap_or(true) {
+                                best = Some((n, clean(s)));
+                            }
+                        }
+                    }
+                    best.map(|(_, s)| s)
+                }
+                Value::Array(a) => a.iter().find_map(|x| x.as_str()).map(clean),
+                _ => None,
+            }
+        });
+        let mut found: Option<Vec<u8>> = None;
+        if let Some(p) = &declared {
+            if !p.is_empty() { found = read_entry(&mut zip, p); }
+        }
+        if found.is_none() { found = read_entry(&mut zip, "icon.png"); }
+        if found.is_none() { found = read_entry(&mut zip, "pack.png"); }
+        if found.is_none() {
+            // Last resort: any entry whose basename looks like an icon (assets/<id>/icon.png etc.).
+            let mut candidates: Vec<String> = Vec::new();
+            for i in 0..zip.len() {
+                if let Ok(entry) = zip.by_index(i) {
+                    let name = entry.name().to_string();
+                    let base = name.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+                    if (base.starts_with("icon") && base.ends_with(".png")) || base == "logo.png" {
+                        candidates.push(name);
+                    }
+                }
+            }
+            for cand in candidates {
+                if let Some(b) = read_entry(&mut zip, &cand) { found = Some(b); break; }
+            }
+        }
+        found?
     } else {
         read_entry(&mut zip, "pack.png")?
     };
@@ -932,6 +1055,8 @@ pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<Instal
                 compatible: !dup,
                 warning: if dup { Some("Possible duplicate mod detected.".into()) } else { None },
                 icon_url: installed_icon_url(&e.path(), kind),
+                categories: Vec::new(),
+                modrinth_title: None,
             });
         }
     }

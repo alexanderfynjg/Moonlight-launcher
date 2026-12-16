@@ -89,6 +89,10 @@ export interface InstalledMod {
   compatible: boolean
   warning?: string
   iconUrl?: string | null
+  /** Real Modrinth categories enriched in Rust (empty when no confident match). */
+  categories?: string[]
+  /** Real Modrinth project title when matched, else null. */
+  modrinthTitle?: string | null
 }
 
 export type DownloadStatus = 'queued' | 'downloading' | 'verifying' | 'completed' | 'failed' | 'cancelled'

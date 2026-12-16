@@ -167,6 +167,13 @@ pub struct InstalledMod {
     /// path, or pack.png) as a data: URL, so Installed cards show the actual
     /// mod art like Browse instead of letter tiles. None when absent.
     pub icon_url: Option<String>,
+    /// Real Modrinth categories for this installed mod (enriched from the
+    /// Modrinth API by slug match; empty when no confident match).
+    #[serde(default)]
+    pub categories: Vec<String>,
+    /// Real Modrinth project title when matched (else None).
+    #[serde(default)]
+    pub modrinth_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

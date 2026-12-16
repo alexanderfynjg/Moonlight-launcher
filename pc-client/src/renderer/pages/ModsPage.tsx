@@ -30,7 +30,7 @@ function classifyModFile(fileName: string): Exclude<ModCategory, 'All'> {
   if (stackHit) return stackHit.category as Exclude<ModCategory, 'All'>
   if (/sodium|lithium|ferrite|cull|fast|fps|optim|krypton|starlight|noisium|c2me/.test(lower)) return 'Performance'
   if (/pvp|minevex|armor|toggle|sprint|keystroke|cps|zoom|freelook|tiptap/.test(lower)) return 'PvP'
-  if (/iris|shader|cape|cosmetic|sound|anim|visual|fog|fullbright|reese/.test(lower)) return 'Visual'
+  if (/iris|shader|cape|cosmetic|sound|anim|visual|fog|fullbright|reese|entity|model|texture/.test(lower)) return 'Visual'
   if (/modmenu|fabric-api|cloth|config|jei|rei|emi|voice|map|litematica|appleskin/.test(lower)) return 'Utility'
   return 'Other'
 }
@@ -399,7 +399,7 @@ export default function ModsPage({
   ).length
 
   const filteredInstalled = installed.filter(m => {
-    if (kind === 'mod' && category !== 'All' && classifyModFile(m.fileName) !== category) return false
+    if (kind === 'mod' && category !== 'All' && classifyModFile(`${m.modrinthTitle ?? ''} ${m.fileName}`) !== category) return false
     // In Installed mode the search box live-filters locally (never jumps to Modrinth browse).
     if (tab === 'installed') {
       const q = query.trim().toLowerCase()
@@ -749,13 +749,21 @@ export default function ModsPage({
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredInstalled.map(m => {
-            const cat = classifyModFile(m.fileName)
             const title = cleanInstalledName(m)
             const isMinevex = m.fileName.startsWith('minevex-client-mod')
             const hue = avatarHue(m.fileName)
-            // Real icon first: jar-extracted data URL from Rust, else a matched
-            // Modrinth browse hit (same matching Browse uses for Installed badges).
-            const iconUrl = m.iconUrl || hits.find(h => h.iconUrl && isModrinthHitInstalled(h, [m]))?.iconUrl || null
+            // Matched Modrinth hit (when browsed/loaded) drives BOTH the fallback icon
+            // and the category chips, exactly like Browse cards: classified chip from
+            // the hit's slug/title + the hit's real Modrinth categories.
+            const matchedHit = hits.find(h => isModrinthHitInstalled(h, [m])) || null
+            // Real Modrinth data enriched in Rust wins; browse-hit matching is only a fallback.
+            const realTitle = m.modrinthTitle || matchedHit?.title || null
+            const displayTitle = isMinevex ? title : (realTitle || title)
+            const cat = matchedHit ? classifyModFile(`${matchedHit.slug} ${matchedHit.title}`) : classifyModFile(`${m.modrinthTitle ?? ''} ${m.fileName}`)
+            const iconUrl = m.iconUrl || matchedHit?.iconUrl || null
+            const realCategories = (m.categories?.length ? m.categories : matchedHit?.categories ?? [])
+              .filter(c => !['fabric', 'forge', 'neoforge', 'quilt', 'optimization'].includes(c.toLowerCase()))
+              .slice(0, 2)
             return (
               <div
                 key={m.fileName}
@@ -785,7 +793,7 @@ export default function ModsPage({
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className={`truncate text-sm font-bold ${m.enabled ? 'text-white' : 'text-zinc-500'}`}>{title}</h3>
+                      <h3 className={`truncate text-sm font-bold ${m.enabled ? 'text-white' : 'text-zinc-500'}`}>{displayTitle}</h3>
                       <span
                         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4D4D8]"
                         title={m.fileName}
@@ -810,6 +818,12 @@ export default function ModsPage({
                       {cat}
                     </span>
                   )}
+                  {kind === 'mod' && realCategories
+                    .map(c => (
+                      <span key={c} className="capitalize rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                        {c.replace(/-/g, ' ')}
+                      </span>
+                    ))}
                   {m.warning && (
                     <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                       <AlertTriangle size={10} /> {m.warning}

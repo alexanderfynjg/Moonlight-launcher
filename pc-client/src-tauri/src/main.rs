@@ -507,9 +507,11 @@ async fn ai_assistant(message: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn mods_list_installed(db: State<AppDb>, profile_id: String, kind: Option<String>) -> Result<Vec<InstalledMod>, String> {
+async fn mods_list_installed(db: State<'_, AppDb>, profile_id: String, kind: Option<String>) -> Result<Vec<InstalledMod>, String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
-    Ok(mods::list_installed_content(&p, kind.as_deref().unwrap_or("mod")))
+    let mut mods = mods::list_installed_content(&p, kind.as_deref().unwrap_or("mod"));
+    mods::enrich_installed_from_modrinth(&mut mods).await;
+    Ok(mods)
 }
 
 #[tauri::command]

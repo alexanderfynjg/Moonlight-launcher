@@ -4,7 +4,7 @@
   <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
   <p>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.100-beta"><img src="https://img.shields.io/badge/Windows-v1.0.100--beta-8B5CF6?style=flat-square" alt="Windows v1.0.100-beta" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.101-beta"><img src="https://img.shields.io/badge/Windows-v1.0.101--beta-8B5CF6?style=flat-square" alt="Windows v1.0.101-beta" /></a>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.170-beta"><img src="https://img.shields.io/badge/Android-v2.2.170--beta-22C55E?style=flat-square" alt="Android v2.2.170-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.100-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 0 MB | `` |
-| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.170-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 55.99 MB | `d62c3b35037b19f97b2593c5f9b32710cac5bc482640bd293f88de39e8cd928d` |
+| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.101-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 8.7 MB | `af1fc6b165d1510a5b22f664646a46d08e2413822a7dfc42758eea7682b9f46d` |
+| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.170-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 0 MB | `` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
