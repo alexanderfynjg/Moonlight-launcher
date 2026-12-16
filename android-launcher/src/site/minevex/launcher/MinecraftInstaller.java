@@ -2236,7 +2236,7 @@ public final class MinecraftInstaller {
 
         // Ensure mobile-safe, hardware-adaptive max-FPS options.txt & Sodium configs (VSync OFF / Unlimited FPS).
         ensureMobileSafeOptions(profileDir, store.getHardwareInfo());
-        // Keep client-mod mouse scaling neutral (100%) so GameActivity scales 1..300% live across
+        // Keep client-mod mouse scaling neutral (100%) so GameActivity scales 1..600% live across
         // 3D gameplay, menus, hardware mice, and touch without inverting or requiring a restart.
         applyMouseSpeedToHudConfig(profileDir, 100);
 
@@ -2631,14 +2631,14 @@ public final class MinecraftInstaller {
     }
 
     /**
-     * Writes {@code mouseSpeedPct} (clamped 1-300) into profile {@code config/minevex-hud.json}
+     * Writes {@code mouseSpeedPct} (clamped 1-600) into profile {@code config/minevex-hud.json}
      * under "settings" without disturbing other HUD customization. Creates a minimal file when
      * none exists. The Minevex client mod reads this to scale mouse sensitivity.
      */
     private static void applyMouseSpeedToHudConfig(File profileDir, int pct) {
         try {
             if (profileDir == null) return;
-            int clamped = Math.max(1, Math.min(300, pct));
+            int clamped = Math.max(1, Math.min(600, pct));
             File cfgDir = new File(profileDir, "config");
             if (!cfgDir.exists()) cfgDir.mkdirs();
             File hud = new File(cfgDir, "minevex-hud.json");

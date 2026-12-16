@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.172";
+    public static final String APP_VERSION = "2.2.174";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -936,14 +936,14 @@ public final class LauncherStore {
 
     // Input mode flags live in CrossProcessFlags because GameActivity runs in :game and
     // SharedPreferences is cached per process. Touch OFF means mouse and keyboard only.
-    /** Mouse speed multiplier percent, clamped 1-300. 100 = normal speed. */
+    /** Mouse speed multiplier percent, clamped 1-600. 100 = normal speed. */
     public int getMouseSpeedPct() {
         int pct = CrossProcessFlags.getInt(ctx, CrossProcessFlags.KEY_MOUSE_SPEED,
                 prefs.getInt("mouse_speed", 100));
-        return Math.max(1, Math.min(300, pct));
+        return Math.max(1, Math.min(600, pct));
     }
     public void setMouseSpeedPct(int pct) {
-        int v = Math.max(1, Math.min(300, pct));
+        int v = Math.max(1, Math.min(600, pct));
         prefs.edit().putInt("mouse_speed", v).commit();
         CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_MOUSE_SPEED, v);
         persistStateToDisk();

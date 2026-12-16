@@ -436,7 +436,7 @@ public class MinevexHudConfig {
                 this.noFog = readBool(st, "noFog", this.noFog);
                 this.noWeather = readBool(st, "noWeather", this.noWeather);
                 this.noClouds = readBool(st, "noClouds", this.noClouds);
-                this.mouseSpeedPct = Math.max(1, Math.min(300, readInt(st, "mouseSpeedPct", this.mouseSpeedPct)));
+                this.mouseSpeedPct = Math.max(1, Math.min(600, readInt(st, "mouseSpeedPct", this.mouseSpeedPct)));
                 this.noBlockParticles = readBool(st, "noBlockParticles", this.noBlockParticles);
                 this.clientTabBadge = readBool(st, "clientTabBadge", this.clientTabBadge);
                 this.discordRpc = readBool(st, "discordRpc", this.discordRpc);
@@ -532,7 +532,7 @@ public class MinevexHudConfig {
             st.addProperty("noFog", noFog);
             st.addProperty("noWeather", noWeather);
             st.addProperty("noClouds", noClouds);
-            st.addProperty("mouseSpeedPct", Math.max(1, Math.min(300, mouseSpeedPct)));
+            st.addProperty("mouseSpeedPct", Math.max(1, Math.min(600, mouseSpeedPct)));
             st.addProperty("noBlockParticles", noBlockParticles);
             st.addProperty("clientTabBadge", clientTabBadge);
             st.addProperty("discordRpc", discordRpc);

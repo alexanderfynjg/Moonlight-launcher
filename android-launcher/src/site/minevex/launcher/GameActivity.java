@@ -208,6 +208,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private int bootProgressPct = 10;
     private int bootTickCount = 0;
     private long bootLogFileSeenLen = 0L;
+    private final StringBuilder incompatDetail = new StringBuilder();
     private long bootStartMs = 0L;
     // Freshness anchor for the 120s watchdog: a live log line means boot is still making progress.
     private volatile long lastLogAtMs = 0L;
@@ -344,7 +345,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 spec.cursorSizePct = Math.max(30, Math.min(200, savedSize));
             }
             touchScreenEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
-            mouseSpeedPct = Math.max(1, Math.min(300, CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_MOUSE_SPEED, 100)));
+            mouseSpeedPct = Math.max(1, Math.min(600, CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_MOUSE_SPEED, 100)));
             CallbackBridge.setInputBlocked(!touchScreenEnabled);
             gyroEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_GYRO_SUPPORT, false);
             gyroSensitivity = Math.max(0.25f, Math.min(3.0f,
@@ -1105,7 +1106,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** Re-reads shared input flags so launcher setting changes apply on return. */
     private void reloadInputModeFlags() {
         touchScreenEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
-        mouseSpeedPct = Math.max(1, Math.min(300, CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_MOUSE_SPEED, 100)));
+        mouseSpeedPct = Math.max(1, Math.min(600, CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_MOUSE_SPEED, 100)));
         CallbackBridge.setInputBlocked(!touchScreenEnabled);
         gyroEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_GYRO_SUPPORT, false);
         gyroSensitivity = Math.max(0.25f, Math.min(3.0f,
@@ -2120,7 +2121,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             syncHardwarePointerCapture();
         }
         int action = ev.getActionMasked();
-        // Hardware mouse aiming & menu cursor scale proportionally with Mouse Speed (1..300%) and Move Scale.
+        // Hardware mouse aiming & menu cursor scale proportionally with Mouse Speed (1..600%) and Move Scale.
         float speedMult = mouseSpeedMultiplier();
         float scaleMult = spec != null ? Math.max(0.3f, Math.min(2.0f, spec.mouseMoveScalePct / 100f)) : 1.0f;
         float sens = speedMult * scaleMult;
@@ -3397,18 +3398,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             settingsBody.addView(layoutPill, pillLp);
         }
 
-        // Expanded Drawer (>): Live Mouse Speed (1..300%), Cursor Size, Touch status & Quick Keys
+        // Expanded Drawer (>): Live Mouse Speed (1..600%), Cursor Size, Touch status & Quick Keys
         if (mouseScaleExpanded) {
             LinearLayout msBox = new LinearLayout(this);
             msBox.setOrientation(LinearLayout.VERTICAL);
             msBox.setBackground(UiKit.rounded(this, 0xFF15151B, 0x1AFFFFFF, 11));
             msBox.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 9), UiKit.dp(this, 11), UiKit.dp(this, 9));
 
-            int curSpeed = Math.max(1, Math.min(300, mouseSpeedPct));
+            int curSpeed = Math.max(1, Math.min(600, mouseSpeedPct));
             final TextView speedLbl = UiKit.text(this, "Mouse Speed · " + curSpeed + "%", UiKit.TEXT_CAPTION_SP, 0xFFE4E4E7, true);
             msBox.addView(speedLbl);
             SeekBar speedBar = new SeekBar(this);
-            speedBar.setMax(299); // 1% .. 300%
+            speedBar.setMax(599); // 1% .. 600%
             speedBar.setProgress(curSpeed - 1);
             if (Build.VERSION.SDK_INT >= 21) {
                 speedBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF8B5CF6));
@@ -3980,6 +3981,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             recentLogTail = tail;
             timerActive = false;
             writeFailureMarker("EXIT_MOD_INCOMPATIBLE", "Incompatible Fabric mod conflict detected: " + text.trim(), 1);
+            incompatDetail.append(text.trim()).append('\n');
+            // Fabric prints the offending mod list right after this warning; give it a
+            // moment to arrive, then tell the player exactly which mods conflict instead
+            // of leaving them staring at a red/stuck screen with no explanation.
+            if (mainHandler != null) mainHandler.postDelayed(new ModIncompatDialogRunnable(this), 2500L);
         }
         // A fatal native signal is a terminal launch failure even when no Java exception is
         // thrown. Record it once, with the stage and log tail already available.
@@ -3998,6 +4004,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 jvmLive = jvmThreadStarted;
             }
             if (!jvmLive) releaseInstanceOwnership();
+        }
+        // Collect the Fabric incompatible-mod list lines that follow the latch warning.
+        if (fatalFrameGuard && !firstGameFrameRendered && incompatDetail.length() < 2000) {
+            String t = text.trim();
+            String lt = t.toLowerCase(java.util.Locale.US);
+            if (lt.contains("incompatible") || lt.contains("requires") || lt.contains("breaks")
+                    || lt.contains("conflicts with") || t.startsWith("- ") || t.contains(".jar")) {
+                incompatDetail.append(t).append('\n');
+            }
         }
         // Update on-screen log drawer ONLY while it is actually visible (zero FPS overhead when closed!)
         if (logTextView != null && logOverlay != null && logOverlay.getVisibility() == View.VISIBLE) {
@@ -4299,7 +4314,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Returns direct speed multiplier (40% -> 0.40x slower, 300% -> 3.00x faster). */
     private float mouseSpeedMultiplier() {
-        int pct = Math.max(1, Math.min(300, mouseSpeedPct));
+        int pct = Math.max(1, Math.min(600, mouseSpeedPct));
         return pct / 100f;
     }
 
@@ -4465,7 +4480,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return true;
     }
 
-    /** Live Mouse Speed slider (1%..300%): higher = faster, lower = slower. */
+    /** Live Mouse Speed slider (1%..600%): higher = faster, lower = slower. */
     private static final class MouseSpeedSeekListener implements SeekBar.OnSeekBarChangeListener {
         private final GameActivity act;
         private final TextView labelView;
@@ -4474,7 +4489,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             this.labelView = labelView;
         }
         @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-            int v = Math.max(1, Math.min(300, 1 + p));
+            int v = Math.max(1, Math.min(600, 1 + p));
             act.mouseSpeedPct = v;
             if (labelView != null) labelView.setText("Mouse Speed · " + v + "%");
             if (fromUser) {
@@ -4483,7 +4498,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         @Override public void onStartTrackingTouch(SeekBar s) {}
         @Override public void onStopTrackingTouch(SeekBar s) {
-            int v = Math.max(1, Math.min(300, 1 + s.getProgress()));
+            int v = Math.max(1, Math.min(600, 1 + s.getProgress()));
             act.mouseSpeedPct = v;
             CrossProcessFlags.setInt(act, CrossProcessFlags.KEY_MOUSE_SPEED, v);
         }
@@ -5195,6 +5210,27 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 CrossProcessFlags.setBoolean(act, CrossProcessFlags.KEY_SAFE_MODE, false);
                 act.finish();
             }
+        }
+    }
+
+    /** Shows the incompatible-mod list after Fabric prints it (see latch in onLogAppendedUi). */
+    private static final class ModIncompatDialogRunnable implements Runnable {
+        private final GameActivity act;
+        ModIncompatDialogRunnable(GameActivity act) { this.act = act; }
+        @Override public void run() {
+            if (act.firstGameFrameRendered || act.isFinishing() || act.isDestroyed()) return;
+            String detail = act.incompatDetail.toString().trim();
+            if (detail.length() > 1500) detail = detail.substring(0, 1500);
+            if (detail.length() == 0) {
+                detail = "Fabric stopped because some mods are incompatible with this game version or each other. "
+                    + "Disable or remove the conflicting mods (Mods → Installed), then try again.";
+            }
+            if (act.logOverlay != null) {
+                act.logOverlay.setVisibility(View.VISIBLE);
+                act.refreshLiveLogOverlay();
+                act.scheduleLogOverlayPoll();
+            }
+            act.showCrashDiagnostics("Mods Incompatible", detail);
         }
     }
 

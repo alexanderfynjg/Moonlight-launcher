@@ -4448,7 +4448,7 @@ public final class MainActivity extends Activity {
         // ==================== INPUT CONTROLS ====================
         addPcSectionHeader(col, "INPUT CONTROLS", false);
 
-        // Mouse Speed 1-300%
+        // Mouse Speed 1-600%
         int mouseSpeed = store.getMouseSpeedPct();
         LinearLayout mouseSpeedCard = makePcSettingCard();
         LinearLayout mouseSpeedHead = new LinearLayout(this);
@@ -4461,7 +4461,7 @@ public final class MainActivity extends Activity {
         LinearLayout mouseSpeedCopy = new LinearLayout(this);
         mouseSpeedCopy.setOrientation(LinearLayout.VERTICAL);
         mouseSpeedCopy.addView(makeText("Mouse Speed", 13.5f, UiKit.TEXT, true));
-        mouseSpeedCopy.addView(makeText("Mouse sensitivity multiplier, 1% to 300%.", 10.5f, UiKit.MUTED_LOW, false));
+        mouseSpeedCopy.addView(makeText("Mouse sensitivity multiplier, 1% to 600%.", 10.5f, UiKit.MUTED_LOW, false));
         mouseSpeedHead.addView(mouseSpeedCopy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView mouseSpeedValPill = makeText(mouseSpeed + "%", 10.5f, UiKit.ACCENT_SOFT, true);
         mouseSpeedValPill.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -4471,7 +4471,7 @@ public final class MainActivity extends Activity {
         mouseSpeedCard.addView(mouseSpeedHead, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final SeekBar mouseSpeedBar = new SeekBar(this);
-        mouseSpeedBar.setMax(299);
+        mouseSpeedBar.setMax(599); // 1% .. 600% (2x headroom; saved values unchanged)
         mouseSpeedBar.setProgress(mouseSpeed - 1);
         mouseSpeedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
