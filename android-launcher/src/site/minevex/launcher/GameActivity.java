@@ -812,7 +812,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } finally {
             if (raf != null) try { raf.close(); } catch (Throwable ignored) {}
         }
-        boolean loaded = (tail.contains("created:") && tail.contains("atlas"))
+        boolean loaded = (tail.contains("created:") && tail.contains("shulker_boxes"))
             || tail.contains("sound engine started")
             || tail.contains("connecting to ")
             || tail.contains("joined the game")
@@ -831,6 +831,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         long elapsedSec = Math.max(0L, (System.currentTimeMillis() - bootStartMs) / 1000L);
+        // Keep the loading overlay visually on top: the editor layer is added AFTER it,
+        // so without this the touch controls draw over the loading card and receive
+        // taps/clicks on top of it (leaking input into the game behind the splash).
+        if (bootOverlay != null && overlayRoot != null && bootOverlay.getVisibility() == View.VISIBLE) {
+            try { overlayRoot.bringChildToFront(bootOverlay); } catch (Throwable ignored) {}
+        }
         // Debugger heartbeat every ~30s while the overlay is up: shows progress stalls.
         if (++bootTickCount % 60 == 0) bootDebug("heartbeat elapsed=" + elapsedSec + "s");
 
@@ -923,7 +929,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } else if (lower.contains("setting user:") || lower.contains("backend library: lwjgl")) {
             nextPct = Math.max(nextPct, 74);
             nextStage = "Creating Minecraft OpenGL window...";
-        } else if (lower.contains("created:") && lower.contains("atlas")) {
+        } else if (lower.contains("created:") && lower.contains("shulker_boxes")) {
+            // Last atlas in creation order: earlier atlas lines fire while the reload
+            // (and a possible font-error re-reload) is still running.
             nextPct = Math.max(nextPct, 96);
             nextStage = "Finishing Title Screen render...";
             bootDebug("trigger=atlas line=" + trim);
@@ -934,7 +942,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                         if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
                         else bootDebug("atlas-delayed BLOCKED by gate");
                     }
-                }, 1200);
+                }, 6000); // grace: atlases finish ~15-20s before title is presented on slow devices
             }
         } else if (lower.contains("sound engine started") || lower.contains("openal initialized")
                 || (lower.contains("minevex client") && lower.contains("initialized"))) {
@@ -948,7 +956,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                         if (!firstGameFrameRendered && (!fatalFrameGuard || milestoneInitCompleted)) dismissBootOverlay();
                         else bootDebug("sound-delayed BLOCKED by gate");
                     }
-                }, 1800);
+                }, 8000); // grace: sound starts before final atlases/title on slow devices
             }
         } else if (lower.contains("reloading resourcemanager")) {
             nextPct = Math.max(nextPct, 85);
@@ -2799,6 +2807,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void buildDefaultKeybinds() {
         editor = new ControlEditor(this, new ControlEditor.FrameLayerHolder(controlsLayer, overlayRoot, keyPrefs), spec);
         editor.build();
+        // Editor layer was just added above the boot overlay: put the overlay back on top
+        // so the loading card covers the controls until dismissal.
+        if (bootOverlay != null && overlayRoot != null) {
+            try { overlayRoot.bringChildToFront(bootOverlay); } catch (Throwable ignored) {}
+        }
         buildHotbar();
     }
 

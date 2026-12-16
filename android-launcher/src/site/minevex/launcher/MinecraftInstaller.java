@@ -1985,37 +1985,52 @@ public final class MinecraftInstaller {
 
         JSONObject objects = new JSONObject(indexRaw).getJSONObject("objects");
         File fastMarker = new File(verDir, ".assets_ready_" + assetIndexId);
+        // Always verify objects on disk (exists + expected size). The old marker fast-path
+        // trusted a one-time download forever: one failed/partial object (e.g. the unifont
+        // font objects) was never repaired, so every launch hit "Default font failed to
+        // load" and paid a second full resource reload on the Mojang splash.
         List<LibDownload> missingAssets = new ArrayList<LibDownload>();
-        if (!fastMarker.exists()) {
-            Iterator<String> keys = objects.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                // Fast Mobile Mode: skip 120+ non-English lang files and 50MB ambient music tracks
-                // (keeps ALL textures, icons, shaders, and PvP/block/mob sound effects!)
-                if (k.startsWith("minecraft/lang/") && !k.contains("en_") && !k.contains("fil_") && !k.contains("tl_")) {
-                    continue;
-                }
-                if (k.startsWith("minecraft/sounds/music/")) {
-                    continue;
-                }
-                JSONObject obj = objects.getJSONObject(k);
-                String hash = obj.getString("hash");
-                String prefix = hash.substring(0, 2);
-                File objFile = new File(new File(objectsDir, prefix), hash);
-                if (!objFile.exists() || objFile.length() == 0) {
-                    missingAssets.add(new LibDownload(RESOURCES_BASE + prefix + "/" + hash, objFile));
-                }
+        Iterator<String> keys = objects.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            // Fast Mobile Mode: skip 120+ non-English lang files and 50MB ambient music tracks
+            // (keeps ALL textures, icons, shaders, and PvP/block/mob sound effects!)
+            if (k.startsWith("minecraft/lang/") && !k.contains("en_") && !k.contains("fil_") && !k.contains("tl_")) {
+                continue;
             }
+            if (k.startsWith("minecraft/sounds/music/")) {
+                continue;
+            }
+            JSONObject obj = objects.getJSONObject(k);
+            String hash = obj.getString("hash");
+            String prefix = hash.substring(0, 2);
+            File objFile = new File(new File(objectsDir, prefix), hash);
+            long expectedSize = obj.optLong("size", -1L);
+            if (!objFile.exists() || objFile.length() == 0
+                    || (expectedSize > 0 && objFile.length() != expectedSize)) {
+                missingAssets.add(new LibDownload(RESOURCES_BASE + prefix + "/" + hash, objFile));
+            }
+        }
 
-            LauncherLog.append(ctx, "INSTALL", "Asset index " + assetIndexId + " missing assets=" + missingAssets.size()
-                    + " total objects=" + objects.length());
-            if (!missingAssets.isEmpty()) {
-                downloadBatch(missingAssets, cb, 73, 24, "Game Assets", 20);
-            }
-            writeString(fastMarker, "ok");
-        } else {
-            LauncherLog.append(ctx, "INSTALL", "Assets cached marker=" + fastMarker.getName());
+        if (missingAssets.isEmpty()) {
+            LauncherLog.append(ctx, "INSTALL", "Assets verified complete total objects=" + objects.length());
+            if (!fastMarker.exists()) writeString(fastMarker, "ok");
             emit(cb, 97, "Minecraft assets ready (cached)");
+        } else {
+            LauncherLog.append(ctx, "INSTALL", "Asset index " + assetIndexId + " missing/corrupt assets=" + missingAssets.size()
+                    + " total objects=" + objects.length() + " (repairing)");
+            downloadBatch(missingAssets, cb, 73, 24, "Game Assets", 20);
+            // Only mark ready when the repair actually completed; any leftovers retry next launch.
+            int stillMissing = 0;
+            for (LibDownload d : missingAssets) {
+                if (!d.dest.exists() || d.dest.length() == 0) stillMissing++;
+            }
+            if (stillMissing == 0) {
+                writeString(fastMarker, "ok");
+            } else {
+                LauncherLog.append(ctx, "INSTALL", "Asset repair incomplete stillMissing=" + stillMissing + "; will retry next launch");
+                try { fastMarker.delete(); } catch (Throwable ignored) {}
+            }
         }
 
         // 8. Build Final Classpath: Android lwjgl-glfw-classes.jar FIRST, then libs, then client.jar
