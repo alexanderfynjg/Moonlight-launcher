@@ -2120,6 +2120,15 @@ public final class MinecraftInstaller {
                     LauncherLog.append(ctx, "INSTALL", "Shader pack present: forcing MobileGlues over explicit renderer " + renderer);
                     renderer = "mobileglues";
                 }
+                if (mobileGluesLib != null && "opengles3_ltw".equals(renderer)
+                        && ModPreflight.isMaliDevice()) {
+                    // LTW's GLSL translation stalls on Mali drivers at the logo/title shaders
+                    // (render thread goes silent after the Sampler2 warning, leaving a solid
+                    // red screen; verified on SM-A065F/Helio+Mali logs on 1.21.1). MobileGlues
+                    // reaches the title screen on the same devices. Force it for this launch.
+                    LauncherLog.append(ctx, "INSTALL", "LTW stalls on Mali GPUs (red screen at title shaders); using mobileglues for this launch");
+                    renderer = "mobileglues";
+                }
                 if (needsGl33 && mobileGluesLib != null
                         && ("opengles2".equals(renderer) || "opengles3_ltw".equals(renderer))) {
                     // GL4ES/LTW cannot run 1.21.5+: GL4ES glMapBufferRange returns null for

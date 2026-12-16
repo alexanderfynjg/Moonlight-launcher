@@ -289,6 +289,13 @@ public final class MainActivity extends Activity {
         }
         LauncherLog.append(this, "APP", "onCreate launcher version " + LauncherStore.APP_VERSION);
         LogcatCapture.start(this);
+        LauncherControl.fetchAsync(this, new LauncherControl.Callback() {
+            @Override public void onFetched() {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { showLauncherControlDialogs(); }
+                });
+            }
+        });
 
         // Best-effort telemetry is started in the post-first-frame block below
         // (see appOverlayRoot.post): it is not needed to draw the first frame.
@@ -2817,6 +2824,16 @@ public final class MainActivity extends Activity {
 
     void startStandaloneLaunch(final String serverAddress) {
         final LauncherStore.Profile active = store.getActiveProfile();
+        String appBlock = LauncherControl.appBlockReason(this);
+        if (appBlock != null) {
+            showErrorDialog("Version Disabled", "This launcher version can no longer be used.\n\n" + appBlock, "");
+            return;
+        }
+        String mcBlock = LauncherControl.mcBlockReason(this, active.mcVersion);
+        if (mcBlock != null) {
+            showErrorDialog("Version Disabled", "Minecraft " + active.mcVersion + " is currently disabled.\n\n" + mcBlock, "");
+            return;
+        }
         // MC 26.3 is now natively supported via ARM64 OpenJDK 25! Only warn on unsupported legacy/untested versions.
         if (!LauncherStore.isSupportedMcVersion(active.mcVersion)) {
             LauncherLog.append(this, "PREFLIGHT", "Blocked unsupported MC version on Android: " + active.mcVersion);
@@ -3352,6 +3369,47 @@ public final class MainActivity extends Activity {
         if (homeSkin3d != null) homeSkin3d.setAnimationPaused(false);
         LauncherLog.append(this, "LAUNCH_ERROR", msg);
         showErrorDialog("Install / Launch Error", msg, "");
+    }
+
+    /** Admin-pushed launcher control: blocking dialog for disabled app versions,
+     *  otherwise the newest unseen launcher announcement (once per dismissal). */
+    void showLauncherControlDialogs() {
+        if (isFinishing() || isDestroyed()) return;
+        String appBlock = LauncherControl.appBlockReason(this);
+        if (appBlock != null) {
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+            b.setTitle("This version is disabled");
+            b.setMessage("Minevex Launcher " + LauncherStore.APP_VERSION + " can no longer be used.\n\n" + appBlock
+                + "\n\nPlease update to the latest release.");
+            b.setCancelable(false);
+            b.setPositiveButton("Open download page", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int w) {
+                    try {
+                        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://minevex.site/client/mobile")));
+                    } catch (Throwable ignored) {}
+                }
+            });
+            b.setNegativeButton("Close", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int w) { finishAffinity(); }
+            });
+            b.show();
+            return;
+        }
+        for (final String[] ann : LauncherControl.announcements(this)) {
+            if (!LauncherControl.isAnnDismissed(this, ann[0])) {
+                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+                b.setTitle(ann[1]);
+                b.setMessage(ann[2]);
+                b.setPositiveButton("Got it", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        LauncherControl.dismissAnnouncement(MainActivity.this, ann[0]);
+                    }
+                });
+                b.show();
+                break; // one at a time; next launch shows the next unseen one
+            }
+        }
     }
 
     void showErrorDialog(String context, String message, String rawLog) {
@@ -6054,8 +6112,10 @@ public final class MainActivity extends Activity {
                 vItem.installed = false;
             }
             final boolean isThisActive = targetVer.equals(active.mcVersion);
+            final String blockReason = LauncherControl.mcBlockReason(this, targetVer);
 
             FrameLayout cardFrame = new FrameLayout(this);
+            if (blockReason != null) cardFrame.setAlpha(0.55f);
             cardFrame.setBackground(UiKit.rounded(this, 0xFF111114, isThisActive ? 0xB88B5CF6 : 0x22FFFFFF, 18));
             cardFrame.setClipToOutline(true);
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, UiKit.dp(this, 214), 1f);
@@ -6092,7 +6152,7 @@ public final class MainActivity extends Activity {
             badgesRow.setGravity(Gravity.CENTER_VERTICAL);
             // 1.21.11 = Recommended (latest stable); 1.21.1 = Best FPS (lightest
             // on mobile GPUs, the pick for low-end devices chasing max FPS).
-            TextView relBadge = makeText(is263 ? "Latest" : (is1211 ? "Best FPS" : "Recommended"), 8.5f, 0xFFFAFAFA, true);
+            TextView relBadge = makeText(blockReason != null ? "Disabled" : (is263 ? "Latest" : (is1211 ? "Best FPS" : "Recommended")), 8.5f, 0xFFFAFAFA, true);
             relBadge.setBackground(UiKit.rounded(this, 0xB809090B, 0x24FFFFFF, 999));
             relBadge.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 2), UiKit.dp(this, 8), UiKit.dp(this, 2));
             badgesRow.addView(relBadge);
@@ -6138,6 +6198,10 @@ public final class MainActivity extends Activity {
             useBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 7), UiKit.dp(this, 8), UiKit.dp(this, 7));
             useBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (blockReason != null) {
+                        showErrorDialog("Version Disabled", "Minecraft " + targetVer + " is currently disabled.\n\n" + blockReason, "");
+                        return;
+                    }
                     // Prefer dedicated isolated profile for this version so 26.3, 1.21.11, and 1.21.1 keep clean synced mods!
                     LauncherStore.Profile matched = null;
                     List<LauncherStore.Profile> allP = store.getProfiles();
@@ -6252,6 +6316,11 @@ public final class MainActivity extends Activity {
     }
 
     void useVersionForActiveProfile(String mcVersion) {
+        String mcBlock = LauncherControl.mcBlockReason(this, mcVersion);
+        if (mcBlock != null) {
+            showErrorDialog("Version Disabled", "Minecraft " + mcVersion + " is currently disabled.\n\n" + mcBlock, "");
+            return;
+        }
         if (!LauncherStore.isSupportedMcVersion(mcVersion)) {
             toast("Unsupported version " + mcVersion + ". Please use 26.3 or 1.21.11.");
             return;
@@ -9334,6 +9403,11 @@ public final class MainActivity extends Activity {
             String n = nameIn.getText().toString().trim();
             if (n.length() == 0) n = "Custom Profile";
             String version = versionPill.getText().toString().trim();
+            String mcBlock = LauncherControl.mcBlockReason(act, version);
+            if (mcBlock != null) {
+                act.showErrorDialog("Version Disabled", "Minecraft " + version + " is currently disabled.\n\n" + mcBlock, "");
+                return;
+            }
             String loader = "Vanilla".equalsIgnoreCase(loaderPill.getText().toString()) ? "vanilla" : "fabric";
             String preset = "Balanced".equalsIgnoreCase(presetPill.getText().toString()) ? "balanced"
                 : ("Low-End".equalsIgnoreCase(presetPill.getText().toString()) ? "low-end" : "competitive");
