@@ -6005,6 +6005,8 @@ public final class MainActivity extends Activity {
     }
 
     void loadMojangVersions() {
+        // Runtime-install completion can fire before the Versions page is built.
+        if (versionsStatusText == null || versionsListContainer == null) return;
         versionsStatusText.setText("Fetching official Mojang Java releases...");
         versionsListContainer.removeAllViews();
         versionsListContainer.addView(makeText("Loading releases from piston-meta.mojang.com...", 11f, UiKit.MUTED, false));
@@ -6012,6 +6014,7 @@ public final class MainActivity extends Activity {
     }
 
     void onVersionsLoaded(List<MinecraftEngine.VersionItem> list, String error) {
+        if (versionsListContainer == null || versionsStatusText == null) return;
         versionsListContainer.removeAllViews();
         if (error != null) {
             versionsStatusText.setText(error);

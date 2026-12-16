@@ -481,7 +481,7 @@ public final class MinecraftEngine {
             boolean isUltraLow = "ultra-low".equals(preset);
             boolean isLow = isUltraLow || "low-end".equals(preset);
             String renderDist = isUltraLow ? "4" : (isLow ? "5" : ("competitive".equals(preset) ? "7" : "8"));
-            String simDist = isUltraLow ? "3" : (isLow ? "4" : "5");
+            String simDist = isUltraLow ? "5" : (isLow ? "5" : "5"); // MC 1.21.1+ minimum simulation distance is 5
             String particles = isLow ? "2" : "1";
             String entityDist = isUltraLow ? "0.45" : (isLow ? "0.5" : "0.65");
             String content = f.exists() ? new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : "";

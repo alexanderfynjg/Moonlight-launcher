@@ -2381,7 +2381,7 @@ public final class MinecraftInstaller {
             boolean isLowSpec = totalRamMb <= 3800L || cpuCores <= 4;
             boolean isHighSpec = totalRamMb >= 6000L && cpuCores >= 6;
             int targetRd = isLowSpec ? 4 : 5;
-            int targetSim = isLowSpec ? 3 : 4;
+            int targetSim = isLowSpec ? 5 : 5; // MC 1.21.1+ rejects simulationDistance < 5 (option parse error + reset)
             int chunkThreads = isLowSpec ? 1 : (isHighSpec ? 3 : 2);
             int renderAhead = isLowSpec ? 2 : 3;
             MinecraftEngine.writeEntityCrammingConfigs(profileDir, isLowSpec);
