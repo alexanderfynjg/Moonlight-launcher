@@ -2382,7 +2382,7 @@ public final class MinecraftInstaller {
             boolean isHighSpec = totalRamMb >= 6000L && cpuCores >= 6;
             int targetRd = isLowSpec ? 4 : 5;
             int targetSim = isLowSpec ? 5 : 5; // MC 1.21.1+ rejects simulationDistance < 5 (option parse error + reset)
-            int chunkThreads = isLowSpec ? 1 : (isHighSpec ? 3 : 2);
+            int chunkThreads = isLowSpec ? 1 : 2; // cap meshing threads: 3+ starves the render thread while moving on mobile
             int renderAhead = isLowSpec ? 2 : 3;
             MinecraftEngine.writeEntityCrammingConfigs(profileDir, isLowSpec);
 
@@ -2397,7 +2397,7 @@ public final class MinecraftInstaller {
                     "inactivityFpsLimit:\"minimized\"\n" +
                     "graphicsMode:0\n" +
                     "ao:false\n" +
-                    "prioritizeChunkUpdates:2\n" +
+                    "prioritizeChunkUpdates:1\n" +
                     "renderDistance:" + targetRd + "\n" +
                     "simulationDistance:" + targetSim + "\n" +
                     "mipmapLevels:0\n" +
@@ -2422,12 +2422,15 @@ public final class MinecraftInstaller {
                 // no matter what the panel/surface votes requested.
                 patched = upsertOption(patched, "enableVsync", "false");
                 patched = upsertOption(patched, "maxFps", "260");
+                // Chunk-update priority 2 ("nearby") spikes main-thread work while flying/
+                // sprinting and reads as FPS drops while moving; 1 keeps those frames smoother.
+                patched = upsertOption(patched, "prioritizeChunkUpdates", "1");
                 // Auto-upgrade existing mobile profiles once to Unlimited FPS / VSync OFF / anti-chunk-stutter.
                 if (applyPresetV5) {
                     patched = upsertOption(patched, "inactivityFpsLimit", "\"minimized\"");
                     patched = upsertOption(patched, "graphicsMode", "0");
                     patched = upsertOption(patched, "ao", "false");
-                    patched = upsertOption(patched, "prioritizeChunkUpdates", "2");
+                    patched = upsertOption(patched, "prioritizeChunkUpdates", "1");
                     patched = upsertOption(patched, "renderDistance", Integer.toString(targetRd));
                     patched = upsertOption(patched, "simulationDistance", Integer.toString(targetSim));
                     patched = upsertOption(patched, "particles", "2");
@@ -2559,6 +2562,17 @@ public final class MinecraftInstaller {
                     + "    \"terrain_sorting_enabled\": true\n"
                     + "  }\n"
                     + "}\n");
+            } else {
+                // Existing config: surgically cap meshing threads (preset writes no longer
+                // happen once markers exist, so older 3-thread configs would otherwise stick).
+                try {
+                    org.json.JSONObject sodiumRoot = new org.json.JSONObject(readFileString(sodiumCfg));
+                    org.json.JSONObject perf = sodiumRoot.optJSONObject("performance");
+                    if (perf != null && perf.optInt("chunk_builder_threads", -1) != chunkThreads) {
+                        perf.put("chunk_builder_threads", chunkThreads);
+                        writeString(sodiumCfg, sodiumRoot.toString(2));
+                    }
+                } catch (Throwable ignored) {}
             }
 
             File sxCfg = new File(cfgDir, "sodium-extra-options.json");
