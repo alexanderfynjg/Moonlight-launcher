@@ -207,6 +207,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private ProgressBar bootProgressBar;
     private int bootProgressPct = 10;
     private int bootTickCount = 0;
+    private long bootLogFileSeenLen = 0L;
     private long bootStartMs = 0L;
     // Freshness anchor for the 120s watchdog: a live log line means boot is still making progress.
     private volatile long lastLogAtMs = 0L;
@@ -784,6 +785,45 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         try { LauncherLog.append(this, "BOOTDBG", msg + " | " + bootGateSnapshot()); } catch (Throwable ignored) {}
     }
 
+    /** Reads only the newly grown tail of the game's log file and dismisses the boot
+     *  overlay when a real load signal appears there — independent of the live log feed. */
+    private void pollGameLogForLoadSignal() {
+        if (spec == null || spec.gameDir == null || firstGameFrameRendered) return;
+        java.io.File logFile = new java.io.File(spec.gameDir, "latest_minevex.log");
+        if (!logFile.isFile()) logFile = new java.io.File(new java.io.File(spec.gameDir, "logs"), "latest.log");
+        if (!logFile.isFile()) return;
+        long len = logFile.length();
+        // First poll: anchor at the current end so the PREVIOUS launch's log tail
+        // (full of old atlas lines) can never trigger an instant false dismissal.
+        if (bootLogFileSeenLen == 0L) { bootLogFileSeenLen = len; return; }
+        if (len <= bootLogFileSeenLen) { bootLogFileSeenLen = len; return; }
+        long from = Math.max(bootLogFileSeenLen, len - 8192L);
+        bootLogFileSeenLen = len;
+        String tail;
+        java.io.RandomAccessFile raf = null;
+        try {
+            raf = new java.io.RandomAccessFile(logFile, "r");
+            raf.seek(from);
+            byte[] buf = new byte[(int) (len - from)];
+            raf.readFully(buf);
+            tail = new String(buf, "UTF-8").toLowerCase(java.util.Locale.US);
+        } catch (Throwable t) {
+            return;
+        } finally {
+            if (raf != null) try { raf.close(); } catch (Throwable ignored) {}
+        }
+        boolean loaded = (tail.contains("created:") && tail.contains("atlas"))
+            || tail.contains("sound engine started")
+            || tail.contains("connecting to ")
+            || tail.contains("joined the game")
+            || tail.contains("logged in with entity id");
+        if (loaded) {
+            bootDebug("trigger=file-poll len=" + len);
+            if (!fatalFrameGuard || milestoneInitCompleted) dismissBootOverlay();
+            else bootDebug("file-poll BLOCKED by gate");
+        }
+    }
+
     void tickBootTimer() {
         // The timer must survive a manual overlay hide: a stalled boot still needs to be
         // detected even when the player chose to look at the game surface instead.
@@ -796,6 +836,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
         // Never interrupt loading with a modal "Game Boot Stalled" popup — just keep showing
         // live elapsed clock and engine progress until the first frame renders.
+
+        // Primary dismissal backup: poll the game's own log file for load signals.
+        // The live log feed can miss lines; the file always has them. This is what makes
+        // the loading screen actually disappear once the game has loaded.
+        try { pollGameLogForLoadSignal(); } catch (Throwable ignored) {}
+        if (firstGameFrameRendered) return;
 
         // Last-resort safety: if the load-signal lines were ever lost from the log feed,
         // never leave the overlay stuck over a running game forever (slow devices load

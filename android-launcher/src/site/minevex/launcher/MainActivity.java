@@ -7784,10 +7784,10 @@ public final class MainActivity extends Activity {
         File profileDir = store.getProfileDir(active);
         File latestLog = new File(profileDir, "latest_minevex.log");
         if (latestLog.exists()) {
-            gameLog = readFileTail(latestLog, 6000);
+            gameLog = readFileTail(latestLog, 16000);
         } else {
             File mcLog = new File(new File(profileDir, "logs"), "latest.log");
-            if (mcLog.exists()) gameLog = readFileTail(mcLog, 6000);
+            if (mcLog.exists()) gameLog = readFileTail(mcLog, 16000);
         }
         String crashTxt = readFileTail(new File(getFilesDir(), "last_crash.txt"), 3000);
         String launcherLog = readFileTail(LauncherLog.file(this), 6000);
