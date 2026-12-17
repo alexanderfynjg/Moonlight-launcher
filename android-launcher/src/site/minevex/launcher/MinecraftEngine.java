@@ -519,7 +519,9 @@ public final class MinecraftEngine {
             content = upsertOption(content, "mipmapLevels", isUltraLow ? "0" : "2");
             content = upsertOption(content, "renderClouds", "\"false\"");
             content = upsertOption(content, "entityDistanceScaling", entityDist);
-            content = upsertOption(content, "guiScale", "0");
+            // guiScale is intentionally NOT forced here: it is the player's own
+            // Video Settings choice. The installer compensates it for render
+            // scale at launch (compensateGuiScaleForRenderScale).
             content = upsertOption(content, "enableVsync", "false");
             content = upsertOption(content, "maxFps", "260");
             writeEntityCrammingConfigs(profileDir, isUltraLow);

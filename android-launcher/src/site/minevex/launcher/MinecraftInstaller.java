@@ -2301,7 +2301,7 @@ public final class MinecraftInstaller {
         } catch (Throwable ignored) {}
 
         // Ensure mobile-safe, hardware-adaptive max-FPS options.txt & Sodium configs (VSync OFF / Unlimited FPS).
-        ensureMobileSafeOptions(profileDir, store.getHardwareInfo());
+        ensureMobileSafeOptions(ctx, profileDir, store.getHardwareInfo(), store.getRenderScalePct());
         // Keep client-mod mouse scaling neutral (100%) so GameActivity scales 1..600% live across
         // 3D gameplay, menus, hardware mice, and touch without inverting or requiring a restart.
         applyMouseSpeedToHudConfig(profileDir, 100);
@@ -2440,7 +2440,7 @@ public final class MinecraftInstaller {
     }
 
     /** Seeds hardware-adaptive max-FPS options.txt + Sodium, Sodium Extra, and ImmediatelyFast configs automatically. */
-    private static void ensureMobileSafeOptions(File profileDir, LauncherStore.HardwareInfo hw) {
+    private static void ensureMobileSafeOptions(Context ctx, File profileDir, LauncherStore.HardwareInfo hw, int renderScalePct) {
         try {
             long totalRamMb = hw != null ? hw.totalRamMb : 4096L;
             int cpuCores = hw != null ? hw.cpuCores : Math.max(2, Runtime.getRuntime().availableProcessors());
@@ -2717,6 +2717,8 @@ public final class MinecraftInstaller {
             if (applyPresetV5) {
                 writeString(optMarker, "ok");
             }
+            // Render-scale GUI compensation last, after every other options write.
+            compensateGuiScaleForRenderScale(ctx, profileDir, renderScalePct);
             // Diagnostic log of effective options.txt VSync / maxFps / inactivityFpsLimit
             try {
                 String finalOpt = readFileString(optFile);
@@ -2725,6 +2727,80 @@ public final class MinecraftInstaller {
                 String optInact = readOptionValue(finalOpt, "inactivityFpsLimit", "unset");
                 net.kdt.pojavlaunch.utils.JREUtils.trace("[FPS_DIAG] options.txt enableVsync=" + optVsync + " maxFps=" + optMaxFps + " inactivityFpsLimit=" + optInact);
             } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+    }
+
+    /** Minecraft's auto GUI-scale ceiling for a window size (320x240 minimum GUI area). */
+    private static int mcMaxGuiScale(int w, int h) {
+        int i = 1;
+        while (i < 16 && w / (i + 1) >= 320 && h / (i + 1) >= 240) i++;
+        return i;
+    }
+
+    /**
+     * Keeps the GUI from shrinking when the render scale lowers the internal
+     * resolution. The game sees the scaled (small) window, so its auto GUI
+     * scale drops levels and the GUI/HUD literally gets smaller on screen —
+     * users expect the picture to only get blurrier. Compensation: raise the
+     * guiScale option by the number of levels lost between the full-size and
+     * scaled window ceilings, capped at the scaled ceiling (Minecraft clamps
+     * anything above it anyway, so this can never overshoot into a broken
+     * layout). The player's own choice is tracked in a sidecar marker
+     * (.minevex_gui_scale_comp = "base applied"): if the current value differs
+     * from what we last wrote, the player changed it in Video Settings and we
+     * adopt that as the new base. At 100% render scale the base is written
+     * back untouched. Any failure is a silent no-op.
+     */
+    private static void compensateGuiScaleForRenderScale(Context ctx, File profileDir, int renderScalePct) {
+        try {
+            if (ctx == null || profileDir == null) return;
+            File optFile = new File(profileDir, "options.txt");
+            if (!optFile.isFile()) return;
+            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            int fullW = dm.widthPixels;
+            int fullH = dm.heightPixels;
+            if (fullW <= 0 || fullH <= 0) return;
+            float scale = Math.max(0.40f, Math.min(1.0f, renderScalePct / 100f));
+            int scaledW = Math.max(480, Math.round(fullW * scale));
+            int scaledH = Math.max(270, Math.round(fullH * scale));
+            int maxFull = mcMaxGuiScale(fullW, fullH);
+            int maxScaled = mcMaxGuiScale(scaledW, scaledH);
+            int lost = Math.max(0, maxFull - maxScaled);
+
+            String content = readFileString(optFile);
+            int cur = 0;
+            try { cur = Integer.parseInt(readOptionValue(content, "guiScale", "0").trim()); }
+            catch (Throwable ignored) { cur = 0; }
+
+            File marker = new File(profileDir, ".minevex_gui_scale_comp");
+            int base = -1;
+            int appliedPrev = -1;
+            try {
+                if (marker.isFile()) {
+                    String[] parts = readFileString(marker).trim().split("\\s+");
+                    if (parts.length == 2) {
+                        base = Integer.parseInt(parts[0]);
+                        appliedPrev = Integer.parseInt(parts[1]);
+                    }
+                }
+            } catch (Throwable ignored) { base = -1; appliedPrev = -1; }
+            if (base < 0 || cur != appliedPrev) {
+                // First run, or the player changed GUI scale in-game: adopt it.
+                base = cur;
+            }
+
+            int target;
+            if (scale >= 0.999f || lost == 0) {
+                target = base;
+            } else {
+                int baseEff = (base == 0 ? maxFull : base);
+                target = Math.min(baseEff + lost, maxScaled);
+                if (target < 1) target = 1;
+            }
+            if (target != cur) {
+                writeString(optFile, upsertOption(content, "guiScale", Integer.toString(target)));
+            }
+            writeString(marker, base + " " + target);
         } catch (Throwable ignored) {}
     }
 
