@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.187";
+    public static final String APP_VERSION = "2.2.188";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -903,17 +903,24 @@ public final class LauncherStore {
         else heap = 3072;
         if (hw != null && hw.maxSafeHeapMb > 0) heap = Math.min(heap, hw.maxSafeHeapMb);
         int scale;
+        // Deeper low tiers than before: very weak phones (<=3.5GB, entry Mali)
+        // were still asked to draw at 60-70% and stayed laggy. Resolution is
+        // the biggest FPS lever on phones, so the floor now reaches 40% with
+        // a matching short-side cap below.
         if (ram >= 12000L && !mali) scale = 100;
         else if (ram >= 8000L && !mali) scale = 85;
-        else if (ram >= 8000L) scale = 70;
-        else if (mali) scale = 60;
+        else if (ram >= 8000L) scale = 65;
+        else if (ram <= 3500L) scale = 40;
+        else if (mali && ram <= 4800L) scale = 45;
+        else if (ram <= 4800L) scale = 55;
+        else if (mali) scale = 55;
         else scale = 70;
         int shortSide = 1080;
         try {
             android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
             shortSide = Math.max(480, Math.min(dm.widthPixels, dm.heightPixels));
         } catch (Throwable ignored) {}
-        int capShort = ram >= 8000L ? 1080 : 900;
+        int capShort = ram >= 8000L ? 1080 : (ram <= 3500L ? 720 : 900);
         if (shortSide > capShort) {
             int capped = Math.round(capShort * 100f / shortSide);
             if (capped < scale) scale = capped;
