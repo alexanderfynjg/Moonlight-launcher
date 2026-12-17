@@ -4,7 +4,7 @@
   <p>Cross-platform Minecraft Java Edition launcher for Windows and Android, paired with open-source Fabric core mods.</p>
 
   <p>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.106-beta"><img src="https://img.shields.io/badge/Windows-v1.0.106--beta-8B5CF6?style=flat-square" alt="Windows v1.0.106-beta" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.105-beta"><img src="https://img.shields.io/badge/Windows-v1.0.105--beta-8B5CF6?style=flat-square" alt="Windows v1.0.105-beta" /></a>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.185-beta"><img src="https://img.shields.io/badge/Android-v2.2.185--beta-22C55E?style=flat-square" alt="Android v2.2.185-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.106-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 8.73 MB | `1de106b66d6dd1e12a477d17120107bce39005c97b359d19b81978914f9ece65` |
-| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.185-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 56.03 MB | `5071db05c7395f6af29917a51992a062bfe14a5a60180e641aab0998562feca2` |
+| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.105-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 0 MB | `` |
+| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.185-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 56.03 MB | `9e4072b17ee725923e41844863d943bc395ee4fc0422f74b9c7df8f4b29267c1` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 

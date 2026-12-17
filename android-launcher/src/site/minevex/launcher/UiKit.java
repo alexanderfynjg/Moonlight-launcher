@@ -3713,72 +3713,96 @@ public final class UiKit {
                 c.drawCircle(ox + 12 * u, oy + 10.5f * u, 1.3f * u, paint);
                 c.drawCircle(ox + 16 * u, oy + 10.5f * u, 1.3f * u, paint);
                 paint.setStyle(Paint.Style.STROKE);
-            } else if ("sort_rel".equals(iconName)) {
-                // Own glyph family: four-point spark (relevance).
+            } else if ("target".equals(iconName)) {
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 8 * u, paint);
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 4.2f * u, paint);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 1.6f * u, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else if ("clock".equals(iconName)) {
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 8.4f * u, paint);
                 path.reset();
-                path.moveTo(ox + 12 * u, oy + 3 * u);
-                path.quadTo(ox + 13 * u, oy + 10 * u, ox + 21 * u, oy + 12 * u);
-                path.quadTo(ox + 13 * u, oy + 14 * u, ox + 12 * u, oy + 21 * u);
-                path.quadTo(ox + 11 * u, oy + 14 * u, ox + 3 * u, oy + 12 * u);
-                path.quadTo(ox + 11 * u, oy + 10 * u, ox + 12 * u, oy + 3 * u);
+                path.moveTo(ox + 12 * u, oy + 7 * u);
+                path.lineTo(ox + 12 * u, oy + 12 * u);
+                path.lineTo(ox + 15.5f * u, oy + 14 * u);
+                c.drawPath(path, paint);
+            } else if ("sort_spark".equals(iconName)) {
+                // Minevex relevance glyph: four-point spark star with a core dot
+                // (own design, matches the PC SortGlyph family - not a target).
+                path.reset();
+                path.moveTo(ox + 12 * u, oy + 3.5f * u);
+                path.lineTo(ox + 13.9f * u, oy + 10.1f * u);
+                path.lineTo(ox + 20.5f * u, oy + 12 * u);
+                path.lineTo(ox + 13.9f * u, oy + 13.9f * u);
+                path.lineTo(ox + 12 * u, oy + 20.5f * u);
+                path.lineTo(ox + 10.1f * u, oy + 13.9f * u);
+                path.lineTo(ox + 3.5f * u, oy + 12 * u);
+                path.lineTo(ox + 10.1f * u, oy + 10.1f * u);
+                path.close();
                 c.drawPath(path, paint);
                 paint.setStyle(Paint.Style.FILL);
-                c.drawCircle(ox + 12 * u, oy + 12 * u, 1.3f * u, paint);
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 1.25f * u, paint);
                 paint.setStyle(Paint.Style.STROKE);
-            } else if ("sort_dl".equals(iconName)) {
-                // Own glyph family: stem arrow into stacked chevrons (downloads).
-                c.drawLine(ox + 12 * u, oy + 3.5f * u, ox + 12 * u, oy + 10.5f * u, paint);
+            } else if ("sort_stack".equals(iconName)) {
+                // Downloads glyph: falling arrow into two stacked chevrons
+                // (own design - not the stock tray-download icon).
                 path.reset();
+                path.moveTo(ox + 12 * u, oy + 3.5f * u);
+                path.lineTo(ox + 12 * u, oy + 10.5f * u);
                 path.moveTo(ox + 8.8f * u, oy + 7.6f * u);
                 path.lineTo(ox + 12 * u, oy + 10.8f * u);
                 path.lineTo(ox + 15.2f * u, oy + 7.6f * u);
-                c.drawPath(path, paint);
-                path.reset();
                 path.moveTo(ox + 7 * u, oy + 13.5f * u);
-                path.lineTo(ox + 12 * u, oy + 17 * u);
+                path.lineTo(ox + 12 * u, oy + 16.9f * u);
                 path.lineTo(ox + 17 * u, oy + 13.5f * u);
                 path.moveTo(ox + 7 * u, oy + 18 * u);
-                path.lineTo(ox + 12 * u, oy + 21 * u);
+                path.lineTo(ox + 12 * u, oy + 21.1f * u);
                 path.lineTo(ox + 17 * u, oy + 18 * u);
                 c.drawPath(path, paint);
-            } else if ("sort_new".equals(iconName)) {
-                // Own glyph family: hourglass (newest).
+            } else if ("sort_hour".equals(iconName)) {
+                // Newest glyph: hourglass (own design - not a clock face).
                 c.drawLine(ox + 6.5f * u, oy + 3.5f * u, ox + 17.5f * u, oy + 3.5f * u, paint);
                 c.drawLine(ox + 6.5f * u, oy + 20.5f * u, ox + 17.5f * u, oy + 20.5f * u, paint);
                 path.reset();
                 path.moveTo(ox + 8 * u, oy + 3.5f * u);
-                path.cubicTo(ox + 8 * u, oy + 8.5f * u, ox + 12 * u, oy + 9.1f * u, ox + 12 * u, oy + 12 * u);
-                path.cubicTo(ox + 12 * u, oy + 14.9f * u, ox + 8 * u, oy + 15.5f * u, ox + 8 * u, oy + 20.5f * u);
+                path.cubicTo(ox + 9.8f * u, oy + 6.5f * u, ox + 14.2f * u, oy + 6.8f * u,
+                        ox + 14.2f * u, oy + 10.5f * u);
+                path.cubicTo(ox + 14.2f * u, oy + 13.2f * u, ox + 9.8f * u, oy + 13.5f * u,
+                        ox + 8 * u, oy + 20.5f * u);
                 c.drawPath(path, paint);
                 path.reset();
                 path.moveTo(ox + 16 * u, oy + 3.5f * u);
-                path.cubicTo(ox + 16 * u, oy + 8.5f * u, ox + 12 * u, oy + 9.1f * u, ox + 12 * u, oy + 12 * u);
-                path.cubicTo(ox + 12 * u, oy + 14.9f * u, ox + 16 * u, oy + 15.5f * u, ox + 16 * u, oy + 20.5f * u);
+                path.cubicTo(ox + 14.2f * u, oy + 6.5f * u, ox + 9.8f * u, oy + 6.8f * u,
+                        ox + 9.8f * u, oy + 10.5f * u);
+                path.cubicTo(ox + 9.8f * u, oy + 13.2f * u, ox + 14.2f * u, oy + 13.5f * u,
+                        ox + 16 * u, oy + 20.5f * u);
                 c.drawPath(path, paint);
-            } else if ("sort_az".equals(iconName)) {
-                // Own glyph family: A over Z with a sort arrow (name).
+            } else if ("az".equals(iconName) || "sort_name".equals(iconName)) {
+                // A over Z: sort-by-name mark.
                 path.reset();
-                path.moveTo(ox + 4.5f * u, oy + 9.5f * u);
-                path.lineTo(ox + 7.5f * u, oy + 3.5f * u);
-                path.lineTo(ox + 10.5f * u, oy + 9.5f * u);
-                path.moveTo(ox + 5.6f * u, oy + 7.2f * u);
-                path.lineTo(ox + 9.4f * u, oy + 7.2f * u);
+                path.moveTo(ox + 5 * u, oy + 10 * u);
+                path.lineTo(ox + 8 * u, oy + 3.5f * u);
+                path.lineTo(ox + 11 * u, oy + 10 * u);
+                path.moveTo(ox + 6.2f * u, oy + 7.4f * u);
+                path.lineTo(ox + 9.8f * u, oy + 7.4f * u);
                 c.drawPath(path, paint);
                 path.reset();
-                path.moveTo(ox + 4.5f * u, oy + 15f * u);
-                path.lineTo(ox + 10.5f * u, oy + 15f * u);
-                path.lineTo(ox + 4.5f * u, oy + 20.5f * u);
-                path.lineTo(ox + 10.5f * u, oy + 20.5f * u);
+                path.moveTo(ox + 5 * u, oy + 14 * u);
+                path.lineTo(ox + 11 * u, oy + 14 * u);
+                path.lineTo(ox + 5 * u, oy + 20.5f * u);
+                path.lineTo(ox + 11 * u, oy + 20.5f * u);
                 c.drawPath(path, paint);
-                c.drawLine(ox + 19 * u, oy + 4.5f * u, ox + 19 * u, oy + 17.5f * u, paint);
+                c.drawLine(ox + 15.5f * u, oy + 4 * u, ox + 15.5f * u, oy + 19 * u, paint);
                 path.reset();
-                path.moveTo(ox + 16.6f * u, oy + 15.2f * u);
-                path.lineTo(ox + 19 * u, oy + 17.8f * u);
-                path.lineTo(ox + 21.4f * u, oy + 15.2f * u);
+                path.moveTo(ox + 13 * u, oy + 16.5f * u);
+                path.lineTo(ox + 15.5f * u, oy + 19.5f * u);
+                path.lineTo(ox + 18 * u, oy + 16.5f * u);
                 c.drawPath(path, paint);
             } else if ("modrinth".equals(iconName) || "curseforge".equals(iconName)) {
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor("modrinth".equals(iconName) ? 0xFF1BD96A : 0xFFF16436);
+                // Respect the caller's tint (the Mods dropdowns pass plain gray
+                // on purpose); callers that pass the brand color keep it colored.
+                paint.setColor(strokeColor);
                 c.save();
                 c.translate(ox, oy);
                 float brandScale = s / 24f;
