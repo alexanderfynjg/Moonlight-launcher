@@ -6952,10 +6952,11 @@ public final class MainActivity extends Activity {
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        // PC parity: bare rounded icon with no bordered tile behind it.
         FrameLayout iconFrame = new FrameLayout(this);
-        iconFrame.setBackground(UiKit.rounded(this, UiKit.BG_BASE, UiKit.BORDER, UiKit.RADIUS_PANEL_DP));
+        iconFrame.setBackground(UiKit.rounded(this, 0x00000000, 0, UiKit.RADIUS_PANEL_DP));
         iconFrame.setClipToOutline(true);
-        LinearLayout.LayoutParams ifLp = new LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36));
+        LinearLayout.LayoutParams ifLp = new LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 38));
         ifLp.rightMargin = UiKit.dp(this, 8);
         if (icon != null) {
             ImageView iv = new ImageView(this);
@@ -6982,7 +6983,7 @@ public final class MainActivity extends Activity {
         LinearLayout sizeBadge = new LinearLayout(this);
         sizeBadge.setOrientation(LinearLayout.HORIZONTAL);
         sizeBadge.setGravity(Gravity.CENTER_VERTICAL);
-        sizeBadge.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 6));
+        sizeBadge.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, 0, 6));
         sizeBadge.setPadding(UiKit.dp(this, 5), UiKit.dp(this, 2), UiKit.dp(this, 6), UiKit.dp(this, 2));
         UiKit.VectorIconView szIc = new UiKit.VectorIconView(this, "download", UiKit.MUTED);
         LinearLayout.LayoutParams szIcLp = new LinearLayout.LayoutParams(UiKit.dp(this, 9), UiKit.dp(this, 9));
@@ -7021,7 +7022,8 @@ public final class MainActivity extends Activity {
         if (showStatus) {
             View statusBadge;
             if (enabled) {
-                statusBadge = makeCheckBadge("Enabled", 0xFF4ADE80, 0x2622C55E, 0x6622C55E);
+                // PC parity: transparent fill, solid green outline pill.
+                statusBadge = makeCheckBadge("Enabled", 0xFF4ADE80, 0x00000000, 0xFF22C55E);
             } else {
                 statusBadge = makeText("Disabled", 9.5f, UiKit.MUTED, true);
                 statusBadge.setBackground(UiKit.rounded(this, UiKit.BG_ELEVATED, UiKit.BORDER, UiKit.RADIUS_CHIP_DP));

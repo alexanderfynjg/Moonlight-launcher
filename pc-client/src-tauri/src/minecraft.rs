@@ -1477,9 +1477,13 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
     // Keep CPU render-ahead at 1 on low-core/PvP setups for input latency; 2 on larger CPUs.
     let render_ahead = if low_overhead { 1 } else { 2 };
 
-    // 1. ImmediatelyFast: safe HUD/font/buffer batching compatible with Intel HD & AMD iGPUs
+    // 1. ImmediatelyFast: safe HUD/font/buffer batching compatible with Intel HD & AMD iGPUs.
+    // Create-only: this file is user-owned after first creation. Rewriting it on
+    // every launch silently reset players' in-game settings (reported bug).
+    let if_path = cfg_dir.join("immediatelyfast.json");
+    if !if_path.exists() {
     let _ = fs::write(
-        cfg_dir.join("immediatelyfast.json"),
+        &if_path,
         r#"{
   "font_atlas_resizing": true,
   "map_atlas_generation": true,
@@ -1489,8 +1493,10 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
   "experimental_sign_text_buffering": false
 }"#,
     );
+    }
 
-    // 2. Sodium Core: bounded chunk threads for low-core CPUs + safe GPU staging for Intel/AMD iGPUs
+    // 2. Sodium Core: bounded chunk threads for low-core CPUs + safe GPU staging for Intel/AMD iGPUs.
+    // Existing files are the player's: only repair a missing/invalid thread count.
     let sodium_json = format!(
         r#"{{
   "quality": {{
@@ -1519,9 +1525,38 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
 }}"#,
         chunk_threads, render_ahead
     );
-    let _ = fs::write(cfg_dir.join("sodium-options.json"), sodium_json);
+    let sodium_path = cfg_dir.join("sodium-options.json");
+    if !sodium_path.exists() {
+        let _ = fs::write(&sodium_path, sodium_json);
+    } else if let Ok(raw) = fs::read_to_string(&sodium_path) {
+        // Preserve the player's in-game Sodium settings. Only repair the thread
+        // count when it is missing/invalid/out of sane range (1..=8); forcing the
+        // computed default over a valid user choice was the settings-reset bug.
+        if let Ok(mut root) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if !root.is_object() {
+                let _ = fs::write(&sodium_path, sodium_json);
+            } else {
+            let cur = root.pointer("/performance/chunk_builder_threads").and_then(|v| v.as_i64());
+            let needs_fix = !matches!(cur, Some(1..=8));
+            let unparseable_shape = root.get("performance").map(|p| !p.is_object()).unwrap_or(true);
+            if needs_fix || unparseable_shape {
+                if root.get("performance").map(|p| !p.is_object()).unwrap_or(true) {
+                    root["performance"] = serde_json::json!({});
+                }
+                root["performance"]["chunk_builder_threads"] = serde_json::json!(chunk_threads);
+                if let Ok(out) = serde_json::to_string_pretty(&root) {
+                    let _ = fs::write(&sodium_path, out);
+                }
+            }
+            }
+        } else {
+            // Unparseable existing file: regenerate the tuned template (repair).
+            let _ = fs::write(&sodium_path, sodium_json);
+        }
+    }
 
     // 3. Sodium Extra: disable heavy per-tick texture atlas uploads & fog/weather on low-end / iGPU
+    // Create-only for the same user-settings reason as above.
     let anim = if low_overhead { "false" } else { "true" };
     let particles = if low_overhead { "false" } else { "true" };
     let sx_json = format!(
@@ -1534,7 +1569,10 @@ pub fn apply_hardware_fps_configs(profile: &ProfileRecord, preset_id: &str) {
 }}"#,
         anim, anim, anim, anim, anim, particles
     );
-    let _ = fs::write(cfg_dir.join("sodium-extra-options.json"), sx_json);
+    let sx_path = cfg_dir.join("sodium-extra-options.json");
+    if !sx_path.exists() {
+        let _ = fs::write(&sx_path, sx_json);
+    }
 
     // 4. BadOptimizations: remove legacy incomplete 4-line stub so BadOptimizations 3.x
     //    generates its full valid config (fixes "Config option ignore_mod_incompatibilities not found").

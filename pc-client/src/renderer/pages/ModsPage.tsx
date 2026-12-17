@@ -494,7 +494,7 @@ export default function ModsPage({
         await loadInstalled()
         if (targetKind === 'mod') await runAutoCompatCheck(true)
         notify('success', `${label} Uploaded`, okCount === 1
-          ? `${addedNames[0]} was added to ${activeProfile.name}.`
+          ? `${addedNames[0]} was added to ${activeProfile.name}.${targetKind === 'mod' ? ' It loads in game on your next Minecraft launch.' : ''}`
           : `${okCount} ${label.toLowerCase()}s added to ${activeProfile.name}.${failures.length ? ` ${failures.length} failed.` : ''}`)
       }
       if (failures.length > 0) {
@@ -547,7 +547,7 @@ export default function ModsPage({
           )
           return
         }
-        notify('success', `Installed ${title}`, res.installed.length ? `Added ${res.installed.length} file(s).` : 'Already installed.')
+        notify('success', `Installed ${title}`, res.installed.length ? `Added ${res.installed.length} file(s). It loads in game on your next Minecraft launch.` : 'Already installed.')
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Incompatible version or download error.'
@@ -581,11 +581,12 @@ export default function ModsPage({
     { id: 'modrinth', label: 'Modrinth', icon: <img src={modrinthIcon} alt="Modrinth" className="h-4 w-4" /> },
     { id: 'curseforge', label: 'CurseForge', icon: <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" /> },
   ]
+  // Plain gray glyphs only (no colors), matching the mobile dropdown icon set.
   const sortOptions = [
-    { id: 'relevance', label: 'Most relevant', icon: <SortGlyph kind="relevance" className="text-[#A78BFA]" /> },
-    { id: 'downloads', label: 'Most downloaded', icon: <SortGlyph kind="downloads" className="text-emerald-300" /> },
-    { id: 'newest', label: 'Newest first', icon: <SortGlyph kind="newest" className="text-sky-300" /> },
-    { id: 'name', label: 'Name A-Z', icon: <SortGlyph kind="name" className="text-amber-300" /> },
+    { id: 'relevance', label: 'Most relevant', icon: <SortGlyph kind="relevance" className="text-[#A1A1AA]" /> },
+    { id: 'downloads', label: 'Most downloaded', icon: <SortGlyph kind="downloads" className="text-[#A1A1AA]" /> },
+    { id: 'newest', label: 'Newest first', icon: <SortGlyph kind="newest" className="text-[#A1A1AA]" /> },
+    { id: 'name', label: 'Name A-Z', icon: <SortGlyph kind="name" className="text-[#A1A1AA]" /> },
   ]
 
   return (
@@ -631,7 +632,7 @@ export default function ModsPage({
           <GlassDropdown
             label="Sort by"
             valueLabel={sortLabel}
-            icon={<SortGlyph kind={sort} size={15} className="text-[#A78BFA]" />}
+            icon={<SortGlyph kind={sort} size={15} className="text-[#A1A1AA]" />}
             options={sortOptions}
             onPick={id => setSort(id as ModSort)}
           />
@@ -1118,7 +1119,7 @@ export default function ModsPage({
           <GlassDropdown
             label="Sort by"
             valueLabel={sortLabel}
-            icon={<SortGlyph kind={sort} size={15} className="text-[#A78BFA]" />}
+            icon={<SortGlyph kind={sort} size={15} className="text-[#A1A1AA]" />}
             options={sortOptions}
             onPick={id => setSort(id as ModSort)}
           />
@@ -1126,6 +1127,9 @@ export default function ModsPage({
             {source === 'curseforge'
               ? 'CurseForge modpacks install via Import Hub. Required dependencies are downloaded with the mod.'
               : 'Required dependencies download with the mod and are verified by SHA-1.'}
+          </p>
+          <p className="text-[11px] leading-relaxed text-[#8E8E96]">
+            Mods load when Minecraft starts, so a newly installed mod appears in game after your next launch (the Installed list here updates immediately).
           </p>
           <p className="text-[10.5px] leading-relaxed text-[#71717A]">
             Mod data and files come from Modrinth and CurseForge. Minevex is not affiliated with or endorsed by them.

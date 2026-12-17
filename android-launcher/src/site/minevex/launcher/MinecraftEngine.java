@@ -541,13 +541,21 @@ public final class MinecraftEngine {
         }
     }
 
-    /** Writes aggressive EntityCulling, MoreCulling, and Sodium configs to stop entity cramming & mob-farm lag. */
+    /**
+     * Seeds EntityCulling/MoreCulling configs ONLY when they do not exist yet.
+     * These files are user-owned after first creation: rewriting them on every
+     * launch/preset-apply silently reset players' in-game config changes
+     * (reported bug: EntityCulling settings reverting to defaults). The
+     * installer's one-time preset writer uses its own template versions;
+     * whichever writer creates the file first wins, later launches keep it.
+     */
     public static void writeEntityCrammingConfigs(File profileDir, boolean ultraLow) {
         try {
             File cfgDir = new File(profileDir, "config");
             if (!cfgDir.exists()) cfgDir.mkdirs();
 
             File ecFile = new File(cfgDir, "entityculling.json");
+            if (!ecFile.exists()) {
             String ecJson = "{\n"
                     + "  \"configVersion\": 6,\n"
                     + "  \"renderNametagsThroughWalls\": false,\n"
@@ -567,8 +575,10 @@ public final class MinecraftEngine {
             FileOutputStream ecOut = new FileOutputStream(ecFile);
             ecOut.write(ecJson.getBytes(StandardCharsets.UTF_8));
             ecOut.close();
+            }
 
             File mcFile = new File(cfgDir, "moreculling.toml");
+            if (!mcFile.exists()) {
             String mcToml = "enableSodiumMenu = true\n"
                     + "cloudCulling = true\n"
                     + "signTextCulling = true\n"
@@ -590,6 +600,7 @@ public final class MinecraftEngine {
             FileOutputStream mcOut = new FileOutputStream(mcFile);
             mcOut.write(mcToml.getBytes(StandardCharsets.UTF_8));
             mcOut.close();
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -1173,6 +1184,9 @@ public final class MinecraftEngine {
             dest.delete();
             throw new Exception("Hash verification failed for " + fileName + " (corrupt download). Nothing was kept.");
         }
+        // Verified new build supersedes older jars of the same mod (see
+        // MinecraftInstaller.retireSupersededModJars). No-op for packs.
+        MinecraftInstaller.retireSupersededModJars(destDir, dest);
         installed.add(fileName);
         if (needLoader) {
             JSONArray deps = chosen.optJSONArray("dependencies");

@@ -423,10 +423,28 @@ public final class JREUtils {
         if (!dnsList.contains("8.8.8.8")) dnsList.add("8.8.8.8");
 
         StringBuilder sb = new StringBuilder();
-        sb.append("options timeout:1 attempts:2\n");
-        int max = Math.min(dnsList.size(), 3);
-        for (int i = 0; i < max; i++) {
-            sb.append("nameserver ").append(dnsList.get(i)).append('\n');
+        // CRITICAL: this file is the JVM's ONLY DNS source in-game
+        // (-Dext.net.resolvPath). The previous "timeout:1 attempts:2" gave each
+        // lookup 1s before failing - on PH mobile data that regularly times out
+        // the SRV/A resolution Minecraft needs for EVERY server, showing
+        // "connection error" on all servers while other launchers (system DNS)
+        // worked. Use sane resolver values instead (5s x 3 attempts).
+        sb.append("options timeout:5 attempts:3\n");
+        // Always include at least one public fallback within the first 3
+        // nameservers (the resolver ignores entries past MAXNS=3): carrier
+        // DNS first, then Cloudflare/Google. If the carrier returns 3 servers
+        // of its own, the public fallbacks must still fit.
+        java.util.List<String> ordered = new ArrayList<String>();
+        if (!dnsList.isEmpty()) ordered.add(dnsList.get(0));
+        for (String fb : new String[] { "1.1.1.1", "8.8.8.8" }) {
+            if (!ordered.contains(fb)) ordered.add(fb);
+        }
+        for (String dns : dnsList) {
+            if (ordered.size() >= 3) break;
+            if (!ordered.contains(dns)) ordered.add(dns);
+        }
+        for (String dns : ordered) {
+            sb.append("nameserver ").append(dns).append('\n');
         }
         FileOutputStream fos = null;
         try {
@@ -987,7 +1005,7 @@ public final class JREUtils {
         argv.add("-Djava.net.preferIPv6Addresses=false");
         argv.add("-Dsun.net.inetaddr.ttl=60");
         argv.add("-Dsun.net.inetaddr.negative.ttl=5");
-        argv.add("-Dio.netty.resolver.dns.queryTimeoutMillis=1800");
+        argv.add("-Dio.netty.resolver.dns.queryTimeoutMillis=5000");
         argv.add("-Dlog4j2.formatMsgNoLookups=true");
         argv.add("-Dnet.minecraft.clientmodname=MinevexClient");
         argv.add("-Dfml.earlyprogresswindow=false");

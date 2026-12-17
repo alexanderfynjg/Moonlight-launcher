@@ -308,6 +308,12 @@ pub fn upload_content(
         }
     }
 
+    // Importing a newer build of an already-installed mod supersedes the old jar.
+    if kind == "mod" {
+        let mut notes = Vec::new();
+        retire_superseded_mod_jars(&dir, &name, None, &mut notes);
+    }
+
     Ok(name)
 }
 
@@ -562,6 +568,12 @@ async fn install_curseforge_file(
         return Err(format!("Hash verification failed for '{}' (corrupt download).", filename));
     }
     fs::write(&dest, &bytes).map_err(|e| format!("Cannot write {}: {}", filename, e))?;
+    // Verified new build supersedes older jars of the same mod (fabric id match,
+    // with the filename's first token as a conservative fallback hint).
+    if kind == "mod" {
+        let hint = filename.split('-').next().unwrap_or("").to_string();
+        retire_superseded_mod_jars(&dest_dir, &filename, Some(&hint), skipped);
+    }
     installed.push(filename);
     // Required dependencies (relationType 3) ride along like Modrinth deps.
     if kind == "mod" {
@@ -898,6 +910,65 @@ async fn modrinth_game_versions(http: &reqwest::Client, mc_version: &str) -> Vec
     out
 }
 
+/// Declared Fabric mod id of a jar (None for non-Fabric jars / unreadable files).
+fn fabric_mod_id(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let f = fs::File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(f).ok()?;
+    let mut entry = zip.by_name("fabric.mod.json").ok()?;
+    if entry.size() > 256 * 1024 { return None; }
+    let mut buf = Vec::new();
+    entry.by_ref().take(256 * 1024).read_to_end(&mut buf).ok()?;
+    let v: Value = serde_json::from_slice(&buf).ok()?;
+    v.get("id")?.as_str().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty())
+}
+
+/// True when a jar filename clearly belongs to `slug` (slug tokens prefix the
+/// filename tokens and the next token looks like a loader/version marker).
+/// Conservative fallback for jars without fabric.mod.json (Forge/NeoForge).
+fn filename_matches_slug_prefix(lower_name: &str, slug: &str) -> bool {
+    let clean = lower_name.strip_suffix(".disabled").unwrap_or(lower_name);
+    let Some(stem) = clean.strip_suffix(".jar") else { return false };
+    let tokens: Vec<&str> = stem.split(|c: char| c == '-' || c == '.' || c == '+').filter(|t| !t.is_empty()).collect();
+    let slug_lower = slug.to_ascii_lowercase();
+    let slug_tokens: Vec<&str> = slug_lower.split('-').filter(|t| !t.is_empty()).collect();
+    if slug_tokens.is_empty() || slug_tokens.len() >= tokens.len() { return false; }
+    if !slug_tokens.iter().zip(tokens.iter()).all(|(s, f)| s == f) { return false; }
+    let next = tokens[slug_tokens.len()];
+    next.eq_ignore_ascii_case("fabric") || next.eq_ignore_ascii_case("forge")
+        || next.eq_ignore_ascii_case("neoforge") || next.eq_ignore_ascii_case("quilt")
+        || next.starts_with("mc")
+        || next.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false)
+}
+
+/// After a verified install, delete other jars of the same mod so updating a
+/// mod never leaves the old version enabled next to the new one (duplicate-mod
+/// conflicts). Identity is the declared fabric.mod.json id when available;
+/// the slug-prefix fallback only applies to jars without one. The just-written
+/// file itself is never removed, and failures are reported, never silent.
+fn retire_superseded_mod_jars(dir: &Path, keep_filename: &str, slug_hint: Option<&str>, notes: &mut Vec<String>) {
+    let keep_id = fabric_mod_id(&dir.join(keep_filename));
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        if !e.path().is_file() { continue; }
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.eq_ignore_ascii_case(keep_filename) { continue; }
+        let lower = name.to_ascii_lowercase();
+        let clean = lower.strip_suffix(".disabled").unwrap_or(&lower);
+        if !clean.ends_with(".jar") { continue; }
+        let same = match (&keep_id, fabric_mod_id(&e.path())) {
+            (Some(a), Some(b)) => a.as_str() == b.as_str(),
+            _ => slug_hint.map(|s| filename_matches_slug_prefix(&lower, s)).unwrap_or(false),
+        };
+        if same {
+            match fs::remove_file(e.path()) {
+                Ok(_) => notes.push(format!("Removed outdated version '{}' (superseded by '{}').", name, keep_filename)),
+                Err(err) => notes.push(format!("Could not remove outdated '{}': {}", name, err)),
+            }
+        }
+    }
+}
+
 pub async fn install_modrinth(profile: &ProfileRecord, slug: &str, kind: &str) -> Result<(Vec<String>, Vec<String>), String> {
     if let Some(cf_id) = slug.strip_prefix("cf:") {
         let mod_id: u64 = cf_id.trim().parse().map_err(|_| format!("Invalid CurseForge id '{}'", slug))?;
@@ -1161,6 +1232,8 @@ pub async fn install_modrinth(profile: &ProfileRecord, slug: &str, kind: &str) -
             Ok(_) => {
                 installed.push(filename.to_string());
                 if !*is_root { mark_dep_verified(&mut required_deps, project, filename); }
+                // Verified new build supersedes older jars of the same mod.
+                retire_superseded_mod_jars(&dir, filename, Some(project), &mut skipped);
             }
             Err(e) => {
                 let msg = format!("Failed to write '{}': {}", filename, e);

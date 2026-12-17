@@ -305,6 +305,9 @@ public final class MinecraftInstaller {
         File dest = new File(modsDir, fileName);
         if (dest.exists() && dest.length() > 0 && isValidZipJar(dest)) {
             if (expectedSha1.length() == 0 || SafetyGuard.verifyFileHash(dest, "SHA-1", expectedSha1)) {
+                // Same build already present: still retire other versions of this
+                // mod so stale jars cannot linger as duplicates.
+                retireSupersededModJars(modsDir, dest);
                 return false;
             }
             dest.delete(); // repair corrupt/stale file
@@ -320,8 +323,44 @@ public final class MinecraftInstaller {
             copyFile(tmp, dest);
             tmp.delete();
         }
+        // Update hygiene: a verified new build supersedes every other jar of the
+        // same Fabric mod id. Without this, updating a mod left the old version
+        // enabled next to the new one (duplicate-mod conflicts/crashes).
+        retireSupersededModJars(modsDir, dest);
         if (installedNames != null) installedNames.add(fileName);
         return true;
+    }
+
+    /**
+     * Deletes every other jar in modsDir whose fabric.mod.json "id" matches the
+     * just-installed jar (older versions of the same mod, enabled or disabled,
+     * plus quarantined .incompatible/.duplicate/.missingdep copies). Identity is
+     * the declared mod id, never filename guessing, so unrelated mods are safe.
+     * No-op for non-Fabric files (no fabric.mod.json id).
+     */
+    public static void retireSupersededModJars(File modsDir, File newJar) {
+        try {
+            if (modsDir == null || newJar == null || !newJar.isFile()) return;
+            JSONObject nm = readFabricModJson(newJar);
+            if (nm == null) return;
+            String nid = nm.optString("id", "").trim().toLowerCase(Locale.US);
+            if (nid.length() == 0) return;
+            File[] files = modsDir.listFiles();
+            if (files == null) return;
+            for (int i = 0; i < files.length; i++) {
+                File f = files[i];
+                if (!f.isFile() || f.getName().equals(newJar.getName())) continue;
+                String low = f.getName().toLowerCase(Locale.US);
+                boolean jarLike = low.endsWith(".jar") || low.endsWith(".disabled")
+                        || low.endsWith(".incompatible") || low.endsWith(".duplicate")
+                        || low.endsWith(".missingdep") || low.endsWith(".corrupt");
+                if (!jarLike) continue;
+                JSONObject om = readFabricModJson(f);
+                if (om == null) continue;
+                String oid = om.optString("id", "").trim().toLowerCase(Locale.US);
+                if (nid.equals(oid)) f.delete();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static boolean isValidZipJar(File jar) {
@@ -2440,9 +2479,13 @@ public final class MinecraftInstaller {
                 writeString(optMarker, "ok");
             } else {
                 String content = readFileString(optFile);
+                // Only fullscreen is forced every launch (mobile windowed play is a
+                // launcher requirement). Graphics mode is NOT forced here anymore:
+                // doing so reset the player's in-game choice (Fabulous -> Fast)
+                // on every launch. The one-time preset below still seeds Fast
+                // graphics for new/upgraded profiles.
                 String patched = content
-                    .replace("fullscreen:true", "fullscreen:false")
-                    .replace("graphicsMode:2", "graphicsMode:0");
+                    .replace("fullscreen:true", "fullscreen:false");
                 // Unlimited FPS is a hard launcher rule (VSync OFF + maxFps 260 on EVERY launch):
                 // a one-time preset let options.txt drift back to enableVsync:true on 120Hz
                 // devices, which capped presentation at 60 (measuredFps=60 vsync=true in logs)
@@ -2590,14 +2633,20 @@ public final class MinecraftInstaller {
                     + "  }\n"
                     + "}\n");
             } else {
-                // Existing config: surgically cap meshing threads (preset writes no longer
-                // happen once markers exist, so older 3-thread configs would otherwise stick).
+                // Existing config is the player's: never force the device-default
+                // thread count over their in-game choice (reported bug: setting
+                // Sodium threads to 3 in-game reverted to 1/2 on next launch).
+                // Only clamp values above the mobile safety ceiling of 2, where
+                // extra meshing threads starve the render thread while moving.
                 try {
                     org.json.JSONObject sodiumRoot = new org.json.JSONObject(readFileString(sodiumCfg));
                     org.json.JSONObject perf = sodiumRoot.optJSONObject("performance");
-                    if (perf != null && perf.optInt("chunk_builder_threads", -1) != chunkThreads) {
-                        perf.put("chunk_builder_threads", chunkThreads);
-                        writeString(sodiumCfg, sodiumRoot.toString(2));
+                    if (perf != null) {
+                        int cur = perf.optInt("chunk_builder_threads", -1);
+                        if (cur > 2) {
+                            perf.put("chunk_builder_threads", 2);
+                            writeString(sodiumCfg, sodiumRoot.toString(2));
+                        }
                     }
                 } catch (Throwable ignored) {}
             }
