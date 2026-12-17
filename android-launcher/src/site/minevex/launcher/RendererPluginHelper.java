@@ -118,7 +118,7 @@ public final class RendererPluginHelper {
                 String glName = null;
                 String eglName = null;
                 if (rendererMeta != null && rendererMeta.length() > 0) {
-                    // FCL/Zalith plugin spec: "DisplayName:glLib.so:eglLib.so"
+                    // FCL/Minevex plugin spec: "DisplayName:glLib.so:eglLib.so"
                     String[] parts = rendererMeta.split(":");
                     if (parts.length >= 2 && parts[1].trim().toLowerCase(Locale.US).contains("mobileglues")
                             && parts[1].trim().endsWith(".so")) {

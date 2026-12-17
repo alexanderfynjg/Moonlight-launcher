@@ -326,7 +326,7 @@ public final class ControlEditor {
     // Multi-touch pointer tracking: unlimited simultaneous fingers + zero stuck keys
     private final SparseArray<Def> activePointerDefs = new SparseArray<Def>();
     private final SparseArray<DpadView> activeDpadPointers = new SparseArray<DpadView>();
-    // Zalith/Pojav-style swipeable gesture tracking: finger stays in swipe mode across gaps until ACTION_UP
+    // Minevex/Minevex-style swipeable gesture tracking: finger stays in swipe mode across gaps until ACTION_UP
     private final SparseBooleanArray swipeActivePointers = new SparseBooleanArray();
     private final SparseArray<Def> lastSwipeToggleDef = new SparseArray<Def>();
     private final Map<String, Integer> heldRefCounts = new HashMap<String, Integer>();
@@ -1696,7 +1696,7 @@ public final class ControlEditor {
         if (!validTarget) {
             // Finger slid into the gap between buttons (or off a swipeable button):
             // release the previous key so nothing sticks, while KEEPING swipeActivePointers active
-            // so sliding onto the next swipeable button immediately triggers it (Zalith/Pojav behavior).
+            // so sliding onto the next swipeable button immediately triggers it (Minevex/Minevex behavior).
             if (current != null) {
                 activePointerDefs.remove(pointerId);
                 releaseControlForPointer(pointerId, current);

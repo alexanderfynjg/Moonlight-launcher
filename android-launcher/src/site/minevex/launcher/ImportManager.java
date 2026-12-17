@@ -591,7 +591,7 @@ public final class ImportManager {
     private static final int MAX_IMPORTED_CONTROLS = 120;
     private static final int MAX_CONTROLS_JSON_BYTES = 8 * 1024 * 1024; // 8 MB safety cap
 
-    /** Imports touch controls (.json) from Minevex, PojavLauncher, MojoLauncher, or Zalith Launcher (v1 & v2). */
+    /** Imports touch controls (.json) from Minevex, Minevex Launcher, MojoLauncher, or Minevex (v1 & v2). */
     public static ControlsImportResult importControlsJson(Context ctx, Uri uri) throws Exception {
         String raw = readUriString(ctx, uri);
         if (raw == null) throw new Exception("Selected JSON file is empty.");
@@ -619,7 +619,7 @@ public final class ImportManager {
 
         JSONArray outDefs = new JSONArray();
         String source = "Minevex";
-        boolean isPojavDynamicLayout = false;
+        boolean isExternalDynamicLayout = false;
 
         if (trimmed.startsWith("[")) {
             JSONArray arr = new JSONArray(trimmed);
@@ -631,14 +631,14 @@ public final class ImportManager {
         } else {
             JSONObject root = new JSONObject(trimmed);
             if (root.has("mControlDataList") || root.has("mJoystickDataList") || root.has("mDrawerDataList")) {
-                source = "Pojav / Mojo / Zalith (v1)";
-                isPojavDynamicLayout = true;
-                convertPojavMojoZalithV1(root, outDefs, screenW, screenH, density);
+                source = "Minevex / Mojo / Minevex (v1)";
+                isExternalDynamicLayout = true;
+                convertExternalV1Controls(root, outDefs, screenW, screenH, density);
             } else if (root.has("layers") && root.optJSONArray("layers") != null) {
-                source = "Zalith Launcher 2 (ZL2)";
-                convertZalithV2Layers(root, outDefs, screenW, screenH, density);
+                source = "Minevex";
+                convertExternalV2Layers(root, outDefs, screenW, screenH, density);
             } else if (root.has("styles") || root.has("viewData") || root.has("buttonList")) {
-                source = "Zalith / External Controls (v2)";
+                source = "Minevex / External Controls (v2)";
                 convertExternalButtonList(root, outDefs, screenW, screenH, density);
             } else if (root.has("profiles") && root.optJSONArray("profiles") != null) {
                 source = "Minevex Control Profiles";
@@ -665,7 +665,7 @@ public final class ImportManager {
                     }
                 }
             } else {
-                throw new Exception("Unrecognized controls JSON format. Supported: Minevex, PojavLauncher, MojoLauncher, and Zalith Launcher (v1 & v2).");
+                throw new Exception("Unrecognized controls JSON format. Supported: Minevex, Minevex Launcher, MojoLauncher, and Minevex (v1 & v2).");
             }
         }
 
@@ -673,7 +673,7 @@ public final class ImportManager {
             throw new Exception("No touch buttons were found inside this JSON file.");
         }
         dedupeControlIds(outDefs);
-        if (isPojavDynamicLayout) {
+        if (isExternalDynamicLayout) {
             clampImportedControlsToScreen(outDefs, screenW, screenH, density);
         } else {
             fitImportedControlsToScreen(outDefs, screenW, screenH, density);
@@ -775,12 +775,12 @@ public final class ImportManager {
         return d;
     }
 
-    /** Converts PojavLauncher, MojoLauncher, and Zalith Launcher v1 JSON (mControlDataList + mDrawerDataList + mJoystickDataList). */
-    private static void convertPojavMojoZalithV1(JSONObject root, JSONArray out, float screenW, float screenH, float density) throws Exception {
+    /** Converts Minevex Launcher, MojoLauncher, and Minevex v1 JSON (mControlDataList + mDrawerDataList + mJoystickDataList). */
+    private static void convertExternalV1Controls(JSONObject root, JSONArray out, float screenW, float screenH, float density) throws Exception {
         double scaledAt = root.optDouble("scaledAt", 100.0);
-        // In PojavLauncher / Zalith, button widths/heights in JSON are ALREADY saved at `scaledAt`%.
+        // In Minevex Launcher / Minevex, button widths/heights in JSON are ALREADY saved at `scaledAt`%.
         // Dividing by scaledAt shrank layouts saved at scaledAt=133% down to 75% on 360dp phones!
-        // Match upstream Pojav/Zalith 1:1: scale only gently by phone height ratio relative to 360dp baseline,
+        // Match upstream Minevex/Minevex 1:1: scale only gently by phone height ratio relative to 360dp baseline,
         // and pass preferred_scale = sourceScaledAt * heightRatio so `(px(N) / scaledAt * ${preferred_scale})` stays exact.
         float sourceScaledAt = (scaledAt >= 25.0 && scaledAt <= 300.0) ? (float) scaledAt : 100.0f;
         float heightRatio = Math.max(0.85f, Math.min(1.18f, (screenH / Math.max(1f, density)) / 360.0f));
@@ -792,12 +792,12 @@ public final class ImportManager {
             for (int i = 0; i < list.length() && out.length() < MAX_IMPORTED_CONTROLS; i++) {
                 JSONObject b = list.optJSONObject(i);
                 if (b == null) continue;
-                // Preserve opacity == 0.0 buttons: pro Crystal PvP / Pojav layouts intentionally play with invisible muscle-memory buttons.
-                out.put(convertPojavButtonObj(b, "ext_btn_" + i, screenW, screenH, density, scaleFactor, preferredScalePct, -1f, -1f));
+                // Preserve opacity == 0.0 buttons: pro Crystal PvP / Minevex layouts intentionally play with invisible muscle-memory buttons.
+                out.put(convertExternalButtonObj(b, "ext_btn_" + i, screenW, screenH, density, scaleFactor, preferredScalePct, -1f, -1f));
             }
         }
 
-        // Full support for Pojav / Mojo / Zalith v1 drawers (mDrawerDataList) so drawer buttons are never lost!
+        // Full support for Minevex / Mojo / Minevex v1 drawers (mDrawerDataList) so drawer buttons are never lost!
         JSONArray drawers = root.optJSONArray("mDrawerDataList");
         if (drawers != null) {
             for (int i = 0; i < drawers.length() && out.length() < MAX_IMPORTED_CONTROLS; i++) {
@@ -830,7 +830,7 @@ public final class ImportManager {
                         else if ("UP".equals(orient)) fy = basePxY - stepY;
                         else if ("DOWN".equals(orient)) fy = basePxY + stepY;
                         else fx = basePxX + stepX;
-                        out.put(convertPojavButtonObj(sb, "ext_drw_" + i + "_" + k, screenW, screenH, density, scaleFactor, preferredScalePct, fx, fy));
+                        out.put(convertExternalButtonObj(sb, "ext_drw_" + i + "_" + k, screenW, screenH, density, scaleFactor, preferredScalePct, fx, fy));
                     }
                 }
             }
@@ -862,7 +862,7 @@ public final class ImportManager {
         }
     }
 
-    private static JSONObject convertPojavButtonObj(JSONObject b, String id, float screenW, float screenH,
+    private static JSONObject convertExternalButtonObj(JSONObject b, String id, float screenW, float screenH,
                                                     float density, float scaleFactor, float preferredScalePct,
                                                     float fallbackPxX, float fallbackPxY) throws Exception {
         JSONObject d = makeBaseDef(id, sanitizeControlName(b.optString("name", "BTN"), "BTN"), "button");
@@ -871,7 +871,7 @@ public final class ImportManager {
         int slot = 0;
         if (kc != null) {
             for (int k = 0; k < kc.length() && slot < 4; k++) {
-                int code = mapPojavKeycode(kc.optInt(k, 0));
+                int code = mapMinevexKeycode(kc.optInt(k, 0));
                 if (code >= 0) mapped[slot++] = code;
             }
         }
@@ -913,8 +913,8 @@ public final class ImportManager {
         return d;
     }
 
-    /** Converts Zalith Launcher 2 (ZL2) layer-based JSON layouts (layers[].normalButtons, styles[], clickEvents[]). */
-    private static void convertZalithV2Layers(JSONObject root, JSONArray out, float screenW, float screenH, float density) throws Exception {
+    /** Converts Minevex layer-based JSON layouts (layers[].normalButtons, styles[], clickEvents[]). */
+    private static void convertExternalV2Layers(JSONObject root, JSONArray out, float screenW, float screenH, float density) throws Exception {
         // Index optional styles by id for visual fidelity
         java.util.HashMap<String, JSONObject> styleMap = new java.util.HashMap<String, JSONObject>();
         JSONArray styles = root.optJSONArray("styles");
@@ -922,7 +922,7 @@ public final class ImportManager {
             for (int i = 0; i < styles.length(); i++) {
                 JSONObject st = styles.optJSONObject(i);
                 if (st != null) {
-                    // Real ZL2 styles are keyed by uuid; older exports use id.
+                    // Real Minevex styles are keyed by uuid; older exports use id.
                     String sid = st.optString("uuid", st.optString("id", ""));
                     if (sid.length() > 0) styleMap.put(sid, st);
                     String alt = st.optString("id", "");
@@ -951,14 +951,14 @@ public final class ImportManager {
                     String label = extractLocalizedText(b.opt("text"), b.optString("name", "BTN"));
                     JSONObject d = makeBaseDef("zl2_btn_" + (btnIdx++), sanitizeControlName(label, "BTN"), "button");
 
-                    // Position: Zalith 2 stores position.{x,y} in 0..10000 (basis points), 0..100 (%), or 0..1
+                    // Position: Minevex 2 stores position.{x,y} in 0..10000 (basis points), 0..100 (%), or 0..1
                     JSONObject pos = b.optJSONObject("position");
                     double rawX = pos != null ? pos.optDouble("x", 5000.0) : b.optDouble("x", 0.5);
                     double rawY = pos != null ? pos.optDouble("y", 5000.0) : b.optDouble("y", 0.5);
                     float xRatio = normalizeRatio(rawX);
                     float yRatio = normalizeRatio(rawY);
 
-                    // Size: Zalith 2 stores size.{widthPercentage, heightPercentage} (0..10000 or 0..100) or widthDp/heightDp
+                    // Size: Minevex 2 stores size.{widthPercentage, heightPercentage} (0..10000 or 0..100) or widthDp/heightDp
                     int wDp = 48;
                     int hDp = 48;
                     JSONObject sz = b.optJSONObject("buttonSize");
@@ -1000,7 +1000,7 @@ public final class ImportManager {
                             JSONObject ev = clickEvents.optJSONObject(ei);
                             int code;
                             if (ev != null) {
-                                code = mapZalithEventToKeycode(ev);
+                                code = mapMinevexEventToKeycode(ev);
                             } else {
                                 String s = clickEvents.optString(ei, "");
                                 code = s.length() > 0 ? mapMinecraftKeyString(s) : -1;
@@ -1011,7 +1011,7 @@ public final class ImportManager {
                     JSONArray kc = b.optJSONArray("keycodes");
                     if (slot == 0 && kc != null) {
                         for (int k = 0; k < kc.length() && slot < 4; k++) {
-                            int code = mapPojavKeycode(kc.optInt(k, 0));
+                            int code = mapMinevexKeycode(kc.optInt(k, 0));
                             if (code >= 0) mapped[slot++] = code;
                         }
                     }
@@ -1027,7 +1027,7 @@ public final class ImportManager {
                     d.put("inGame", layerInGame && !"IN_MENU".equals(vis));
                     d.put("inMenu", layerInMenu && !"IN_GAME".equals(vis));
 
-                    // Apply Zalith 2 style if present (real ZL2: buttonStyle uuid / nested object)
+                    // Apply Minevex 2 style if present (real Minevex: buttonStyle uuid / nested object)
                     String styleRef = b.optString("buttonStyle", "");
                     if (styleRef.length() == 0) styleRef = b.optString("styleId", "");
                     JSONObject st = styleMap.get(styleRef);
@@ -1054,7 +1054,7 @@ public final class ImportManager {
                 }
             }
 
-            // Also import Zalith 2 joysticks if present in the layer (real ZL2 key: joystickButtons)
+            // Also import Minevex 2 joysticks if present in the layer (real Minevex key: joystickButtons)
             JSONArray joys = layer.optJSONArray("joystickButtons");
             if (joys == null) joys = layer.optJSONArray("joysticks");
             if (joys != null) {
@@ -1086,7 +1086,7 @@ public final class ImportManager {
      * Device-independent final pass: layouts made on a tablet (or a very different aspect ratio)
      * are uniformly shrunk to fit the current screen. Relative positions and spacing are kept,
     /**
-     * Softly clamps individual Pojav/Zalith dynamic controls inside the screen bounds without
+     * Softly clamps individual Minevex/Minevex dynamic controls inside the screen bounds without
      * uniformly shrinking or pulling right-edge/bottom-edge anchored buttons inward.
      */
     private static void clampImportedControlsToScreen(JSONArray defs, float screenW, float screenH, float density) {
@@ -1183,7 +1183,7 @@ public final class ImportManager {
         return fallback;
     }
 
-    private static int mapZalithEventToKeycode(JSONObject ev) {
+    private static int mapMinevexEventToKeycode(JSONObject ev) {
         String type = ev.optString("type", "").toLowerCase();
         String key = ev.optString("key", ev.optString("keyCode", "")).trim();
         if (type.contains("keyboard") && key.length() == 0) return ControlEditor.SPECIAL_KEY_KEYBOARD;
@@ -1191,14 +1191,14 @@ public final class ImportManager {
             int mapped = mapMinecraftKeyString(key);
             if (mapped >= 0) return mapped;
             try {
-                return mapPojavKeycode(Integer.parseInt(key));
+                return mapMinevexKeycode(Integer.parseInt(key));
             } catch (NumberFormatException ignored) {}
         }
-        if (ev.has("keycode")) return mapPojavKeycode(ev.optInt("keycode", 0));
+        if (ev.has("keycode")) return mapMinevexKeycode(ev.optInt("keycode", 0));
         return -1;
     }
 
-    /** Maps Minecraft / Zalith Launcher 2 key strings (e.g. "key.keyboard.w", "key.mouse.left") to GLFW keycodes. */
+    /** Maps Minecraft / Minevex key strings (e.g. "key.keyboard.w", "key.mouse.left") to GLFW keycodes. */
     static int mapMinecraftKeyString(String raw) {
         if (raw == null) return -1;
         String k = raw.trim().toLowerCase();
@@ -1327,7 +1327,7 @@ public final class ImportManager {
                 int slot = 0;
                 for (int k = 0; k < keys.length() && slot < 4; k++) {
                     Object item = keys.opt(k);
-                    int mapped = (item instanceof String) ? mapMinecraftKeyString((String) item) : mapPojavKeycode(keys.optInt(k, 0));
+                    int mapped = (item instanceof String) ? mapMinecraftKeyString((String) item) : mapMinevexKeycode(keys.optInt(k, 0));
                     if (mapped >= 0) d.put("key" + (++slot), mapped);
                 }
             }
@@ -1354,9 +1354,9 @@ public final class ImportManager {
         return d;
     }
 
-    /** Maps PojavLauncher / MojoLauncher / Zalith v1 ControlData special & GLFW keycodes cleanly. */
-    private static int mapPojavKeycode(int code) {
-        if (code == 0) return -1; // Pojav GLFW_KEY_UNKNOWN (unbound slot — NEVER map to Left Mouse!)
+    /** Maps Minevex Launcher / MojoLauncher / Minevex v1 ControlData special & GLFW keycodes cleanly. */
+    private static int mapMinevexKeycode(int code) {
+        if (code == 0) return -1; // Minevex GLFW_KEY_UNKNOWN (unbound slot — NEVER map to Left Mouse!)
         if (code == -1) return ControlEditor.SPECIAL_KEY_KEYBOARD; // SPECIALBTN_KEYBOARD
         if (code == -3) return 0; // SPECIALBTN_MOUSEPRI (Left Mouse)
         if (code == -4) return 1; // SPECIALBTN_MOUSESEC (Right Mouse)
@@ -1366,7 +1366,7 @@ public final class ImportManager {
         return code;
     }
 
-    /** Evaluates Pojav / Mojo / Zalith dynamicX/dynamicY expressions (supports $dp, dp(), min/max/abs, screen_width, etc.). */
+    /** Evaluates Minevex / Mojo / Minevex dynamicX/dynamicY expressions (supports $dp, dp(), min/max/abs, screen_width, etc.). */
     private static float evalDynamicPos(String expr, float fallbackPx, float screenW, float screenH,
                                         float btnW, float btnH, float density, float preferredScale) {
         if (expr == null || expr.trim().length() == 0) return fallbackPx;
@@ -1443,7 +1443,7 @@ public final class ImportManager {
             if (pos[0] < s.length() && s.charAt(pos[0]) == ')') pos[0]++;
             return x;
         }
-        // Support Pojav/Zalith math helpers: dp(x), px(x), abs(x), min(a,b), max(a,b)
+        // Support Minevex/Minevex math helpers: dp(x), px(x), abs(x), min(a,b), max(a,b)
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
             int fStart = pos[0];
             while (pos[0] < s.length() && Character.isLetterOrDigit(s.charAt(pos[0]))) pos[0]++;
@@ -1462,7 +1462,7 @@ public final class ImportManager {
                 }
                 skipWs(s, pos);
                 if (pos[0] < s.length() && s.charAt(pos[0]) == ')') pos[0]++;
-                // In PojavLauncher's ControlData evaluator, BOTH dp(x) and px(x) convert dp -> pixels (Tools.dpToPx(x) = x * density)!
+                // In Minevex Launcher's ControlData evaluator, BOTH dp(x) and px(x) convert dp -> pixels (Tools.dpToPx(x) = x * density)!
                 if ("dp".equals(fn)) return a * density;
                 if ("px".equals(fn)) return a * density;
                 if ("abs".equals(fn)) return Math.abs(a);

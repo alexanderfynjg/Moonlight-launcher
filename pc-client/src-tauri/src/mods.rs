@@ -386,6 +386,78 @@ fn cf_class_id(project_type: &str) -> u32 {
     }
 }
 
+/// Best available profile image for a CurseForge mod object: full-size logo,
+/// then its thumbnail, then the first screenshot. None only when the mod
+/// genuinely has no imagery.
+fn cf_icon_url(v: &Value) -> Option<String> {
+    if let Some(s) = v["logo"]["url"].as_str().or_else(|| v["logo"]["thumbnailUrl"].as_str()) {
+        if !s.trim().is_empty() { return Some(s.to_string()); }
+    }
+    if let Some(shot) = v["screenshots"].as_array().and_then(|a| a.first()) {
+        if let Some(s) = shot["url"].as_str().or_else(|| shot["thumbnailUrl"].as_str()) {
+            if !s.trim().is_empty() { return Some(s.to_string()); }
+        }
+    }
+    None
+}
+
+/// Real CurseForge profile data saved next to the installed file so Installed
+/// cards show the mod's actual title/icon/categories instead of the raw
+/// filename. Keyed by (clean) file name in `.minevex-cf-meta.json`.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct CfInstalledMeta {
+    mod_id: u64,
+    title: String,
+    icon_url: Option<String>,
+    categories: Vec<String>,
+}
+
+fn cf_meta_path(dir: &Path) -> PathBuf {
+    dir.join(".minevex-cf-meta.json")
+}
+
+fn load_cf_meta(dir: &Path) -> std::collections::HashMap<String, CfInstalledMeta> {
+    fs::read_to_string(cf_meta_path(dir)).ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_cf_meta(dir: &Path, map: &std::collections::HashMap<String, CfInstalledMeta>) {
+    if let Ok(out) = serde_json::to_string_pretty(map) {
+        let _ = fs::write(cf_meta_path(dir), out);
+    }
+}
+
+/// Fetch a mod's real CurseForge profile (name/logo/categories) via the proxy.
+/// Best-effort by design: returns None on any failure so installs never fail
+/// just because the metadata lookup did.
+async fn fetch_cf_installed_meta(http: &reqwest::Client, mod_id: u64) -> Option<CfInstalledMeta> {
+    let url = format!("{}/mods/{}", CF_PROXY, mod_id);
+    let resp = http.get(&url).send().await.ok()?;
+    if !resp.status().is_success() { return None; }
+    let data: Value = resp.json().await.ok()?;
+    let m = &data["data"];
+    if m["id"].as_u64().is_none() { return None; }
+    Some(CfInstalledMeta {
+        mod_id,
+        title: m["name"].as_str().unwrap_or("").trim().to_string(),
+        icon_url: cf_icon_url(m),
+        categories: m["categories"].as_array()
+            .map(|a| a.iter().filter_map(|c| c["name"].as_str().map(|s| s.to_lowercase())).collect())
+            .unwrap_or_default(),
+    })
+}
+
+/// Record (or refresh) the CF profile metadata for one installed file.
+async fn remember_cf_installed_meta(http: &reqwest::Client, dest_dir: &Path, filename: &str, mod_id: u64) {
+    if let Some(meta) = fetch_cf_installed_meta(http, mod_id).await {
+        if meta.title.is_empty() && meta.icon_url.is_none() { return; }
+        let mut map = load_cf_meta(dest_dir);
+        map.insert(filename.to_string(), meta);
+        save_cf_meta(dest_dir, &map);
+    }
+}
+
 fn cf_sort_field(sort: &str) -> (u32, &str) {
     match sort {
         "downloads" => (6, "desc"),
@@ -455,10 +527,9 @@ pub async fn search_curseforge(query: &str, mc_version: &str, loader: &str, proj
                 title: h["name"].as_str().unwrap_or("").into(),
                 description: h["summary"].as_str().unwrap_or("").into(),
                 // Prefer the full-size logo: thumbnailUrl is often null/hotlink-blocked
-                // and renders as a broken image on the cards.
-                icon_url: h["logo"]["url"].as_str()
-                    .or(h["logo"]["thumbnailUrl"].as_str())
-                    .map(|s| s.into()),
+                // and renders as a broken image on the cards. Fall back to the
+                // first screenshot when a mod has no logo at all.
+                icon_url: cf_icon_url(&h),
                 downloads: h["downloadCount"].as_u64().unwrap_or(0),
                 categories: h["categories"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default(),
                 versions,
@@ -551,6 +622,11 @@ async fn install_curseforge_file(
     let dest_dir = content_dir(profile, kind);
     let dest = dest_dir.join(&filename);
     if dest.exists() {
+        // Already present: backfill its real CF profile data if we have none yet,
+        // so the Installed card shows the actual mod instead of the filename.
+        if !load_cf_meta(&dest_dir).contains_key(&filename) {
+            remember_cf_installed_meta(http, &dest_dir, &filename, mod_id).await;
+        }
         skipped.push(filename.clone());
         return Ok(());
     }
@@ -574,6 +650,9 @@ async fn install_curseforge_file(
         let hint = filename.split('-').next().unwrap_or("").to_string();
         retire_superseded_mod_jars(&dest_dir, &filename, Some(&hint), skipped);
     }
+    // Save the mod's real CurseForge profile (title/icon/categories) for the
+    // Installed list. Best-effort: never fails the install.
+    remember_cf_installed_meta(http, &dest_dir, &filename, mod_id).await;
     installed.push(filename);
     // Required dependencies (relationType 3) ride along like Modrinth deps.
     if kind == "mod" {
@@ -686,6 +765,61 @@ pub async fn enrich_installed_from_modrinth(mods: &mut Vec<InstalledMod>) {
 
     for m in mods.iter_mut() {
         if m.kind != "mod" { continue; }
+        let q = modrinth_query_for_file(&m.file_name);
+        let hit = cache.lock().ok().and_then(|g| g.get(&q).cloned().flatten());
+        if let Some(h) = hit {
+            if m.project_id.is_none() { m.project_id = Some(h.project_id); }
+            if m.categories.is_empty() { m.categories = h.categories; }
+            if m.modrinth_title.is_none() { m.modrinth_title = Some(h.title); }
+            if m.icon_url.is_none() { m.icon_url = h.icon_url; }
+        }
+    }
+}
+
+/// Enrich CF-installed mods that predate the saved-profile sidecar (or were
+/// imported manually) with their real CurseForge title/icon/categories.
+/// Strict title match only, session-cached, 5s timeout per lookup, parallel —
+/// an offline or unreachable proxy can never hang the Installed list.
+pub async fn enrich_installed_from_curseforge(mods: &mut Vec<InstalledMod>) {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<ModrinthEnrichHit>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    let mut queries: Vec<String> = Vec::new();
+    for m in mods.iter() {
+        if m.kind != "mod" || m.modrinth_title.is_some() { continue; }
+        let q = modrinth_query_for_file(&m.file_name);
+        if !q.is_empty() && !queries.contains(&q) { queries.push(q); }
+    }
+
+    let mut lookups: Vec<(String, tokio::task::JoinHandle<Option<ModrinthEnrichHit>>)> = Vec::new();
+    for q in queries {
+        let cached = cache.lock().map(|g| g.contains_key(&q)).unwrap_or(false);
+        if cached { continue; }
+        let query = q.clone();
+        lookups.push((q, tokio::spawn(async move {
+            let inner = async {
+                let hits = search_curseforge(&query, "", "", "mod", 0, "").await.ok()?;
+                let want = normalize_key(&query);
+                let hit = hits.iter().find(|h| normalize_key(&h.title) == want)?;
+                Some(ModrinthEnrichHit {
+                    project_id: hit.project_id.clone(),
+                    title: hit.title.clone(),
+                    icon_url: hit.icon_url.clone(),
+                    categories: hit.categories.clone(),
+                })
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(5), inner).await.ok().flatten()
+        })));
+    }
+    for (q, handle) in lookups {
+        let found = handle.await.ok().flatten();
+        if let Ok(mut guard) = cache.lock() { guard.insert(q, found); }
+    }
+
+    for m in mods.iter_mut() {
+        if m.kind != "mod" || m.modrinth_title.is_some() { continue; }
         let q = modrinth_query_for_file(&m.file_name);
         let hit = cache.lock().ok().and_then(|g| g.get(&q).cloned().flatten());
         if let Some(h) = hit {
@@ -1347,6 +1481,9 @@ fn installed_icon_url(path: &Path, kind: &str) -> Option<String> {
 
 pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<InstalledMod> {
     let dir = content_dir(profile, kind);
+    // Saved CurseForge profiles (recorded at install time) keyed by clean file
+    // name, so CF-installed mods show their real title/icon/categories here.
+    let cf_meta = load_cf_meta(&dir);
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     if let Ok(rd) = fs::read_dir(dir) {
@@ -1370,10 +1507,28 @@ pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<Instal
                 .trim_end_matches(".zip")
                 .to_string();
             let dup = !seen.insert(base);
+            // Real CurseForge profile for this exact file, when recorded.
+            let cf = cf_meta.get(clean).or_else(|| cf_meta.get(&fname));
+            let mut project_id: Option<String> = None;
+            let mut categories: Vec<String> = Vec::new();
+            let mut modrinth_title: Option<String> = None;
+            let mut icon_url = installed_icon_url(&e.path(), kind);
+            if let Some(meta) = cf {
+                // Numeric id matches the CF browse hits' projectId, so the
+                // Installed card state resolves correctly in Browse too.
+                project_id = Some(meta.mod_id.to_string());
+                if !meta.title.trim().is_empty() {
+                    modrinth_title = Some(meta.title.clone());
+                }
+                categories = meta.categories.clone();
+                if icon_url.is_none() {
+                    icon_url = meta.icon_url.clone();
+                }
+            }
             out.push(InstalledMod {
                 file_name: fname,
                 name: display_name,
-                project_id: None,
+                project_id,
                 version: None,
                 enabled,
                 size_bytes: size,
@@ -1381,9 +1536,9 @@ pub fn list_installed_content(profile: &ProfileRecord, kind: &str) -> Vec<Instal
                 kind: kind.into(),
                 compatible: !dup,
                 warning: if dup { Some("Possible duplicate mod detected.".into()) } else { None },
-                icon_url: installed_icon_url(&e.path(), kind),
-                categories: Vec::new(),
-                modrinth_title: None,
+                icon_url,
+                categories,
+                modrinth_title,
             });
         }
     }
@@ -1407,6 +1562,13 @@ pub fn remove_content(profile: &ProfileRecord, file_name: &str, kind: &str) -> R
     let dir = content_dir(profile, kind);
     let p = dir.join(file_name);
     if p.exists() { fs::remove_file(p).map_err(|e| e.to_string())?; }
+    // Drop the saved CF profile for this file so a later import of a different
+    // file with the same name cannot inherit a stale title/icon.
+    let clean = file_name.trim_end_matches(".disabled");
+    let mut map = load_cf_meta(&dir);
+    if map.remove(clean).is_some() || map.remove(file_name).is_some() {
+        save_cf_meta(&dir, &map);
+    }
     Ok(())
 }
 

@@ -3800,8 +3800,8 @@ public final class UiKit {
                 c.drawPath(path, paint);
             } else if ("modrinth".equals(iconName) || "curseforge".equals(iconName)) {
                 paint.setStyle(Paint.Style.FILL);
-                // Respect the caller's tint (the Mods dropdowns pass plain gray
-                // on purpose); callers that pass the brand color keep it colored.
+                // Respect the caller's tint (the Mods dropdowns pass the brand
+                // colors: Modrinth green / CurseForge orange).
                 paint.setColor(strokeColor);
                 c.save();
                 c.translate(ox, oy);

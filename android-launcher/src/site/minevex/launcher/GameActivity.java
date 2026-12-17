@@ -1500,7 +1500,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 detectedMaxRefreshRateHz = Math.max(60f, disp.getRefreshRate());
                 return;
             }
-            // Zalith-style: highest refresh mode at the SAME resolution as the
+            // Minevex-style: highest refresh mode at the SAME resolution as the
             // active mode. Picking a different-resolution mode (even slightly
             // smaller) forces a panel mode switch + surface resize on apply,
             // which shows up as hitches while playing.

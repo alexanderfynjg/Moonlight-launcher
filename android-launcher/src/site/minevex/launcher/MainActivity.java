@@ -221,6 +221,7 @@ public final class MainActivity extends Activity {
     private LinearLayout modsPickerPanel;
     private LinearLayout modsSourcePanel;
     private LinearLayout modsSortPanel;
+    private ScrollView modsRailScroll;
     private String modsPickerOpen = "";
 
     // Floating Update Overlay views
@@ -1814,9 +1815,14 @@ public final class MainActivity extends Activity {
         mainCol.addView(listCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // --- Right rail: Download from + Source/Sort dropdowns (like PC) ---
+        // The rail content lives in a ScrollView: opening a dropdown expands it
+        // in place, and on short screens (landscape) the rail can now scroll
+        // instead of cutting the lower rows off.
+        modsRailScroll = new ScrollView(this);
+        modsRailScroll.setBackground(UiKit.glassCardBg(this));
+        modsRailScroll.setVerticalScrollBarEnabled(true);
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setBackground(UiKit.glassCardBg(this));
         rail.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10));
         TextView railTitle = makeText("Download from", 11f, UiKit.TEXT, true);
         rail.addView(railTitle);
@@ -1838,11 +1844,11 @@ public final class MainActivity extends Activity {
         sourceBtn.setGravity(Gravity.CENTER_VERTICAL);
         sourceBtn.setBackground(UiKit.rounded(this, 0x1A0A0A0D, 0x17FFFFFF, 11));
         sourceBtn.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 7), UiKit.dp(this, 8), UiKit.dp(this, 7));
-        // Plain gray brand mark (no color), per design request.
-        modsSourceIcon = new UiKit.VectorIconView(this, "modrinth", UiKit.MUTED);
+        // Brand-colored marks: Modrinth green / CurseForge orange.
+        modsSourceIcon = new UiKit.VectorIconView(this, "modrinth", 0xFF1BD96A);
         sourceBtn.addView(modsSourceIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
         modsSourceBtn = makeText("Modrinth", 9.5f, UiKit.TEXT, true);
-        modsSourceBtn.setSingleLine(true);
+        // Not single-line: long labels wrap to two lines instead of being cut off.
         LinearLayout.LayoutParams ssbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         ssbLp.leftMargin = UiKit.dp(this, 6);
         sourceBtn.addView(modsSourceBtn, ssbLp);
@@ -1879,7 +1885,7 @@ public final class MainActivity extends Activity {
         modsSortIcon = new UiKit.VectorIconView(this, modsSortIconName(), UiKit.MUTED);
         sortBtn.addView(modsSortIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
         modsSortBtn = makeText("Most relevant", 9.5f, UiKit.TEXT, true);
-        modsSortBtn.setSingleLine(true);
+        // Not single-line: "Most downloaded" wraps instead of being cut off.
         LinearLayout.LayoutParams sortLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         sortLblLp.leftMargin = UiKit.dp(this, 6);
         sortBtn.addView(modsSortBtn, sortLblLp);
@@ -1905,9 +1911,11 @@ public final class MainActivity extends Activity {
         TextView railNote = makeText("Duplicates and incompatible files are skipped. Mod data comes from Modrinth and CurseForge; Minevex is not affiliated with them.", 8f, UiKit.DIM, false);
         rail.addView(railNote);
 
+        modsRailScroll.addView(rail, new ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(
-            UiKit.dp(this, 132), ViewGroup.LayoutParams.MATCH_PARENT);
-        bodyRow.addView(rail, railLp);
+            UiKit.dp(this, 140), ViewGroup.LayoutParams.MATCH_PARENT);
+        bodyRow.addView(modsRailScroll, railLp);
         page.addView(bodyRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         return page;
@@ -5242,7 +5250,7 @@ public final class MainActivity extends Activity {
         try {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
-            // Use plain */* so Android SAF file pickers (Xiaomi/Samsung/Pixel) never grey out .json files from Pojav/Zalith/Mojo folders
+            // Use plain */* so Android SAF file pickers (Xiaomi/Samsung/Pixel) never grey out .json files from Minevex/Minevex/Mojo folders
             i.setType("*/*");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(i, REQ_IMPORT_CONTROLS_JSON);
@@ -7407,8 +7415,8 @@ public final class MainActivity extends Activity {
         if (modsSourceBtn != null) modsSourceBtn.setText(cf ? "CurseForge" : "Modrinth");
         if (modsSourceIcon != null) {
             modsSourceIcon.setIcon(cf ? "curseforge" : "modrinth");
-            // Plain gray only - no brand colors in the dropdowns/buttons.
-            modsSourceIcon.setIconColor(UiKit.MUTED);
+            // Brand colors: Modrinth green / CurseForge orange.
+            modsSourceIcon.setIconColor(cf ? 0xFFF16436 : 0xFF1BD96A);
         }
         if (modsSortBtn != null) modsSortBtn.setText(modsSortLabel(modsSort));
         if (modsSortIcon != null) {
@@ -7442,6 +7450,15 @@ public final class MainActivity extends Activity {
         panel.setPadding(pad, pad, pad, pad);
         if ("source".equals(which)) buildSourcePickerRows();
         else buildSortPickerRows();
+        // Bring the opened dropdown into view inside the scrollable rail
+        // (it expands below its button, which can be past the fold).
+        if (modsRailScroll != null) {
+            panel.post(new Runnable() {
+                @Override public void run() {
+                    if (modsRailScroll != null) modsRailScroll.smoothScrollTo(0, panel.getTop());
+                }
+            });
+        }
     }
 
     private void buildSourcePickerRows() {
@@ -7459,11 +7476,12 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowLp.bottomMargin = UiKit.dp(this, 3);
-            // Real brand shapes, plain gray tint (no color), like the PC menu.
-            UiKit.VectorIconView ic = new UiKit.VectorIconView(this, ids[i], UiKit.MUTED);
+            // Real brand shapes in brand colors (Modrinth green / CurseForge orange).
+            int brandColor = "curseforge".equals(ids[i]) ? 0xFFF16436 : 0xFF1BD96A;
+            UiKit.VectorIconView ic = new UiKit.VectorIconView(this, ids[i], brandColor);
             row.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
             TextView lbl = makeText(labels[i], 10f, UiKit.TEXT, true);
-            lbl.setSingleLine(true);
+            // Wraps instead of truncating inside the narrow rail.
             LinearLayout.LayoutParams txLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             txLp.leftMargin = UiKit.dp(this, 8);
             row.addView(lbl, txLp);
@@ -7506,7 +7524,7 @@ public final class MainActivity extends Activity {
             UiKit.VectorIconView ic = new UiKit.VectorIconView(this, icons[i], UiKit.MUTED);
             row.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
             TextView lbl = makeText(modsSortLabel(ids[i]), 10f, UiKit.TEXT, true);
-            lbl.setSingleLine(true);
+            // Wraps instead of truncating ("Most downloaded" in the narrow rail).
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lblLp.leftMargin = UiKit.dp(this, 8);
             row.addView(lbl, lblLp);
@@ -9108,7 +9126,7 @@ public final class MainActivity extends Activity {
             "layers", 0xFF22D3EE, R.drawable.import_bg_schematics, false, false), makeImportCardLp(false));
         row2.addView(buildImportArtCard("mods", "Mods & Modpacks", ".jar · bulk .zip · .mrpack", "MODS",
             "grid", 0xFFC084FC, R.drawable.import_bg_mods, false, true), makeImportCardLp(false));
-        row2.addView(buildImportArtCard("controls", "Touch Controls", "Pojav · Zalith · Minevex .json", "CONTROLS",
+        row2.addView(buildImportArtCard("controls", "Touch Controls", "Minevex · Minevex · Minevex .json", "CONTROLS",
             "joystick", 0xFFA78BFA, R.drawable.import_bg_controls, false, false), makeImportCardLp(true));
         gridWrap.addView(row2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 

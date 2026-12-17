@@ -20,7 +20,7 @@ import java.util.Locale;
  * with "Failed to find a suitable GPU" (no VK_KHR_dynamic_rendering).
  *
  * Primary signal: the real GL_RENDERER string from a throwaway EGL pbuffer
- * context (same approach Pojav-family launchers use). Fallbacks, in order:
+ * context (same approach Minevex launchers use). Fallbacks, in order:
  * the vendor EGL file probe, then the MediaTek board name (MTxxxx boards are
  * Mali/PowerVR parts that do not expose VK_KHR_dynamic_rendering) when the GL
  * probe yielded nothing. Result is cached per process; probing is thread-safe

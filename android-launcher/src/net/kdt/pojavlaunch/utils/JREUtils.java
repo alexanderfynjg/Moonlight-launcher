@@ -631,7 +631,7 @@ public final class JREUtils {
                 + " LIBGL_VSYNC=" + env.get("LIBGL_VSYNC")
                 + " POJAV_VSYNC_IN_ZINK=" + env.get("POJAV_VSYNC_IN_ZINK")
                 + " LIBGL_ES=" + env.get("LIBGL_ES"));
-        // Match upstream PojavLauncher/ZalithLauncher: prepend jvmLibraryPath before LD_LIBRARY_PATH
+        // Match upstream Minevex Launcher/Minevex: prepend jvmLibraryPath before LD_LIBRARY_PATH
         setLdLibraryPath(jvmLibraryPath + ":" + LD_LIBRARY_PATH);
     }
 
@@ -902,7 +902,7 @@ public final class JREUtils {
         File resolv = new File(componentsDir, "resolv.conf");
         refreshAndroidResolvConf(ctx, resolv);
 
-        // Match upstream PojavLauncher / ZalithLauncher JVM args for Minecraft (NO Caciocavallo17 for Minecraft!)
+        // Match upstream Minevex Launcher / Minevex JVM args for Minecraft (NO Caciocavallo17 for Minecraft!)
         List<String> argv = new ArrayList<String>();
         argv.add("java");
         argv.add("-Xms" + Math.min(512, Math.max(256, heapMb / 2)) + "M");

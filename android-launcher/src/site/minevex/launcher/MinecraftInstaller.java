@@ -2158,7 +2158,7 @@ public final class MinecraftInstaller {
                         && !"vulkan_zink".equals(renderer)) {
                     // LTW (GL 3.0) / GL4ES (GL 2.x) cannot compile Iris shader pipelines:
                     // enabling a pack on them crashes/black-screens. MobileGlues is the
-                    // shader-capable translation layer (same approach as Zalith 2).
+                    // shader-capable translation layer (same approach as Minevex 2).
                     LauncherLog.append(ctx, "INSTALL", "Shader pack present: forcing MobileGlues over explicit renderer " + renderer);
                     renderer = "mobileglues";
                 }
@@ -2574,7 +2574,7 @@ public final class MinecraftInstaller {
             }
 
             File sodiumCfg = new File(cfgDir, "sodium-options.json");
-            // Ensure Sodium does not abort on Android with "It appears that you are using PojavLauncher"
+            // Ensure Sodium does not abort on Android with "It appears that you are using Minevex Launcher"
             // (disables only desktop Windows/Nvidia/AMD context_creation workaround mixin; keeps 100% of Sodium's renderer!)
             File sodiumMixinsCfg = new File(cfgDir, "sodium-mixins.properties");
             try {
@@ -2582,7 +2582,7 @@ public final class MinecraftInstaller {
                 if (!existingMixins.contains("mixin.workarounds.context_creation=false")) {
                     String nextMixins = existingMixins.trim().length() > 0
                         ? (existingMixins.trim() + "\nmixin.workarounds.context_creation=false\n")
-                        : "# Minevex Android compatibility: keep full Sodium renderer without desktop PojavLauncher abort\nmixin.workarounds.context_creation=false\n";
+                        : "# Minevex Android compatibility: keep full Sodium renderer without desktop Minevex Launcher abort\nmixin.workarounds.context_creation=false\n";
                     writeString(sodiumMixinsCfg, nextMixins);
                 }
             } catch (Throwable ignored) {}

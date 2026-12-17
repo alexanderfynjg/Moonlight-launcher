@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.186";
+    public static final String APP_VERSION = "2.2.187";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -884,8 +884,8 @@ public final class LauncherStore {
     public void setRenderScalePct(int pct) { prefs.edit().putInt("render_scale_v4", Math.max(40, Math.min(100, pct))).commit(); persistStateToDisk(); }
 
     /**
-     * Best Startup tuning for THIS device, modeled on Zalith Launcher 2:
-     * percentage-based render scale picked by GPU/RAM tier (ZL2's
+     * Best Startup tuning for THIS device, modeled on Minevex:
+     * percentage-based render scale picked by GPU/RAM tier (Minevex's
      * resolutionRatio approach), heap sized from total RAM with low RAM
      * usage first. A short-side pixel cap stops QHD panels on weak GPUs
      * from being asked to draw close to native resolution anyway.

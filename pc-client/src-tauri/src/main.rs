@@ -521,6 +521,9 @@ async fn mods_list_installed(db: State<'_, AppDb>, profile_id: String, kind: Opt
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
     let mut mods = mods::list_installed_content(&p, kind.as_deref().unwrap_or("mod"));
     mods::enrich_installed_from_modrinth(&mut mods).await;
+    // CF-installed mods without saved profile data get their real CF
+    // title/icon/categories here too (strict title match, best-effort).
+    mods::enrich_installed_from_curseforge(&mut mods).await;
     Ok(mods)
 }
 
