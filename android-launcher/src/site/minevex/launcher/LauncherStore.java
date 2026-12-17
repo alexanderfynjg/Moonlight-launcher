@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.182";
+    public static final String APP_VERSION = "2.2.183";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -1017,6 +1017,16 @@ public final class LauncherStore {
     }
     public void setTouchSupportEnabled(boolean v) {
         CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_TOUCH_SUPPORT, v);
+        persistStateToDisk();
+    }
+
+    /** 0 = both, 1 = hotbar taps only, 2 = hit/place gestures only. */
+    public int getTouchGestureMode() {
+        int m = CrossProcessFlags.getInt(ctx, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, 0);
+        return (m >= 0 && m <= 2) ? m : 0;
+    }
+    public void setTouchGestureMode(int mode) {
+        CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, (mode >= 0 && mode <= 2) ? mode : 0);
         persistStateToDisk();
     }
 

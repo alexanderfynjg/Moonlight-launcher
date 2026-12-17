@@ -139,6 +139,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private TextView hideHudBtn;
     private TextView mouseModeBtn;
     private boolean mouseScaleExpanded = false;
+    private boolean touchModeExpanded = false;
 
     // Custom virtual mouse cursor (touchpad mode in menus/inventory)
     private VirtualMouseView virtualMouseView;
@@ -3450,10 +3451,80 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             new SheetActionClickListener(this, new ToggleLogClickListener(this)));
         makeQuickIconTile(gridRow2, "grid", touchModeLabel(), touchGestureMode != 0 || !touchScreenEnabled, true, "Hotbar / Hit & Place gesture mode",
             new View.OnClickListener() {
-                @Override public void onClick(View v) { toggleTouchSupportLive(); }
+                @Override public void onClick(View v) {
+                    if (!touchScreenEnabled) {
+                        toggleTouchSupportLive();
+                        touchModeExpanded = true;
+                    } else {
+                        touchModeExpanded = !touchModeExpanded;
+                    }
+                    refreshGameSettingsSheet();
+                }
             });
         settingsBody.addView(gridRow2, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Touch gesture options (expanded from the Touch tile): Both / Hotbar
+        // only / Hit & Place only / Off. Off is a real option here because the
+        // launcher Settings toggle is out of reach mid-game for mouse players.
+        if (touchModeExpanded) {
+            TextView gestureLbl = UiKit.text(this, "Touch gestures", 9.5f, 0xFFA1A1AA, true);
+            LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            glLp.topMargin = UiKit.dp(this, 10);
+            settingsBody.addView(gestureLbl, glLp);
+
+            LinearLayout segRow = new LinearLayout(this);
+            segRow.setOrientation(LinearLayout.HORIZONTAL);
+            segRow.setBackground(UiKit.rounded(this, 0xFF111114, 0x22FFFFFF, 10));
+            int sgPad = UiKit.dp(this, 3);
+            segRow.setPadding(sgPad, sgPad, sgPad, sgPad);
+            LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            segLp.topMargin = UiKit.dp(this, 6);
+            String[] gestureNames = new String[] { "Both", "Hotbar", "Hit & Place", "Off" };
+            int currentMode = !touchScreenEnabled ? 3 : touchGestureMode;
+            for (int i = 0; i < 4; i++) {
+                final int mode = i;
+                TextView seg = UiKit.text(this, gestureNames[i], 9.5f,
+                        i == currentMode ? 0xFFFFFFFF : 0xFFA1A1AA, true);
+                seg.setGravity(Gravity.CENTER);
+                seg.setSingleLine(true);
+                seg.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6));
+                seg.setBackground(i == currentMode
+                        ? UiKit.rounded(this, 0xFF8B5CF6, 0x38FFFFFF, 8)
+                        : UiKit.rounded(this, 0x00000000, 0x00000000, 8));
+                UiKit.attachSpringTouch(seg);
+                seg.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (mode == 3) {
+                            touchScreenEnabled = false;
+                            CrossProcessFlags.setBoolean(GameActivity.this, CrossProcessFlags.KEY_TOUCH_SUPPORT, false);
+                            CallbackBridge.setInputBlocked(true);
+                            handleSurfacePointerCancel();
+                            passthroughLookPointerId = -1;
+                            if (editor != null) editor.releaseAllHeldKeys();
+                            Toast.makeText(GameActivity.this, "Touch off (mouse only)", Toast.LENGTH_SHORT).show();
+                        } else {
+                            touchScreenEnabled = true;
+                            touchGestureMode = mode;
+                            CrossProcessFlags.setBoolean(GameActivity.this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
+                            CrossProcessFlags.setInt(GameActivity.this, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, mode);
+                            CallbackBridge.setInputBlocked(false);
+                            Toast.makeText(GameActivity.this,
+                                    mode == 1 ? "Hotbar only: hit/place taps off"
+                                            : mode == 2 ? "Hit & Place only: hotbar taps off"
+                                            : "Touch both on",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                        updateVirtualMouseVisibility();
+                        refreshGameSettingsSheet();
+                    }
+                });
+                segRow.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            settingsBody.addView(segRow, segLp);
+        }
 
         // Bottom Layout Selector Pill ("Layout: <name> ▾")
         if (editor != null) {

@@ -474,6 +474,16 @@ async fn mods_search(query: String, mc_version: String, loader: String, project_
 }
 
 #[tauri::command]
+async fn mods_search_sorted(query: String, mc_version: String, loader: String, project_type: String, offset: Option<u32>, sort: Option<String>) -> Result<Vec<ModrinthHit>, String> {
+    mods::search_modrinth_sorted(&query, &mc_version, &loader, &project_type, offset.unwrap_or(0), sort.as_deref().unwrap_or("")).await
+}
+
+#[tauri::command]
+async fn mods_search_curseforge(query: String, mc_version: String, loader: String, project_type: String, offset: Option<u32>, sort: Option<String>) -> Result<Vec<ModrinthHit>, String> {
+    mods::search_curseforge(&query, &mc_version, &loader, &project_type, offset.unwrap_or(0), sort.as_deref().unwrap_or("")).await
+}
+
+#[tauri::command]
 async fn mods_install(db: State<'_, AppDb>, profile_id: String, slug: String, kind: Option<String>) -> Result<Value, String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
     ensure_java_for_profile(&p)?;
@@ -967,7 +977,7 @@ fn main() {
             accounts_list, accounts_sign_in_microsoft, accounts_sign_in_elyby, accounts_add_offline, accounts_set_active, accounts_remove,
             profiles_list, profiles_save, profiles_create, profiles_import_zip, profiles_remove, profiles_set_active, profiles_save_hud, profiles_save_skin,
             versions_list, versions_install_fabric, versions_download, versions_delete_installed,
-            mods_search, mods_install, mods_list_installed, mods_upload_file, mods_toggle, mods_remove, mods_deploy_minevex_pack, mods_install_modpack,
+            mods_search, mods_search_sorted, mods_search_curseforge, mods_install, mods_list_installed, mods_upload_file, mods_toggle, mods_remove, mods_deploy_minevex_pack, mods_install_modpack,
             ai_assistant,
             opt_apply_preset, opt_restore_options,
             launcher_play, launcher_stop, launcher_status, launcher_logs,

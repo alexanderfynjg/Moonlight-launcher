@@ -1,8 +1,65 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, CheckCircle2, ChevronDown, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
 import type { InstalledMod, LaunchIssue, ModrinthHit, ProfileRecord } from '../../shared/types'
 import { isModrinthHitInstalled } from '../lib/modsMatching'
 import { cleanupStagedFile, formatBytes, mvx, stageBrowserFile } from '../services/client'
+import modrinthIcon from '../assets/modrinth.svg'
+import curseforgeIcon from '../assets/curseforge.svg'
+
+type ModSource = 'modrinth' | 'curseforge'
+type ModSort = 'relevance' | 'downloads' | 'newest' | 'name'
+
+function GlassDropdown({
+  label,
+  valueLabel,
+  icon,
+  options,
+  onPick,
+}: {
+  label: string
+  valueLabel: string
+  icon: React.ReactNode
+  options: { id: string; label: string; icon?: React.ReactNode }[]
+  onPick: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#71717A]">{label}</p>
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 rounded-xl border border-white/[0.12] bg-white/[0.06] px-3 py-2.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-xl transition hover:border-[#8B5CF6]/50"
+      >
+        <span className="grid h-6 w-6 shrink-0 place-items-center">{icon}</span>
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{valueLabel}</span>
+        <ChevronDown size={14} className={`shrink-0 text-[#A1A1AA] transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default bg-transparent" onClick={() => setOpen(false)} />
+          <div role="menu" className="animate-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#141417]/85 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
+            {options.map(o => (
+              <button
+                key={o.id}
+                type="button"
+                role="menuitem"
+                onClick={() => { onPick(o.id); setOpen(false) }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#E4E4E7] transition hover:bg-white/[0.08]"
+              >
+                {o.icon}
+                <span className="flex-1">{o.label}</span>
+                {valueLabel === o.label && <CheckCircle2 size={13} className="text-[#A78BFA]" />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
 
 const MINEVEX_STACK = [
   { key: 'minevex-client-mod', name: 'Minevex Client Core', category: 'PvP' },
@@ -76,6 +133,8 @@ export default function ModsPage({
 }) {
   const [kind, setKind] = useState<'mod' | 'modpack' | 'resourcepack' | 'shader' | 'schematic'>('mod')
   const [tab, setTab] = useState<'installed' | 'browse'>('installed')
+  const [source, setSource] = useState<ModSource>('modrinth')
+  const [sort, setSort] = useState<ModSort>('relevance')
   const [category, setCategory] = useState<ModCategory>('All')
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<ModrinthHit[]>([])
@@ -192,20 +251,31 @@ export default function ModsPage({
     if (nextOffset === 0) setLoading(true)
     else setLoadingMore(true)
     try {
-      const res = await mvx().mods.search({
-        query,
-        mcVersion: activeProfile.mcVersion,
-        loader: activeProfile.modLoader,
-        projectType: kind,
-        offset: nextOffset,
-      })
+      const res = source === 'curseforge'
+        ? await mvx().mods.searchCurseforge({
+            query,
+            mcVersion: activeProfile.mcVersion,
+            loader: activeProfile.modLoader,
+            projectType: kind as 'mod' | 'modpack' | 'resourcepack' | 'shader',
+            offset: nextOffset,
+            sort,
+          })
+        : await mvx().mods.searchSorted({
+            query,
+            mcVersion: activeProfile.mcVersion,
+            loader: activeProfile.modLoader,
+            projectType: kind as 'mod' | 'modpack' | 'resourcepack' | 'shader',
+            offset: nextOffset,
+            sort,
+          })
       setHits(prev => (nextOffset === 0 ? res : [...prev, ...res]))
       setOffset(nextOffset + res.length)
       setHasMore(res.length === 20)
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Network error'
-      notify('error', 'Modrinth Search Failed', msg)
-      onError?.('Modrinth Search Failed', msg)
+      const title = source === 'curseforge' ? 'CurseForge Search Failed' : 'Modrinth Search Failed'
+      notify('error', title, msg)
+      onError?.(title, msg)
     } finally {
       setLoading(false)
       setLoadingMore(false)
@@ -236,7 +306,7 @@ export default function ModsPage({
     }
     void loadInstalled()
     if (tab === 'browse') void doSearch(0)
-  }, [activeProfile?.id, kind, tab])
+  }, [activeProfile?.id, kind, tab, source, sort])
 
   useEffect(() => {
     const node = sentinelRef.current
@@ -408,8 +478,20 @@ export default function ModsPage({
     return true
   })
 
+  const sortLabel = sort === 'downloads' ? 'Most downloaded' : sort === 'newest' ? 'Newest first' : sort === 'name' ? 'Name A-Z' : 'Most relevant'
+  const sourceOptions = [
+    { id: 'modrinth', label: 'Modrinth', icon: <img src={modrinthIcon} alt="Modrinth" className="h-4 w-4" /> },
+    { id: 'curseforge', label: 'CurseForge', icon: <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" /> },
+  ]
+  const sortOptions = [
+    { id: 'relevance', label: 'Most relevant' },
+    { id: 'downloads', label: 'Most downloaded' },
+    { id: 'newest', label: 'Newest first' },
+    { id: 'name', label: 'Name A-Z' },
+  ]
+
   return (
-    <div className="mx-auto max-w-[1160px] space-y-3">
+    <div className="mx-auto max-w-[1320px] space-y-3">
       {/* Hidden file inputs kept wired for direct Upload Mod / Zip / Texture / Shader / Schematic */}
       {kind !== 'modpack' && (
         <>
@@ -431,6 +513,32 @@ export default function ModsPage({
           />
         </>
       )}
+
+      <div className="flex items-start gap-4">
+      <div className="min-w-0 flex-1 space-y-3">
+      {/* Compact source/sort dropdowns for narrow windows (panel below on wide) */}
+      <div className="flex gap-2 lg:hidden">
+        <div className="min-w-0 flex-1">
+          <GlassDropdown
+            label="Source"
+            valueLabel={source === 'curseforge' ? 'CurseForge' : 'Modrinth'}
+            icon={source === 'curseforge'
+              ? <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" />
+              : <img src={modrinthIcon} alt="Modrinth" className="h-4 w-4" />}
+            options={sourceOptions}
+            onPick={id => setSource(id as ModSource)}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <GlassDropdown
+            label="Sort by"
+            valueLabel={sortLabel}
+            icon={<ArrowDownWideNarrow size={15} className="text-[#A78BFA]" />}
+            options={sortOptions}
+            onPick={id => setSort(id as ModSort)}
+          />
+        </div>
+      </div>
 
       {/* Approved Single Ultra-Compact Toolbar Row (Leaves 80%+ viewport for spacious Mod Box Cards!) */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -509,7 +617,7 @@ export default function ModsPage({
                 void doSearch(0)
               }
             }}
-            placeholder={tab === 'installed' ? `Search installed ${kind === 'mod' ? 'mods' : `${kind}s`}...` : `Search Modrinth ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
+            placeholder={tab === 'installed' ? `Search installed ${kind === 'mod' ? 'mods' : `${kind}s`}...` : `Search ${source === 'curseforge' ? 'CurseForge' : 'Modrinth'} ${kind === 'mod' ? 'Fabric mods' : `${kind}s`}...`}
             className="w-full bg-transparent text-xs text-white placeholder-[#71717A] outline-none"
           />
           <button
@@ -646,7 +754,7 @@ export default function ModsPage({
       {/* Unified Table / Clean List */}
       {tab === 'browse' ? (
         loading ? (
-          <div className="mvx-card p-10 text-center text-xs text-[#94A3B8]">Searching Modrinth...</div>
+          <div className="mvx-card p-10 text-center text-xs text-[#94A3B8]">Searching {source === 'curseforge' ? 'CurseForge' : 'Modrinth'}...</div>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -688,6 +796,11 @@ export default function ModsPage({
 
                 {/* Category tags (mirrors Installed chips): classified + real Modrinth categories */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {h.slug.startsWith('cf:') && (
+                    <span className="inline-flex items-center gap-1 rounded bg-[#F16436]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#FDAA7A]">
+                      <img src={curseforgeIcon} alt="" className="h-3 w-3" /> CurseForge
+                    </span>
+                  )}
                   <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
                     {classifyModFile(`${h.slug} ${h.title}`)}
                   </span>
@@ -878,6 +991,50 @@ export default function ModsPage({
           })}
         </div>
       )}
+      </div>
+
+      {/* Right glass panel: download source + sort (replaces the old empty side space) */}
+      <aside className="sticky top-4 hidden w-[248px] shrink-0 space-y-3 lg:block">
+        <div className="mvx-card space-y-4 p-4 backdrop-blur-xl">
+          <div>
+            <h3 className="text-sm font-bold text-white">Download from</h3>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#8E8E96]">
+              Builds are matched to MC {activeProfile.mcVersion} and {activeProfile.modLoader} before downloading. Duplicates and incompatible files are skipped.
+            </p>
+          </div>
+          <GlassDropdown
+            label="Source"
+            valueLabel={source === 'curseforge' ? 'CurseForge' : 'Modrinth'}
+            icon={source === 'curseforge'
+              ? <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" />
+              : <img src={modrinthIcon} alt="Modrinth" className="h-4 w-4" />}
+            options={sourceOptions}
+            onPick={id => setSource(id as ModSource)}
+          />
+          <GlassDropdown
+            label="Sort by"
+            valueLabel={sortLabel}
+            icon={<ArrowDownWideNarrow size={15} className="text-[#A78BFA]" />}
+            options={sortOptions}
+            onPick={id => setSort(id as ModSort)}
+          />
+          <p className="text-[11px] leading-relaxed text-[#8E8E96]">
+            {source === 'curseforge'
+              ? 'CurseForge modpacks install via Import Hub. Required dependencies are downloaded with the mod.'
+              : 'Required dependencies download with the mod and are verified by SHA-1.'}
+          </p>
+        </div>
+        <div className="mvx-card p-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71717A]">Profile</p>
+          <p className="mt-1.5 text-xs font-semibold text-[#E4E4E7]">
+            Minecraft {activeProfile.mcVersion} <span className="text-[#71717A]">·</span> {activeProfile.modLoader}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#8E8E96]">
+            {installed.length} installed file{installed.length === 1 ? '' : 's'} in this section
+          </p>
+        </div>
+      </aside>
+      </div>
     </div>
   )
 }

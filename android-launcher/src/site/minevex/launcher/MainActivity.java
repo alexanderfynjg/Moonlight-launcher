@@ -212,6 +212,11 @@ public final class MainActivity extends Activity {
     private int modsOffset = 0;
     private int modsTotalHits = 0;
     private boolean modsLoadingMore = false;
+    private String modsSource = "modrinth";
+    private String modsSort = "relevance";
+    private TextView modsSourceBtn;
+    private TextView modsSortBtn;
+    private UiKit.VectorIconView modsSourceIcon;
 
     // Floating Update Overlay views
     private FrameLayout appOverlayRoot;
@@ -1754,6 +1759,55 @@ public final class MainActivity extends Activity {
         toolbar.addView(importBtn);
 
         page.addView(toolbar, tbLp);
+
+        // Source + sort pickers (glass pills): Modrinth or CurseForge, and how
+        // results are ordered. Applies to Browse/Packs/Textures/Shaders.
+        LinearLayout modsPickerRow = new LinearLayout(this);
+        modsPickerRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams pickerRowLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pickerRowLp.bottomMargin = UiKit.dp(this, 7);
+
+        LinearLayout sourceBtn = new LinearLayout(this);
+        sourceBtn.setOrientation(LinearLayout.HORIZONTAL);
+        sourceBtn.setGravity(Gravity.CENTER_VERTICAL);
+        sourceBtn.setBackground(UiKit.rounded(this, 0xE6141417, 0x17FFFFFF, 11));
+        sourceBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 10), UiKit.dp(this, 6));
+        modsSourceIcon = new UiKit.VectorIconView(this, "modrinth", 0xFF1BD96A);
+        sourceBtn.addView(modsSourceIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
+        modsSourceBtn = makeText("Modrinth", 10f, UiKit.TEXT, true);
+        LinearLayout.LayoutParams ssbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        ssbLp.leftMargin = UiKit.dp(this, 7);
+        sourceBtn.addView(modsSourceBtn, ssbLp);
+        UiKit.VectorIconView srcChev = new UiKit.VectorIconView(this, "chevron_down", UiKit.MUTED);
+        sourceBtn.addView(srcChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
+        UiKit.attachSpringTouch(sourceBtn);
+        sourceBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showModsSourcePicker(); }
+        });
+        LinearLayout.LayoutParams sourceBtnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sourceBtnLp.rightMargin = UiKit.dp(this, 6);
+        modsPickerRow.addView(sourceBtn, sourceBtnLp);
+
+        LinearLayout sortBtn = new LinearLayout(this);
+        sortBtn.setOrientation(LinearLayout.HORIZONTAL);
+        sortBtn.setGravity(Gravity.CENTER_VERTICAL);
+        sortBtn.setBackground(UiKit.rounded(this, 0xE6141417, 0x17FFFFFF, 11));
+        sortBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 10), UiKit.dp(this, 6));
+        UiKit.VectorIconView sortIc = new UiKit.VectorIconView(this, "sliders", UiKit.ACCENT_LIGHT);
+        sortBtn.addView(sortIc, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
+        modsSortBtn = makeText("Most relevant", 10f, UiKit.TEXT, true);
+        LinearLayout.LayoutParams sortLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sortLblLp.leftMargin = UiKit.dp(this, 7);
+        sortBtn.addView(modsSortBtn, sortLblLp);
+        UiKit.VectorIconView sortChev = new UiKit.VectorIconView(this, "chevron_down", UiKit.MUTED);
+        sortBtn.addView(sortChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
+        UiKit.attachSpringTouch(sortBtn);
+        sortBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showModsSortPicker(); }
+        });
+        modsPickerRow.addView(sortBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        page.addView(modsPickerRow, pickerRowLp);
 
         // Detached legacy references kept non-null so existing callbacks never NPE
         LauncherStore.Profile apInit = store.getActiveProfile();
@@ -4675,6 +4729,49 @@ public final class MainActivity extends Activity {
                     }
                 }));
 
+        // Touch gesture scope: hotbar taps and hit/place taps are separate modes.
+        // Hotbar only: slot taps work, attack/place screen taps are off.
+        // Hit & Place only: attack/place screen taps work, slot taps are off.
+        LinearLayout gestureCard = makePcSettingCard();
+        LinearLayout gestureCopy = new LinearLayout(this);
+        gestureCopy.setOrientation(LinearLayout.VERTICAL);
+        gestureCopy.addView(makeText("Touch Gestures", 13.5f, UiKit.TEXT, true));
+        gestureCopy.addView(makeText("Both = hotbar taps + hit/place taps. Hotbar only switches the hit/place taps off. Hit & Place only switches the hotbar taps off.", 10.5f, UiKit.MUTED_LOW, false));
+        gestureCard.addView(gestureCopy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout gestureBar = new LinearLayout(this);
+        gestureBar.setOrientation(LinearLayout.HORIZONTAL);
+        gestureBar.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 9));
+        int gPad = UiKit.dp(this, 3);
+        gestureBar.setPadding(gPad, gPad, gPad, gPad);
+        LinearLayout.LayoutParams gestureBarLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gestureBarLp.topMargin = UiKit.dp(this, 10);
+        String[] gestureLabels = new String[] { "Both", "Hotbar only", "Hit & Place" };
+        final TextView[] gestureSegs = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            final int mode = i;
+            TextView seg = makeText(gestureLabels[i], 10.5f, UiKit.MUTED, true);
+            seg.setGravity(Gravity.CENTER);
+            seg.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 6), UiKit.dp(this, 8), UiKit.dp(this, 6));
+            seg.setOnTouchListener(new UiKit.SpringTouchListener());
+            seg.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    store.setTouchGestureMode(mode);
+                    for (int j = 0; j < 3; j++) {
+                        if (gestureSegs[j] != null) UiKit.applySegmentStyle(gestureSegs[j], j == mode);
+                    }
+                    toast(mode == 1 ? "Hotbar only: hit/place taps off"
+                            : mode == 2 ? "Hit & Place only: hotbar taps off"
+                            : "Touch both on");
+                }
+            });
+            gestureSegs[i] = seg;
+            gestureBar.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        for (int j = 0; j < 3; j++) UiKit.applySegmentStyle(gestureSegs[j], j == store.getTouchGestureMode());
+        gestureCard.addView(gestureBar, gestureBarLp);
+        col.addView(gestureCard);
+
         final LinearLayout gyroCard = makePcSettingCard();
         // The Gyro header with its on/off toggle must always be visible, otherwise gyro
         // can never be enabled when it starts OFF. Only the tuning rows below collapse.
@@ -6515,14 +6612,15 @@ public final class MainActivity extends Activity {
             loadSchematicsList();
         } else {
             modsSearchInput.setText("");
+            String srcLabel = "curseforge".equals(modsSource) ? "CurseForge" : "Modrinth";
             if (mode == MODS_PACKS) {
-                modsSearchInput.setHint("Search Modrinth Modpacks");
+                modsSearchInput.setHint("Search " + srcLabel + " Modpacks");
             } else if (mode == MODS_TEXTURES) {
-                modsSearchInput.setHint("Search Modrinth Texture Packs");
+                modsSearchInput.setHint("Search " + srcLabel + " Texture Packs");
             } else if (mode == MODS_SHADERS) {
-                modsSearchInput.setHint("Search Modrinth Shaders");
+                modsSearchInput.setHint("Search " + srcLabel + " Shaders");
             } else {
-                modsSearchInput.setHint("Search Modrinth Fabric mods");
+                modsSearchInput.setHint("Search " + srcLabel + " Fabric mods");
             }
             // Immediately clear Installed mods list and load real Modrinth catalog
             runModSearch("");
@@ -7220,6 +7318,109 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String modsSortLabel(String s) {
+        if ("downloads".equals(s)) return "Most downloaded";
+        if ("newest".equals(s)) return "Newest first";
+        if ("name".equals(s)) return "Name A-Z";
+        return "Most relevant";
+    }
+
+    private void updateModsPickerLabels() {
+        boolean cf = "curseforge".equals(modsSource);
+        if (modsSourceBtn != null) modsSourceBtn.setText(cf ? "CurseForge" : "Modrinth");
+        if (modsSourceIcon != null) {
+            modsSourceIcon.setIcon(cf ? "curseforge" : "modrinth");
+            modsSourceIcon.setIconColor(cf ? 0xFFF16436 : 0xFF1BD96A);
+        }
+        if (modsSortBtn != null) modsSortBtn.setText(modsSortLabel(modsSort));
+    }
+
+    private void showModsSourcePicker() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, UiKit.dp(this, 8), 0, 0);
+        final android.app.Dialog[] holder = new android.app.Dialog[1];
+        String[] ids = new String[] { "modrinth", "curseforge" };
+        String[] labels = new String[] { "Modrinth", "CurseForge" };
+        String[] subs = new String[] {
+            "Search, download and install right in the launcher",
+            "Search and install via the Minevex server",
+        };
+        String[] icons = new String[] { "modrinth", "curseforge" };
+        int[] iconColors = new int[] { 0xFF1BD96A, 0xFFF16436 };
+        for (int i = 0; i < ids.length; i++) {
+            final int idx = i;
+            boolean selected = ids[i].equals(modsSource);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0xFF15151A,
+                    selected ? 0xFF8B5CF6 : 0x22FFFFFF, 11));
+            row.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = UiKit.dp(this, 8);
+            UiKit.VectorIconView ic = new UiKit.VectorIconView(this, icons[i], iconColors[i]);
+            row.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 20), UiKit.dp(this, 20)));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams txLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            txLp.leftMargin = UiKit.dp(this, 10);
+            texts.addView(makeText(labels[i], 12f, UiKit.TEXT, true));
+            texts.addView(makeText(subs[i], 10f, UiKit.MUTED, false));
+            row.addView(texts, txLp);
+            if (selected) {
+                UiKit.VectorIconView chk = new UiKit.VectorIconView(this, "check", UiKit.ACCENT_LIGHT);
+                row.addView(chk, new LinearLayout.LayoutParams(UiKit.dp(this, 16), UiKit.dp(this, 16)));
+            }
+            UiKit.attachSpringTouch(row);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    modsSource = ids[idx];
+                    updateModsPickerLabels();
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (modsMode == MODS_BROWSE || modsMode == MODS_PACKS || modsMode == MODS_TEXTURES || modsMode == MODS_SHADERS) {
+                        runModSearch(null);
+                    }
+                }
+            });
+            body.addView(row, rowLp);
+        }
+        holder[0] = showMinevexDialog("Download source", "Choose where to search mods", body);
+    }
+
+    private void showModsSortPicker() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, UiKit.dp(this, 8), 0, 0);
+        final android.app.Dialog[] holder = new android.app.Dialog[1];
+        String[] ids = new String[] { "relevance", "downloads", "newest", "name" };
+        for (int i = 0; i < ids.length; i++) {
+            final int idx = i;
+            boolean selected = ids[i].equals(modsSort);
+            TextView row = makeText(modsSortLabel(ids[i]), 12f, selected ? UiKit.ACCENT_SOFT : UiKit.TEXT, true);
+            row.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0xFF15151A,
+                    selected ? 0xFF8B5CF6 : 0x22FFFFFF, 11));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = UiKit.dp(this, 8);
+            UiKit.attachSpringTouch(row);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    modsSort = ids[idx];
+                    updateModsPickerLabels();
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (modsMode == MODS_BROWSE || modsMode == MODS_PACKS || modsMode == MODS_TEXTURES || modsMode == MODS_SHADERS) {
+                        runModSearch(null);
+                    }
+                }
+            });
+            body.addView(row, rowLp);
+        }
+        holder[0] = showMinevexDialog("Sort results", "How should results be ordered?", body);
+    }
+
     void runModSearch(String forcedQuery) {
         String q = forcedQuery != null ? forcedQuery : modsSearchInput.getText().toString().trim();
         if (forcedQuery != null) modsSearchInput.setText(forcedQuery);
@@ -7227,25 +7428,41 @@ public final class MainActivity extends Activity {
         modsTotalHits = 0;
         modsLoadingMore = false;
         modsListContainer.removeAllViews();
+        boolean cf = "curseforge".equals(modsSource);
+        String srcName = cf ? "CurseForge" : "Modrinth";
+        LauncherStore.Profile p = store.getActiveProfile();
         if (modsMode == MODS_PACKS) {
-            modsStatusText.setText("Searching Modrinth Fabric modpacks...");
-            modsListContainer.addView(makeText("Querying Modrinth Modpacks API...", 11f, UiKit.MUTED, false));
-            engine.searchModrinthModpacks(q, 0, new ModsLoadedCb(this, MODS_PACKS, false));
+            modsStatusText.setText("Searching " + srcName + " Fabric modpacks...");
+            modsListContainer.addView(makeText("Querying " + srcName + " Modpacks API...", 11f, UiKit.MUTED, false));
+            if (cf) {
+                engine.searchCurseforge(q, p.mcVersion, "modpack", 0, modsSort, new ModsLoadedCb(this, MODS_PACKS, false));
+            } else {
+                engine.searchModrinthModpacksSorted(q, 0, modsSort, new ModsLoadedCb(this, MODS_PACKS, false));
+            }
         } else if (modsMode == MODS_TEXTURES) {
-            LauncherStore.Profile p = store.getActiveProfile();
-            modsStatusText.setText("Searching Modrinth Texture Packs for MC " + p.mcVersion + "...");
-            modsListContainer.addView(makeText("Querying Modrinth Resource Packs API...", 11f, UiKit.MUTED, false));
-            engine.searchModrinthResourcePacks(q, p.mcVersion, 0, new ModsLoadedCb(this, MODS_TEXTURES, false));
+            modsStatusText.setText("Searching " + srcName + " Texture Packs for MC " + p.mcVersion + "...");
+            modsListContainer.addView(makeText("Querying " + srcName + " Resource Packs API...", 11f, UiKit.MUTED, false));
+            if (cf) {
+                engine.searchCurseforge(q, p.mcVersion, "resourcepack", 0, modsSort, new ModsLoadedCb(this, MODS_TEXTURES, false));
+            } else {
+                engine.searchModrinthResourcePacksSorted(q, p.mcVersion, 0, modsSort, new ModsLoadedCb(this, MODS_TEXTURES, false));
+            }
         } else if (modsMode == MODS_SHADERS) {
-            LauncherStore.Profile p = store.getActiveProfile();
-            modsStatusText.setText("Searching Modrinth Shaders for MC " + p.mcVersion + "...");
-            modsListContainer.addView(makeText("Querying Modrinth Shaders API...", 11f, UiKit.MUTED, false));
-            engine.searchModrinthShaders(q, p.mcVersion, 0, new ModsLoadedCb(this, MODS_SHADERS, false));
+            modsStatusText.setText("Searching " + srcName + " Shaders for MC " + p.mcVersion + "...");
+            modsListContainer.addView(makeText("Querying " + srcName + " Shaders API...", 11f, UiKit.MUTED, false));
+            if (cf) {
+                engine.searchCurseforge(q, p.mcVersion, "shader", 0, modsSort, new ModsLoadedCb(this, MODS_SHADERS, false));
+            } else {
+                engine.searchModrinthShadersSorted(q, p.mcVersion, 0, modsSort, new ModsLoadedCb(this, MODS_SHADERS, false));
+            }
         } else {
-            LauncherStore.Profile p = store.getActiveProfile();
-            modsStatusText.setText("Searching Modrinth for MC " + p.mcVersion + "...");
-            modsListContainer.addView(makeText("Querying Modrinth Mods API...", 11f, UiKit.MUTED, false));
-            engine.searchModrinth(q, p.mcVersion, 0, new ModsLoadedCb(this, MODS_BROWSE, false));
+            modsStatusText.setText("Searching " + srcName + " for MC " + p.mcVersion + "...");
+            modsListContainer.addView(makeText("Querying " + srcName + " Mods API...", 11f, UiKit.MUTED, false));
+            if (cf) {
+                engine.searchCurseforge(q, p.mcVersion, "mod", 0, modsSort, new ModsLoadedCb(this, MODS_BROWSE, false));
+            } else {
+                engine.searchModrinthSorted(q, p.mcVersion, 0, modsSort, new ModsLoadedCb(this, MODS_BROWSE, false));
+            }
         }
     }
 
@@ -7258,14 +7475,20 @@ public final class MainActivity extends Activity {
             modsMoreBtn.setClickable(false);
         }
         String q = modsSearchInput.getText().toString().trim();
+        boolean cf = "curseforge".equals(modsSource);
+        String mcVer = store.getActiveProfile().mcVersion;
         if (modsMode == MODS_PACKS) {
-            engine.searchModrinthModpacks(q, modsOffset, new ModsLoadedCb(this, MODS_PACKS, true));
+            if (cf) engine.searchCurseforge(q, mcVer, "modpack", modsOffset, modsSort, new ModsLoadedCb(this, MODS_PACKS, true));
+            else engine.searchModrinthModpacksSorted(q, modsOffset, modsSort, new ModsLoadedCb(this, MODS_PACKS, true));
         } else if (modsMode == MODS_TEXTURES) {
-            engine.searchModrinthResourcePacks(q, store.getActiveProfile().mcVersion, modsOffset, new ModsLoadedCb(this, MODS_TEXTURES, true));
+            if (cf) engine.searchCurseforge(q, mcVer, "resourcepack", modsOffset, modsSort, new ModsLoadedCb(this, MODS_TEXTURES, true));
+            else engine.searchModrinthResourcePacksSorted(q, mcVer, modsOffset, modsSort, new ModsLoadedCb(this, MODS_TEXTURES, true));
         } else if (modsMode == MODS_SHADERS) {
-            engine.searchModrinthShaders(q, store.getActiveProfile().mcVersion, modsOffset, new ModsLoadedCb(this, MODS_SHADERS, true));
+            if (cf) engine.searchCurseforge(q, mcVer, "shader", modsOffset, modsSort, new ModsLoadedCb(this, MODS_SHADERS, true));
+            else engine.searchModrinthShadersSorted(q, mcVer, modsOffset, modsSort, new ModsLoadedCb(this, MODS_SHADERS, true));
         } else {
-            engine.searchModrinth(q, store.getActiveProfile().mcVersion, modsOffset, new ModsLoadedCb(this, MODS_BROWSE, true));
+            if (cf) engine.searchCurseforge(q, mcVer, "mod", modsOffset, modsSort, new ModsLoadedCb(this, MODS_BROWSE, true));
+            else engine.searchModrinthSorted(q, mcVer, modsOffset, modsSort, new ModsLoadedCb(this, MODS_BROWSE, true));
         }
     }
 

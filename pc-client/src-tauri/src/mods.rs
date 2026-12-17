@@ -312,6 +312,10 @@ pub fn upload_content(
 }
 
 pub async fn search_modrinth(query: &str, mc_version: &str, loader: &str, project_type: &str, offset: u32) -> Result<Vec<ModrinthHit>, String> {
+    search_modrinth_sorted(query, mc_version, loader, project_type, offset, "").await
+}
+
+pub async fn search_modrinth_sorted(query: &str, mc_version: &str, loader: &str, project_type: &str, offset: u32, sort: &str) -> Result<Vec<ModrinthHit>, String> {
     let mut facets: Vec<Vec<String>> = vec![vec![format!("project_type:{}", project_type)]];
     if project_type == "modpack" {
         facets.push(vec!["categories:fabric".into()]);
@@ -324,12 +328,20 @@ pub async fn search_modrinth(query: &str, mc_version: &str, loader: &str, projec
         }
     }
     let facets_str = serde_json::to_string(&facets).unwrap_or_default();
+    let sort_index = match sort {
+        "downloads" => "&index=downloads",
+        "newest" => "&index=newest",
+        "updated" => "&index=updated",
+        "name" => "&index=name",
+        _ => "",
+    };
     let url = format!(
-        "{}/search?query={}&limit=20&offset={}&facets={}",
+        "{}/search?query={}&limit=20&offset={}&facets={}{}",
         MODRINTH,
         urlencoding::encode(query.trim()),
         offset,
-        urlencoding::encode(&facets_str)
+        urlencoding::encode(&facets_str),
+        sort_index
     );
     let http = reqwest::Client::builder().user_agent("MINEVEX-CLIENT/1.0").build().map_err(|e| e.to_string())?;
     let data: Value = http.get(url).send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
@@ -351,6 +363,240 @@ pub async fn search_modrinth(query: &str, mc_version: &str, loader: &str, projec
         }
     }
     Ok(out)
+}
+
+/// CurseForge goes through the Minevex Worker proxy so the API key stays
+/// server-side (same pattern as the mobile launcher). Read-only search/file
+/// endpoints only; installs apply the same safety rules as Modrinth below
+/// (exact MC version + loader match, duplicate skip, hash verification).
+const CF_PROXY: &str = "https://minevex.site/api/client/cf";
+
+fn cf_class_id(project_type: &str) -> u32 {
+    match project_type {
+        "modpack" => 4471,
+        "resourcepack" => 12,
+        "shader" => 6552,
+        _ => 6,
+    }
+}
+
+fn cf_sort_field(sort: &str) -> (u32, &str) {
+    match sort {
+        "downloads" => (6, "desc"),
+        "newest" => (3, "desc"),
+        "name" => (4, "asc"),
+        _ => (1, "desc"),
+    }
+}
+
+pub async fn search_curseforge(query: &str, mc_version: &str, loader: &str, project_type: &str, offset: u32, sort: &str) -> Result<Vec<ModrinthHit>, String> {
+    let (sort_field, sort_order) = cf_sort_field(sort);
+    let mut url = format!(
+        "{}/mods/search?gameId=432&classId={}&index={}&pageSize=20&searchFilter={}&sortField={}&sortOrder={}",
+        CF_PROXY,
+        cf_class_id(project_type),
+        offset,
+        urlencoding::encode(query.trim()),
+        sort_field,
+        sort_order
+    );
+    if !mc_version.is_empty() {
+        url.push_str(&format!("&gameVersion={}", urlencoding::encode(mc_version)));
+    }
+    if project_type == "mod" {
+        // CurseForge ModLoaderType: 1 Forge, 4 Fabric, 5 Quilt, 6 NeoForge
+        // (3 is LiteLoader - using it filtered out every Fabric mod).
+        let lt = match loader {
+            "forge" => Some(1),
+            "fabric" => Some(4),
+            "quilt" => Some(5),
+            "neoforge" => Some(6),
+            _ => None,
+        };
+        if let Some(lt) = lt {
+            url.push_str(&format!("&modLoaderType={}", lt));
+        }
+    }
+    let http = reqwest::Client::builder().user_agent("MINEVEX-CLIENT/1.0").build().map_err(|e| e.to_string())?;
+    let resp = http.get(&url).send().await.map_err(|e| e.to_string())?;
+    if resp.status().as_u16() == 503 {
+        return Err("CurseForge is not configured on the server yet. Use Modrinth for now.".into());
+    }
+    if !resp.status().is_success() {
+        return Err(format!("CurseForge search failed with HTTP {}", resp.status()));
+    }
+    let data: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(hits) = data["data"].as_array() {
+        for h in hits {
+            let id = h["id"].as_u64().unwrap_or(0);
+            if id == 0 { continue; }
+            let mut versions: Vec<String> = Vec::new();
+            if let Some(files) = h["latestFiles"].as_array() {
+                for f in files {
+                    if let Some(gvs) = f["gameVersions"].as_array() {
+                        for gv in gvs.iter().filter_map(|x| x.as_str()) {
+                            if !versions.iter().any(|v| v.eq_ignore_ascii_case(gv)) {
+                                versions.push(gv.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            out.push(ModrinthHit {
+                project_id: id.to_string(),
+                slug: format!("cf:{}", id),
+                title: h["name"].as_str().unwrap_or("").into(),
+                description: h["summary"].as_str().unwrap_or("").into(),
+                icon_url: h["logo"]["thumbnailUrl"].as_str().map(|s| s.into()),
+                downloads: h["downloadCount"].as_u64().unwrap_or(0),
+                categories: h["categories"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default(),
+                versions,
+                author: h["authors"].as_array().and_then(|a| a.first()).and_then(|x| x["name"].as_str()).unwrap_or("Unknown").into(),
+                project_type: project_type.into(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn cf_hash_matches(bytes: &[u8], hashes: &Value) -> bool {
+    let Some(arr) = hashes.as_array() else { return true };
+    for h in arr {
+        let value = h["value"].as_str().unwrap_or("").trim();
+        if value.is_empty() { continue; }
+        if value.len() == 40 {
+            let mut hasher = Sha1::new();
+            hasher.update(bytes);
+            if hex::encode(hasher.finalize()).eq_ignore_ascii_case(value) { return true; }
+        } else if value.len() == 32 {
+            use md5::Digest as _;
+            let mut hasher = md5::Md5::new();
+            hasher.update(bytes);
+            if hex::encode(hasher.finalize()).eq_ignore_ascii_case(value) { return true; }
+        }
+    }
+    // No recognized hash present: nothing to verify against.
+    !arr.iter().any(|h| matches!(h["value"].as_str().map(|v| v.trim().len()), Some(40) | Some(32)))
+}
+
+async fn install_curseforge_file(
+    http: &reqwest::Client,
+    profile: &ProfileRecord,
+    mod_id: u64,
+    kind: &str,
+    visited: &mut HashSet<u64>,
+    installed: &mut Vec<String>,
+    skipped: &mut Vec<String>,
+    depth: u32,
+) -> Result<(), String> {
+    if depth > 8 || mod_id == 0 || !visited.insert(mod_id) {
+        return Ok(());
+    }
+    let url = format!("{}/mods/{}/files?index=0&pageSize=50", CF_PROXY, mod_id);
+    let resp = http.get(&url).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("CurseForge files query failed with HTTP {}", resp.status()));
+    }
+    let data: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let files = data["data"].as_array().cloned().unwrap_or_default();
+    let loader_name = match profile.mod_loader.as_str() {
+        "fabric" => "Fabric",
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        "quilt" => "Quilt",
+        _ => "",
+    };
+    let mut candidates: Vec<&Value> = Vec::new();
+    for f in &files {
+        let gvs: Vec<String> = f["gameVersions"].as_array()
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        let version_ok = gvs.iter().any(|v| v.eq_ignore_ascii_case(&profile.mc_version));
+        if !version_ok { continue; }
+        if kind == "mod" && !loader_name.is_empty()
+            && !gvs.iter().any(|v| v.eq_ignore_ascii_case(loader_name)) {
+            continue;
+        }
+        candidates.push(f);
+    }
+    candidates.sort_by(|a, b| {
+        let da = a["fileDate"].as_str().unwrap_or("");
+        let db = b["fileDate"].as_str().unwrap_or("");
+        db.cmp(da)
+    });
+    let Some(file) = candidates.first() else {
+        return Err(format!(
+            "No CurseForge build for MC {} on {} (incompatible version or loader).",
+            profile.mc_version, profile.mod_loader
+        ));
+    };
+    let raw_name = file["fileName"].as_str().unwrap_or("").trim();
+    let filename: String = raw_name.rsplit(['/', '\\']).next().unwrap_or("").chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    if filename.is_empty() {
+        return Err("CurseForge file has no usable filename.".into());
+    }
+    let dest_dir = content_dir(profile, kind);
+    let dest = dest_dir.join(&filename);
+    if dest.exists() {
+        skipped.push(filename.clone());
+        return Ok(());
+    }
+    let download_url = file["downloadUrl"].as_str().unwrap_or("").trim();
+    if download_url.is_empty() {
+        return Err(format!("CurseForge file '{}' has no download URL (download it from curseforge.com).", filename));
+    }
+    let bytes = http.get(download_url).send().await.map_err(|e| e.to_string())?
+        .error_for_status().map_err(|e| e.to_string())?
+        .bytes().await.map_err(|e| e.to_string())?;
+    if bytes.is_empty() {
+        return Err(format!("Downloaded '{}' was empty.", filename));
+    }
+    if !cf_hash_matches(&bytes, &file["hashes"]) {
+        return Err(format!("Hash verification failed for '{}' (corrupt download).", filename));
+    }
+    fs::write(&dest, &bytes).map_err(|e| format!("Cannot write {}: {}", filename, e))?;
+    installed.push(filename);
+    // Required dependencies (relationType 3) ride along like Modrinth deps.
+    if kind == "mod" {
+        if let Some(deps) = file["dependencies"].as_array() {
+            for dep in deps {
+                if dep["relationType"].as_u64() == Some(3) {
+                    if let Some(dep_id) = dep["modId"].as_u64() {
+                        if let Err(e) = Box::pin(install_curseforge_file(http, profile, dep_id, kind, visited, installed, skipped, depth + 1)).await {
+                            skipped.push(format!("dependency {}: {}", dep_id, e));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn install_curseforge(profile: &ProfileRecord, mod_id: u64, kind: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    if kind == "modpack" {
+        return Err("CurseForge modpacks: use Modrinth packs here, or download the pack zip from CurseForge and install it via Import Hub > Modpacks.".into());
+    }
+    if kind == "mod" && profile.mod_loader == "vanilla" {
+        return Err("Switch profile to Fabric, Forge, or NeoForge before installing mods.".into());
+    }
+    let http = reqwest::Client::builder().user_agent("MINEVEX-CLIENT/1.0").build().map_err(|e| e.to_string())?;
+    let mut installed = Vec::new();
+    let mut skipped = Vec::new();
+    let mut visited = HashSet::new();
+    install_curseforge_file(&http, profile, mod_id, kind, &mut visited, &mut installed, &mut skipped, 0).await?;
+    if kind == "mod" && profile.mod_loader == "fabric" && !installed.is_empty() {
+        // Keep the bundled core mod's Fabric API guarantee, same as Modrinth installs.
+        // Box::pin breaks the install_modrinth <-> install_curseforge async recursion.
+        if let Ok((deps, dep_skipped)) = Box::pin(install_modrinth(profile, FABRIC_API_PROJECT_ID, "mod")).await {
+            for d in deps { if !installed.contains(&d) { installed.push(d); } }
+            skipped.extend(dep_skipped);
+        }
+    }
+    Ok((installed, skipped))
 }
 
 /// Derive a Modrinth search query ("entity-model-features") from an installed jar
@@ -649,6 +895,10 @@ async fn modrinth_game_versions(http: &reqwest::Client, mc_version: &str) -> Vec
 }
 
 pub async fn install_modrinth(profile: &ProfileRecord, slug: &str, kind: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    if let Some(cf_id) = slug.strip_prefix("cf:") {
+        let mod_id: u64 = cf_id.trim().parse().map_err(|_| format!("Invalid CurseForge id '{}'", slug))?;
+        return install_curseforge(profile, mod_id, kind).await;
+    }
     if kind == "mod" && profile.mod_loader == "vanilla" {
         return Err("Switch profile to Fabric, Forge, or NeoForge before installing mods.".into());
     }

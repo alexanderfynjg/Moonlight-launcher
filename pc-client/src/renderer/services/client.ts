@@ -135,6 +135,24 @@ const bridge = {
         projectType: opts.projectType,
         offset: opts.offset ?? 0,
       }),
+    searchSorted: (opts: { query: string; mcVersion: string; loader: ModLoader; projectType: 'mod' | 'modpack' | 'resourcepack' | 'shader'; offset?: number; sort?: string }) =>
+      invoke<ModrinthHit[]>('mods_search_sorted', {
+        query: opts.query,
+        mcVersion: opts.mcVersion,
+        loader: opts.loader,
+        projectType: opts.projectType,
+        offset: opts.offset ?? 0,
+        sort: opts.sort ?? '',
+      }),
+    searchCurseforge: (opts: { query: string; mcVersion: string; loader: ModLoader; projectType: 'mod' | 'modpack' | 'resourcepack' | 'shader'; offset?: number; sort?: string }) =>
+      invoke<ModrinthHit[]>('mods_search_curseforge', {
+        query: opts.query,
+        mcVersion: opts.mcVersion,
+        loader: opts.loader,
+        projectType: opts.projectType,
+        offset: opts.offset ?? 0,
+        sort: opts.sort ?? '',
+      }),
     install: (profileId: string, slug: string, kind?: 'mod' | 'resourcepack' | 'shader') =>
       invoke<{ installed: string[]; skipped: string[] }>('mods_install', { profileId, slug, kind }),
     installModpack: (slug: string, title: string) =>

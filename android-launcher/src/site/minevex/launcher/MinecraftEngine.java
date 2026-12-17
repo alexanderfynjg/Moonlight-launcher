@@ -120,6 +120,7 @@ public final class MinecraftEngine {
 
     private static final String MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private static final String MODRINTH_API = "https://api.modrinth.com/v2";
+    private static final String CF_PROXY = "https://minevex.site/api/client/cf";
 
     // Bounded network settings. All manifest retries run on the engine worker pool.
     private static final int HTTP_CONNECT_TIMEOUT_MS = 10000;
@@ -435,12 +436,28 @@ public final class MinecraftEngine {
         pool.execute(new SearchModsTask(query, mcVersion, "mod", offset, cb, mainHandler));
     }
 
+    public void searchModrinthSorted(String query, String mcVersion, int offset, String sort, ModsCallback cb) {
+        pool.execute(new SearchModsTask(query, mcVersion, "mod", offset, cb, mainHandler, sort));
+    }
+
     public void searchModrinthModpacks(String query, int offset, ModsCallback cb) {
         pool.execute(new SearchModsTask(query, "", "modpack", offset, cb, mainHandler));
     }
 
+    public void searchModrinthModpacksSorted(String query, int offset, String sort, ModsCallback cb) {
+        pool.execute(new SearchModsTask(query, "", "modpack", offset, cb, mainHandler, sort));
+    }
+
     public void searchModrinthResourcePacks(String query, String mcVersion, int offset, ModsCallback cb) {
         pool.execute(new SearchModsTask(query, mcVersion, "resourcepack", offset, cb, mainHandler));
+    }
+
+    public void searchModrinthResourcePacksSorted(String query, String mcVersion, int offset, String sort, ModsCallback cb) {
+        pool.execute(new SearchModsTask(query, mcVersion, "resourcepack", offset, cb, mainHandler, sort));
+    }
+
+    public void searchCurseforge(String query, String mcVersion, String projectType, int offset, String sort, ModsCallback cb) {
+        pool.execute(new SearchCurseforgeTask(query, mcVersion, projectType, offset, sort, cb, mainHandler));
     }
 
     public void installModrinthResourcePack(LauncherStore.Profile profile, String slug, ProgressCallback cb) {
@@ -449,6 +466,10 @@ public final class MinecraftEngine {
 
     public void searchModrinthShaders(String query, String mcVersion, int offset, ModsCallback cb) {
         pool.execute(new SearchModsTask(query, mcVersion, "shader", offset, cb, mainHandler));
+    }
+
+    public void searchModrinthShadersSorted(String query, String mcVersion, int offset, String sort, ModsCallback cb) {
+        pool.execute(new SearchModsTask(query, mcVersion, "shader", offset, cb, mainHandler, sort));
     }
 
     public void installModrinthShader(LauncherStore.Profile profile, String slug, ProgressCallback cb) {
@@ -940,9 +961,14 @@ public final class MinecraftEngine {
         private final int offset;
         private final ModsCallback cb;
         private final Handler main;
+        private final String sort;
         SearchModsTask(String query, String mcVersion, String projectType, int offset, ModsCallback cb, Handler main) {
+            this(query, mcVersion, projectType, offset, cb, main, "");
+        }
+        SearchModsTask(String query, String mcVersion, String projectType, int offset, ModsCallback cb, Handler main, String sort) {
             this.query = query; this.mcVersion = mcVersion; this.projectType = projectType;
             this.offset = offset; this.cb = cb; this.main = main;
+            this.sort = sort != null ? sort : "";
         }
         @Override
         public void run() {
@@ -961,8 +987,13 @@ public final class MinecraftEngine {
                 } else {
                     facets = "[[\"project_type:mod\"],[\"categories:fabric\"],[\"versions:" + mcVersion + "\"]]";
                 }
+                String sortIndex = "";
+                if ("downloads".equals(sort)) sortIndex = "&index=downloads";
+                else if ("newest".equals(sort)) sortIndex = "&index=newest";
+                else if ("updated".equals(sort)) sortIndex = "&index=updated";
+                else if ("name".equals(sort)) sortIndex = "&index=name";
                 String url = MODRINTH_API + "/search?query=" + URLEncoder.encode(query != null ? query.trim() : "", "UTF-8") +
-                    "&limit=16&offset=" + Math.max(0, offset) + "&facets=" + URLEncoder.encode(facets, "UTF-8");
+                    "&limit=16&offset=" + Math.max(0, offset) + "&facets=" + URLEncoder.encode(facets, "UTF-8") + sortIndex;
                 JSONObject body = new JSONObject(httpGetString(url));
                 JSONArray hits = body.getJSONArray("hits");
                 int total = body.optInt("total_hits", hits.length());
@@ -990,6 +1021,181 @@ public final class MinecraftEngine {
         }
     }
 
+    private static int cfClassId(String projectType) {
+        if ("modpack".equals(projectType)) return 4471;
+        if ("resourcepack".equals(projectType)) return 12;
+        if ("shader".equals(projectType)) return 6552;
+        return 6;
+    }
+
+    private static final class SearchCurseforgeTask implements Runnable {
+        private final String query;
+        private final String mcVersion;
+        private final String projectType;
+        private final int offset;
+        private final String sort;
+        private final ModsCallback cb;
+        private final Handler main;
+        SearchCurseforgeTask(String query, String mcVersion, String projectType, int offset, String sort, ModsCallback cb, Handler main) {
+            this.query = query; this.mcVersion = mcVersion; this.projectType = projectType;
+            this.offset = offset; this.sort = sort != null ? sort : ""; this.cb = cb; this.main = main;
+        }
+        @Override public void run() {
+            try {
+                int sortField = "downloads".equals(sort) ? 6 : "newest".equals(sort) ? 3 : "name".equals(sort) ? 4 : 1;
+                String sortOrder = "name".equals(sort) ? "asc" : "desc";
+                StringBuilder u = new StringBuilder(CF_PROXY + "/mods/search?gameId=432&classId=" + cfClassId(projectType)
+                    + "&index=" + Math.max(0, offset) + "&pageSize=20&searchFilter="
+                    + URLEncoder.encode(query != null ? query.trim() : "", "UTF-8")
+                    + "&sortField=" + sortField + "&sortOrder=" + sortOrder);
+                if (mcVersion != null && mcVersion.length() > 0) {
+                    u.append("&gameVersion=").append(URLEncoder.encode(mcVersion, "UTF-8"));
+                }
+                if ("mod".equals(projectType)) u.append("&modLoaderType=4"); // Fabric (3 is LiteLoader)
+                JSONObject body = new JSONObject(httpGetString(u.toString()));
+                JSONArray hits = body.optJSONArray("data");
+                if (hits == null) hits = new JSONArray();
+                int total = body.optJSONObject("pagination") != null
+                    ? body.optJSONObject("pagination").optInt("totalCount", hits.length()) : hits.length();
+                List<ModItem> out = new ArrayList<ModItem>();
+                for (int i = 0; i < hits.length(); i++) {
+                    JSONObject h = hits.getJSONObject(i);
+                    long id = h.optLong("id", 0);
+                    if (id <= 0) continue;
+                    ModItem m = new ModItem();
+                    m.slug = "cf:" + id;
+                    m.title = h.optString("name");
+                    m.description = h.optString("summary", "");
+                    m.downloads = h.optLong("downloadCount", 0);
+                    JSONObject logo = h.optJSONObject("logo");
+                    m.iconUrl = logo != null ? logo.optString("thumbnailUrl", "") : "";
+                    m.author = "Author";
+                    JSONArray authors = h.optJSONArray("authors");
+                    if (authors != null && authors.length() > 0) {
+                        m.author = authors.getJSONObject(0).optString("name", "Author");
+                    }
+                    m.categories = new ArrayList<String>();
+                    JSONArray cats = h.optJSONArray("categories");
+                    if (cats != null) {
+                        for (int ci = 0; ci < cats.length(); ci++) {
+                            String cn = cats.getJSONObject(ci).optString("name", "");
+                            if (!cn.isEmpty()) m.categories.add(cn.toLowerCase(java.util.Locale.US));
+                        }
+                    }
+                    out.add(m);
+                }
+                main.post(new ModsPost(cb, out, null, total));
+            } catch (Exception e) {
+                String msg = e.getMessage() != null && e.getMessage().contains("HTTP 503")
+                    ? "CurseForge is not configured on the server yet. Use Modrinth for now."
+                    : "CurseForge search error: " + describeError(e);
+                main.post(new ModsPost(cb, new ArrayList<ModItem>(), msg, 0));
+            }
+        }
+    }
+
+    private static boolean cfHashMatches(File f, JSONArray hashes) throws Exception {
+        if (hashes == null || hashes.length() == 0) return true;
+        boolean anyRecognized = false;
+        for (int i = 0; i < hashes.length(); i++) {
+            JSONObject h = hashes.getJSONObject(i);
+            String value = h.optString("value", "").trim();
+            String algo = value.length() == 40 ? "SHA-1" : value.length() == 32 ? "MD5" : "";
+            if (algo.isEmpty()) continue;
+            anyRecognized = true;
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance(algo);
+            java.io.InputStream in = new java.io.FileInputStream(f);
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+            } finally { in.close(); }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : md.digest()) hex.append(String.format("%02x", b));
+            if (hex.toString().equalsIgnoreCase(value)) return true;
+        }
+        return !anyRecognized;
+    }
+
+    /**
+     * Downloads one compatible CurseForge file with the same safety rules as
+     * Modrinth installs: exact MC version (+ Fabric loader for mods) match,
+     * duplicate filename skip, hash verification when the file carries one.
+     * Returns the installed filename, or null when it was already present.
+     */
+    private static String installCurseforgeSingle(LauncherStore store, LauncherStore.Profile profile, long modId,
+                                                  File destDir, boolean needLoader,
+                                                  java.util.Set<Long> visited, List<String> installed,
+                                                  ProgressCallback cb, Handler main, int depth) throws Exception {
+        if (depth > 8 || modId <= 0 || !visited.add(modId)) return null;
+        JSONObject body = new JSONObject(httpGetString(CF_PROXY + "/mods/" + modId + "/files?index=0&pageSize=50"));
+        JSONArray files = body.optJSONArray("data");
+        if (files == null) files = new JSONArray();
+        JSONObject chosen = null;
+        String chosenDate = "";
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.getJSONObject(i);
+            JSONArray gvs = f.optJSONArray("gameVersions");
+            if (gvs == null) continue;
+            boolean versionOk = false;
+            boolean loaderOk = !needLoader;
+            for (int j = 0; j < gvs.length(); j++) {
+                String gv = gvs.optString(j);
+                if (gv.equalsIgnoreCase(profile.mcVersion)) versionOk = true;
+                if (gv.equalsIgnoreCase("Fabric")) loaderOk = true;
+            }
+            if (!versionOk || !loaderOk) continue;
+            String date = f.optString("fileDate", "");
+            if (chosen == null || date.compareTo(chosenDate) > 0) {
+                chosen = f;
+                chosenDate = date;
+            }
+        }
+        if (chosen == null) {
+            throw new Exception("No CurseForge build for MC " + profile.mcVersion
+                + (needLoader ? " on Fabric" : "") + " (incompatible version or loader).");
+        }
+        String rawName = chosen.optString("fileName", "").trim();
+        String base = rawName.replace('\\', '/');
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) base = base.substring(slash + 1);
+        String fileName = base.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (fileName.isEmpty()) throw new Exception("CurseForge file has no usable filename.");
+        if (!destDir.exists()) destDir.mkdirs();
+        File dest = new File(destDir, fileName);
+        if (dest.exists()) return null;
+        String dlUrl = chosen.optString("downloadUrl", "").trim();
+        if (dlUrl.isEmpty()) {
+            throw new Exception("This CurseForge file has no download URL. Download it from curseforge.com instead.");
+        }
+        httpDownloadFile(dlUrl, dest, cb, main, 25, 65, "Downloading " + fileName + "...");
+        if (!cfHashMatches(dest, chosen.optJSONArray("hashes"))) {
+            dest.delete();
+            throw new Exception("Hash verification failed for " + fileName + " (corrupt download). Nothing was kept.");
+        }
+        installed.add(fileName);
+        if (needLoader) {
+            JSONArray deps = chosen.optJSONArray("dependencies");
+            if (deps != null) {
+                for (int i = 0; i < deps.length(); i++) {
+                    JSONObject dep = deps.getJSONObject(i);
+                    if (dep.optInt("relationType", 0) == 3) {
+                        try {
+                            installCurseforgeSingle(store, profile, dep.optLong("modId", 0), destDir, true, visited, installed, cb, main, depth + 1);
+                        } catch (Exception ignored) {
+                            // A missing optional-looking dep must not fail a good install.
+                        }
+                    }
+                }
+            }
+        }
+        return fileName;
+    }
+
+    private static long parseCfSlug(String slug) {
+        try { return Long.parseLong(slug.substring(3).trim()); } catch (Exception e) { return 0; }
+    }
+
     private static final class InstallModpackTask implements Runnable {
         private final Context ctx;
         private final LauncherStore store;
@@ -1008,6 +1214,11 @@ public final class MinecraftEngine {
         @Override
         public void run() {
             try {
+                if (slug.startsWith("cf:")) {
+                    main.post(new PackDonePost(cb, false, null,
+                        "CurseForge modpacks: use Modrinth packs here, or download the pack zip from CurseForge and install it via Import Hub."));
+                    return;
+                }
                 ModpackInstaller.PackInstallResult res = ModpackInstaller.installModrinthModpack(
                     ctx, store, slug, displayName, iconId, new PackProgBridge(cb, main)
                 );
@@ -1072,6 +1283,24 @@ public final class MinecraftEngine {
                 MinecraftInstaller.unrecordDeletedMod(profileDir, slug);
                 File modsDir = new File(profileDir, "mods");
                 if (!modsDir.exists()) modsDir.mkdirs();
+                if (slug.startsWith("cf:")) {
+                    List<String> cfInstalled = new ArrayList<String>();
+                    String cfFile = installCurseforgeSingle(store, profile, parseCfSlug(slug), modsDir, true,
+                            new java.util.HashSet<Long>(), cfInstalled, cb, main, 0);
+                    if (cfFile == null) {
+                        main.post(new ProgressEvent(cb, 100, slug + " is already installed"));
+                        main.post(new DoneEvent(cb, true, slug + " is already installed."));
+                        return;
+                    }
+                    MinecraftInstaller.resolveMissingFabricDependencies(store.getContext(), modsDir, profile.mcVersion, null);
+                    int depCount = Math.max(0, cfInstalled.size() - 1);
+                    String cfMsg = depCount > 0
+                            ? "Installed " + cfFile + " + " + depCount + " required " + (depCount == 1 ? "dependency" : "dependencies")
+                            : "Installed " + cfFile;
+                    main.post(new ProgressEvent(cb, 100, cfMsg));
+                    main.post(new DoneEvent(cb, true, cfMsg));
+                    return;
+                }
                 List<String> installed = MinecraftInstaller.installFabricModWithDeps(modsDir, profile.mcVersion, slug);
                 if (installed.isEmpty()) {
                     // Check if already installed or no compatible MC build exists
@@ -1115,6 +1344,20 @@ public final class MinecraftEngine {
         public void run() {
             try {
                 main.post(new ProgressEvent(cb, 15, "Resolving texture pack " + slug + " for MC " + profile.mcVersion + "..."));
+                if (slug.startsWith("cf:")) {
+                    File rpDirCf = new File(store.getProfileDir(profile), "resourcepacks");
+                    if (!rpDirCf.exists()) rpDirCf.mkdirs();
+                    List<String> cfInstalled = new ArrayList<String>();
+                    String cfFile = installCurseforgeSingle(store, profile, parseCfSlug(slug), rpDirCf, false,
+                            new java.util.HashSet<Long>(), cfInstalled, cb, main, 0);
+                    if (cfFile == null) {
+                        main.post(new DoneEvent(cb, true, "Texture pack is already installed."));
+                        return;
+                    }
+                    main.post(new ProgressEvent(cb, 100, "Installed texture pack " + cfFile));
+                    main.post(new DoneEvent(cb, true, "Installed texture pack " + cfFile + " into resourcepacks/"));
+                    return;
+                }
                 String url = MODRINTH_API + "/project/" + URLEncoder.encode(slug, "UTF-8") +
                     "/version?game_versions=" + URLEncoder.encode("[\"" + profile.mcVersion + "\"]", "UTF-8");
                 JSONArray vers = new JSONArray(httpGetString(url));
@@ -1197,6 +1440,26 @@ public final class MinecraftEngine {
         public void run() {
             try {
                 main.post(new ProgressEvent(cb, 10, "Checking shader versions for MC " + profile.mcVersion + "..."));
+                if (slug.startsWith("cf:")) {
+                    File spDirCf = new File(store.getProfileDir(profile), "shaderpacks");
+                    if (!spDirCf.exists()) spDirCf.mkdirs();
+                    List<String> cfInstalled = new ArrayList<String>();
+                    String cfFile = installCurseforgeSingle(store, profile, parseCfSlug(slug), spDirCf, false,
+                            new java.util.HashSet<Long>(), cfInstalled, cb, main, 0);
+                    if (cfFile == null) {
+                        main.post(new DoneEvent(cb, true, "Shader pack is already installed."));
+                        return;
+                    }
+                    String problem = validateShaderZip(new File(spDirCf, cfFile));
+                    if (problem != null) {
+                        new File(spDirCf, cfFile).delete();
+                        main.post(new DoneEvent(cb, false, "Shader pack rejected (" + problem + "). Nothing was changed."));
+                        return;
+                    }
+                    main.post(new ProgressEvent(cb, 100, "Installed shader " + cfFile));
+                    main.post(new DoneEvent(cb, true, "Installed shader " + cfFile + " into shaderpacks/"));
+                    return;
+                }
                 JSONArray vers = new JSONArray(httpGetString(
                         MODRINTH_API + "/project/" + URLEncoder.encode(slug, "UTF-8") + "/version"));
                 JSONObject chosen = null;

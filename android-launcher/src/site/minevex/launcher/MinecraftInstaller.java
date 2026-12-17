@@ -2247,6 +2247,20 @@ public final class MinecraftInstaller {
         restoreServersDatIfMissing(ctx, profileDir);
         backupServersDat(ctx, profileDir);
 
+        // Skin sync on EVERY launch (mirrors PC sync_launching_account_skin):
+        // the normal Play path never ran syncMinevexOptimizationStack, so the
+        // profile kept the previous account's meta/PNG when switching accounts
+        // in the launcher without opening the skin viewer. Rewriting the
+        // active account's meta (and every account's map entry) here makes a
+        // plain account switch enough: the launching account's own uploaded
+        // PNG / saved skinName / own skin is what the mod applies.
+        try {
+            java.util.List<String> skinUsers = new java.util.ArrayList<>();
+            for (LauncherStore.Account a : store.getAccounts()) skinUsers.add(a.username);
+            SkinViewer3DView.syncAllProfileSkins(ctx, profileDir, skinUsers);
+            SkinViewer3DView.syncProfileSkinMeta(ctx, profileDir, store.getActiveAccount().username);
+        } catch (Throwable ignored) {}
+
         // Ensure mobile-safe, hardware-adaptive max-FPS options.txt & Sodium configs (VSync OFF / Unlimited FPS).
         ensureMobileSafeOptions(profileDir, store.getHardwareInfo());
         // Keep client-mod mouse scaling neutral (100%) so GameActivity scales 1..600% live across

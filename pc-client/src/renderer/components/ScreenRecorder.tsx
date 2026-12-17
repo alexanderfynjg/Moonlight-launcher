@@ -215,16 +215,22 @@ export function ScreenRecorderController({
   const togglePause = useCallback(() => {
     const rec = recorderRef.current
     if (!rec) return
-    if (rec.state === 'recording') {
-      rec.pause()
-      setPaused(true)
-      void mvx().recorder.hudSync(true, true, elapsedSec, settings.recordMic).catch(() => {})
-    } else if (rec.state === 'paused') {
-      rec.resume()
-      setPaused(false)
-      void mvx().recorder.hudSync(true, false, elapsedSec, settings.recordMic).catch(() => {})
+    try {
+      if (rec.state === 'recording') {
+        rec.pause()
+        setPaused(true)
+        void mvx().recorder.hudSync(true, true, elapsedSec, settings.recordMic).catch(() => {})
+      } else if (rec.state === 'paused') {
+        rec.resume()
+        setPaused(false)
+        void mvx().recorder.hudSync(true, false, elapsedSec, settings.recordMic).catch(() => {})
+      }
+    } catch (err) {
+      // Some WebView2 builds throw on pause/resume; keep the recording state
+      // untouched instead of desyncing the UI from the actual recorder.
+      notify?.('error', 'Pause Unavailable', err instanceof Error ? err.message : String(err))
     }
-  }, [elapsedSec, settings.recordMic])
+  }, [elapsedSec, settings.recordMic, notify])
 
   const startRecording = useCallback(async () => {
     if (stateRef.current.recording) return
@@ -299,10 +305,17 @@ export function ScreenRecorderController({
         if (!ev.data || ev.data.size === 0) return
         const sid = sessionIdRef.current
         if (!sid) return
-        writeQueueRef.current = writeQueueRef.current.then(async () => {
-          const buf = await ev.data.arrayBuffer()
-          await mvx().recorder.writeChunk(sid, Array.from(new Uint8Array(buf)))
-        })
+        // Keep the chain alive even if one IPC write fails: a rejected link
+        // used to silently drop every later chunk and block finishFile, which
+        // left the Rust BufWriter unflushed (truncated, unplayable file).
+        writeQueueRef.current = writeQueueRef.current
+          .then(async () => {
+            const buf = await ev.data.arrayBuffer()
+            await mvx().recorder.writeChunk(sid, Array.from(new Uint8Array(buf)))
+          })
+          .catch(err => {
+            console.error('[recorder] chunk write failed', err)
+          })
       }
 
       rec.onstop = () => {
@@ -314,7 +327,16 @@ export function ScreenRecorderController({
         setElapsedSec(0)
         void mvx().recorder.setFloatingHud(false).catch(() => {})
         if (sid) {
-          void writeQueueRef.current.then(async () => {
+          // Drain until the write queue is stable BEFORE finishing: the final
+          // dataavailable (which carries the MP4 moov tail) can land after
+          // onstop in some WebView2 builds. Finishing on a captured promise
+          // truncated that tail and produced unplayable files.
+          void (async () => {
+            let last: Promise<unknown>
+            do {
+              last = writeQueueRef.current
+              await last.catch(() => {})
+            } while (last !== writeQueueRef.current)
             try {
               const res = await mvx().recorder.finishFile(sid)
               notify?.(
@@ -325,7 +347,7 @@ export function ScreenRecorderController({
             } catch (err) {
               notify?.('error', 'Save Recording Failed', err instanceof Error ? err.message : String(err))
             }
-          })
+          })()
         }
       }
 

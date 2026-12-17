@@ -458,36 +458,41 @@ public final class MinevexUiDraw {
         }
 
         if (skinTex != null) {
-            boolean leftCloser = sinY < 0.0;
-            if (leftCloser) {
-                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, -6.0, 0.0, 4, armH, 4,
-                        44, 20, 44, 36, 52, 20, 52, 36, 48, 20, 48, 36, 40, 20, 40, 36, false);
-            } else {
-                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 6.0, 0.0, 4, armH, 4,
-                        36, 52, 52, 52, 44, 52, 60, 52, 40, 52, 56, 52, 32, 52, 48, 52, false);
+                        // Limbs drawn far-to-near by view-space depth so a rotated
+            // character never loses an arm/leg behind the torso. Screen-left
+            // limbs (bx<0) wear the right-arm/right-leg texture regions and
+            // screen-right limbs (bx>0) the left ones, outer layers included
+            // (the old calls passed scrambled outer UVs for the left limbs).
+            double[] limbBx = new double[] { -6.0, 6.0, -2.0, 2.0, 0.0 };
+            int[] limbOrder = new int[] { 0, 1, 2, 3, 4 };
+            for (int a = 0; a < 4; a++) {
+                for (int b = a + 1; b < 5; b++) {
+                    if (-limbBx[limbOrder[b]] * sinY < -limbBx[limbOrder[a]] * sinY) {
+                        int tmp = limbOrder[a]; limbOrder[a] = limbOrder[b]; limbOrder[b] = tmp;
+                    }
+                }
             }
-            if (leftCloser) {
-                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, -2.0, 0.0, 4, legH, 4,
-                        4, 20, 4, 36, 12, 20, 12, 36, 8, 20, 8, 36, 0, 20, 0, 36, false);
-                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
-                        20, 52, 4, 52, 28, 52, 12, 52, 24, 52, 8, 52, 16, 52, 0, 52, false);
-            } else {
-                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
-                        20, 52, 4, 52, 28, 52, 12, 52, 24, 52, 8, 52, 16, 52, 0, 52, false);
-                drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, -2.0, 0.0, 4, legH, 4,
-                        4, 20, 4, 36, 12, 20, 12, 36, 8, 20, 8, 36, 0, 20, 0, 36, false);
-            }
-            drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 0.0, 0.0, 8, bodyH, 4,
-                    20, 20, 20, 36, 32, 20, 32, 36, 28, 20, 28, 36, 16, 20, 16, 36, false);
-            if (capeTex != null && showBack && capeW >= 2) {
-                drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, true);
-            }
-            if (leftCloser) {
-                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 6.0, 0.0, 4, armH, 4,
-                        36, 52, 52, 52, 44, 52, 60, 52, 40, 52, 56, 52, 32, 52, 48, 52, false);
-            } else {
-                drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, -6.0, 0.0, 4, armH, 4,
-                        44, 20, 44, 36, 52, 20, 52, 36, 48, 20, 48, 36, 40, 20, 40, 36, false);
+            for (int li = 0; li < 5; li++) {
+                int limb = limbOrder[li];
+                if (limb == 0) {
+                    drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, -6.0, 0.0, 4, armH, 4,
+                            44, 20, 44, 36, 52, 20, 52, 36, 48, 20, 48, 36, 40, 20, 40, 36, false);
+                } else if (limb == 1) {
+                    drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 6.0, 0.0, 4, armH, 4,
+                            36, 52, 36, 36, 44, 52, 44, 36, 48, 52, 48, 36, 32, 52, 32, 36, false);
+                } else if (limb == 2) {
+                    drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, -2.0, 0.0, 4, legH, 4,
+                            4, 20, 4, 36, 12, 20, 12, 36, 8, 20, 8, 36, 0, 20, 0, 36, false);
+                } else if (limb == 3) {
+                    drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
+                            20, 52, 20, 36, 28, 52, 28, 36, 24, 52, 24, 36, 16, 52, 16, 36, false);
+                } else {
+                    if (capeTex != null && showBack && capeW >= 2) {
+                        drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, true);
+                    }
+                    drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 0.0, 0.0, 8, bodyH, 4,
+                            20, 20, 20, 36, 32, 20, 32, 36, 28, 20, 28, 36, 16, 20, 16, 36, false);
+                }
             }
             drawSkinBox3D(ctx, skinTex, cx, headY, s, cosY, sinY, 0.0, 0.0, 8, headH, 8,
                     8, 8, 40, 8, 24, 8, 56, 8, 16, 8, 48, 8, 0, 8, 32, 8, true);
@@ -515,40 +520,60 @@ public final class MinevexUiDraw {
         int rh = Math.max(1, hPx / s);
         int hatPad = inflateHat ? 1 : 0;
 
-        double zFace = (cosY >= 0.0) ? (bz + hd) : (bz - hd);
-        int fx1 = cx + (int) Math.round(((bx - hw) * cosY + zFace * sinY) * s);
-        int fx2 = cx + (int) Math.round(((bx + hw) * cosY + zFace * sinY) * s);
-        int fLeft = Math.min(fx1, fx2);
-        int fW = Math.abs(fx2 - fx1);
-        if (fW > 0) {
-            int u = (cosY >= 0.0) ? fU : bU;
-            int v = (cosY >= 0.0) ? fV : bV;
-            int ou = (cosY >= 0.0) ? fOU : bOU;
-            int ov = (cosY >= 0.0) ? fOV : bOV;
-            drawSkinRect(ctx, tex, fLeft, topY, fW, hPx, u, v, wUnits, rh);
-            drawSkinRect(ctx, tex, fLeft - hatPad, topY - hatPad, fW + hatPad * 2, hPx + hatPad * 2, ou, ov, wUnits, rh);
+        // Painter's algorithm over the four side faces: draw far faces first so
+        // a rotated box never shows a missing or wrongly-overlapping limb.
+        // Face ids: 0 front (+z), 1 back (-z), 2 left (-x), 3 right (+x).
+        int[][] uv = new int[][] {
+            { fU, fV, fOU, fOV },
+            { bU, bV, bOU, bOV },
+            { lU, lV, lOU, lOV },
+            { rU, rV, rOU, rOV },
+        };
+        boolean[] visible = new boolean[] { cosY > 0.02, cosY < -0.02, sinY > 0.02, sinY < -0.02 };
+        double[] depth = new double[4];
+        double[][] centers = new double[][] {
+            { bx, bz + hd }, { bx, bz - hd }, { bx - hw, bz }, { bx + hw, bz },
+        };
+        for (int i = 0; i < 4; i++) {
+            depth[i] = -centers[i][0] * sinY + centers[i][1] * cosY;
         }
-
-        if (Math.abs(sinY) > 0.02) {
-            boolean showLeft = sinY > 0.0;
-            double xSide = showLeft ? (bx + hw) : (bx - hw);
-            int sx1 = cx + (int) Math.round((xSide * cosY + (bz - hd) * sinY) * s);
-            int sx2 = cx + (int) Math.round((xSide * cosY + (bz + hd) * sinY) * s);
-            int sLeft = Math.min(sx1, sx2);
-            int sW = Math.abs(sx2 - sx1);
-            if (sW > 0) {
-                int su = showLeft ? lU : rU;
-                int sv = showLeft ? lV : rV;
-                int sou = showLeft ? lOU : rOU;
-                int sov = showLeft ? lOV : rOV;
-                drawSkinRect(ctx, tex, sLeft, topY, sW, hPx, su, sv, dUnits, rh);
-                drawSkinRect(ctx, tex, sLeft, topY - hatPad, sW, hPx + hatPad * 2, sou, sov, dUnits, rh);
-                ctx.fill(sLeft, topY, sLeft + sW, topY + hPx, 0x2A000000);
+        int[] order = new int[] { 0, 1, 2, 3 };
+        for (int a = 0; a < 3; a++) {
+            for (int b = a + 1; b < 4; b++) {
+                if (depth[order[b]] < depth[order[a]]) {
+                    int tmp = order[a]; order[a] = order[b]; order[b] = tmp;
+                }
+            }
+        }
+        for (int oi = 0; oi < 4; oi++) {
+            int face = order[oi];
+            if (!visible[face]) continue;
+            double x1;
+            double z1;
+            double x2;
+            double z2;
+            if (face == 0) { x1 = bx - hw; z1 = bz + hd; x2 = bx + hw; z2 = bz + hd; }
+            else if (face == 1) { x1 = bx + hw; z1 = bz - hd; x2 = bx - hw; z2 = bz - hd; }
+            else if (face == 2) { x1 = bx - hw; z1 = bz + hd; x2 = bx - hw; z2 = bz - hd; }
+            else { x1 = bx + hw; z1 = bz - hd; x2 = bx + hw; z2 = bz + hd; }
+            int sx1 = cx + (int) Math.round((x1 * cosY + z1 * sinY) * s);
+            int sx2 = cx + (int) Math.round((x2 * cosY + z2 * sinY) * s);
+            int left = Math.min(sx1, sx2);
+            int w = Math.abs(sx2 - sx1);
+            if (w <= 0) continue;
+            boolean isSide = face >= 2;
+            int rw = isSide ? dUnits : wUnits;
+            drawSkinRect(ctx, tex, left, topY, w, hPx, uv[face][0], uv[face][1], rw, rh);
+            if (isSide) {
+                drawSkinRect(ctx, tex, left, topY - hatPad, w, hPx + hatPad * 2, uv[face][2], uv[face][3], rw, rh);
+                ctx.fill(left, topY, left + w, topY + hPx, 0x2A000000);
+            } else {
+                drawSkinRect(ctx, tex, left - hatPad, topY - hatPad, w + hatPad * 2, hPx + hatPad * 2, uv[face][2], uv[face][3], rw, rh);
             }
         }
     }
 
-    private static void drawSkinRect(DrawContext ctx, Identifier tex, int x, int y, int w, int h, int u, int v, int rw, int rh) {
+private static void drawSkinRect(DrawContext ctx, Identifier tex, int x, int y, int w, int h, int u, int v, int rw, int rh) {
         if (w <= 0 || h <= 0) return;
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, x, y, (float) u, (float) v, w, h, rw, rh, 64, 64);
     }

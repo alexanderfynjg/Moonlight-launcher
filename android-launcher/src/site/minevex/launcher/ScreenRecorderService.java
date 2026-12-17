@@ -59,11 +59,16 @@ public final class ScreenRecorderService extends Service {
     public static volatile String lastError = "";
 
     private MediaProjection mediaProjection;
+    private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
     private MediaRecorder mediaRecorder;
     private ParcelFileDescriptor outputPfd;
     private File legacyOutputFile;
     private Uri mediaStoreUri;
+    /** True when the output file never got a valid finalize (start failed or
+     *  stop() threw): the pending MediaStore entry is deleted instead of
+     *  being published as a corrupt gallery video. */
+    private boolean discardOutput = false;
 
     public static int getElapsedSeconds() {
         if (!isRecording || startedAtMs <= 0L) return 0;
@@ -124,21 +129,45 @@ public final class ScreenRecorderService extends Service {
 
     private void startRecordingInternal(int resultCode, Intent data, int targetH, int fps, int bitrate, boolean recordMic) {
         lastError = "";
+        discardOutput = false;
         try {
             MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             if (mpm == null || data == null) throw new Exception("MediaProjection unavailable.");
             mediaProjection = mpm.getMediaProjection(resultCode, data);
             if (mediaProjection == null) throw new Exception("Screen capture permission denied.");
+            // REQUIRED on Android 14+: createVirtualDisplay() throws
+            // IllegalStateException when no callback is registered (official
+            // media-projection docs, Resource recovery). Without this the
+            // recording never starts on modern Android and the already-created
+            // MediaStore entry was published empty/corrupt.
+            projectionCallback = new MediaProjection.Callback() {
+                @Override public void onStop() {
+                    // System ended the session (status-bar chip tap, screen lock,
+                    // another projection started): finalize cleanly ourselves.
+                    if (isRecording) stopRecordingInternal();
+                    stopSelf();
+                }
+            };
+            mediaProjection.registerCallback(projectionCallback, new android.os.Handler(android.os.Looper.getMainLooper()));
 
             DisplayMetrics dm = new DisplayMetrics();
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+            int rotation = 0;
             if (wm != null && wm.getDefaultDisplay() != null) {
                 wm.getDefaultDisplay().getRealMetrics(dm);
+                rotation = wm.getDefaultDisplay().getRotation();
             } else {
                 dm = getResources().getDisplayMetrics();
             }
-            int screenW = Math.max(640, dm.widthPixels);
-            int screenH = Math.max(360, dm.heightPixels);
+            // getRealMetrics reports the natural (portrait on phones) size even
+            // in landscape gameplay; swap when rotated so the recorded video
+            // matches the landscape screen instead of being squeezed portrait.
+            int naturalW = Math.max(640, dm.widthPixels);
+            int naturalH = Math.max(360, dm.heightPixels);
+            boolean landscapeRotation = rotation == android.view.Surface.ROTATION_90
+                    || rotation == android.view.Surface.ROTATION_270;
+            int screenW = landscapeRotation ? Math.max(naturalW, naturalH) : Math.min(naturalW, naturalH);
+            int screenH = landscapeRotation ? Math.min(naturalW, naturalH) : Math.max(naturalW, naturalH);
             int density = Math.max(160, dm.densityDpi);
 
             // Compute even dimensions preserving aspect ratio
@@ -205,6 +234,7 @@ public final class ScreenRecorderService extends Service {
         } catch (Throwable t) {
             lastError = t.getMessage() != null ? t.getMessage() : t.toString();
             LauncherLog.append(this, "RECORDER", "Start failed: " + lastError);
+            discardOutput = true;
             stopRecordingInternal();
             stopSelf();
         }
@@ -231,20 +261,36 @@ public final class ScreenRecorderService extends Service {
     }
 
     private void stopRecordingInternal() {
+        boolean wasRecording = isRecording;
         isRecording = false;
+        // stop() while paused throws IllegalStateException on most OEMs, which
+        // used to be swallowed and left an unfinalized (corrupt) MP4. Resume
+        // first so stop() can write the moov atom properly.
+        if (isPaused && mediaRecorder != null) {
+            try { mediaRecorder.resume(); } catch (Throwable ignored) {}
+        }
         isPaused = false;
         try {
             if (mediaRecorder != null) {
-                try { mediaRecorder.stop(); } catch (Throwable ignored) {}
-                try { mediaRecorder.reset(); } catch (Throwable ignored) {}
-                try { mediaRecorder.release(); } catch (Throwable ignored) {}
-                mediaRecorder = null;
+                try { mediaRecorder.stop(); } catch (Throwable t) {
+                    // No frames were ever delivered (or stop raced the source):
+                    // the file cannot be finalized, so discard it below instead
+                    // of publishing a corrupt entry to the gallery.
+                    if (wasRecording) discardOutput = true;
+                }
             }
         } catch (Throwable ignored) {}
         try {
             if (virtualDisplay != null) {
                 virtualDisplay.release();
                 virtualDisplay = null;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            if (mediaRecorder != null) {
+                try { mediaRecorder.reset(); } catch (Throwable ignored) {}
+                try { mediaRecorder.release(); } catch (Throwable ignored) {}
+                mediaRecorder = null;
             }
         } catch (Throwable ignored) {}
         try {
@@ -260,14 +306,23 @@ public final class ScreenRecorderService extends Service {
             }
         } catch (Throwable ignored) {}
 
-        // Publish into Android Gallery / Photos & Videos
+        // Publish into Android Gallery / Photos & Videos. A failed start or a
+        // failed stop() never finalized the MP4, so delete the pending entry
+        // instead of publishing a corrupt file the gallery cannot play.
         if (Build.VERSION.SDK_INT >= 29 && mediaStoreUri != null) {
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Video.Media.IS_PENDING, 0);
-                getContentResolver().update(mediaStoreUri, cv, null, null);
-            } catch (Throwable ignored) {}
+            if (discardOutput) {
+                try { getContentResolver().delete(mediaStoreUri, null, null); } catch (Throwable ignored) {}
+            } else {
+                try {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Video.Media.IS_PENDING, 0);
+                    getContentResolver().update(mediaStoreUri, cv, null, null);
+                } catch (Throwable ignored) {}
+            }
             mediaStoreUri = null;
+        } else if (legacyOutputFile != null && legacyOutputFile.exists() && discardOutput) {
+            try { legacyOutputFile.delete(); } catch (Throwable ignored) {}
+            legacyOutputFile = null;
         } else if (legacyOutputFile != null && legacyOutputFile.exists()) {
             try {
                 MediaScannerConnection.scanFile(this, new String[] { legacyOutputFile.getAbsolutePath() }, new String[] { "video/mp4" }, null);
