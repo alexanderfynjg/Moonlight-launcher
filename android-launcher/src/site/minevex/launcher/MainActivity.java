@@ -217,6 +217,8 @@ public final class MainActivity extends Activity {
     private TextView modsSourceBtn;
     private TextView modsSortBtn;
     private UiKit.VectorIconView modsSourceIcon;
+    private LinearLayout modsPickerPanel;
+    private String modsPickerOpen = "";
 
     // Floating Update Overlay views
     private FrameLayout appOverlayRoot;
@@ -1783,7 +1785,7 @@ public final class MainActivity extends Activity {
         sourceBtn.addView(srcChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
         UiKit.attachSpringTouch(sourceBtn);
         sourceBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showModsSourcePicker(); }
+            @Override public void onClick(View v) { toggleModsPicker("source"); }
         });
         LinearLayout.LayoutParams sourceBtnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         sourceBtnLp.rightMargin = UiKit.dp(this, 6);
@@ -1804,10 +1806,20 @@ public final class MainActivity extends Activity {
         sortBtn.addView(sortChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
         UiKit.attachSpringTouch(sortBtn);
         sortBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showModsSortPicker(); }
+            @Override public void onClick(View v) { toggleModsPicker("sort"); }
         });
         modsPickerRow.addView(sortBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         page.addView(modsPickerRow, pickerRowLp);
+
+        // Inline dropdown panel (drops right below the pills like the PC menu,
+        // never a popup dialog). Rebuilt when a picker is opened.
+        modsPickerPanel = new LinearLayout(this);
+        modsPickerPanel.setOrientation(LinearLayout.VERTICAL);
+        modsPickerPanel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        panelLp.bottomMargin = UiKit.dp(this, 7);
+        page.addView(modsPickerPanel, panelLp);
 
         // Detached legacy references kept non-null so existing callbacks never NPE
         LauncherStore.Profile apInit = store.getActiveProfile();
@@ -7335,11 +7347,25 @@ public final class MainActivity extends Activity {
         if (modsSortBtn != null) modsSortBtn.setText(modsSortLabel(modsSort));
     }
 
-    private void showModsSourcePicker() {
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, UiKit.dp(this, 8), 0, 0);
-        final android.app.Dialog[] holder = new android.app.Dialog[1];
+    private void toggleModsPicker(String which) {
+        if (modsPickerPanel == null) return;
+        if (which.equals(modsPickerOpen)) {
+            modsPickerOpen = "";
+            modsPickerPanel.setVisibility(View.GONE);
+            modsPickerPanel.removeAllViews();
+            return;
+        }
+        modsPickerOpen = which;
+        modsPickerPanel.removeAllViews();
+        modsPickerPanel.setVisibility(View.VISIBLE);
+        modsPickerPanel.setBackground(UiKit.rounded(this, 0xF0141417, 0x22FFFFFF, 12));
+        int pad = UiKit.dp(this, 8);
+        modsPickerPanel.setPadding(pad, pad, pad, pad);
+        if ("source".equals(which)) buildSourcePickerRows();
+        else buildSortPickerRows();
+    }
+
+    private void buildSourcePickerRows() {
         String[] ids = new String[] { "modrinth", "curseforge" };
         String[] labels = new String[] { "Modrinth", "CurseForge" };
         String[] subs = new String[] {
@@ -7354,20 +7380,20 @@ public final class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0xFF15151A,
-                    selected ? 0xFF8B5CF6 : 0x22FFFFFF, 11));
-            row.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0x0015151A,
+                    selected ? 0xFF8B5CF6 : 0x0022FFFF, 10));
+            row.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = UiKit.dp(this, 8);
+            rowLp.bottomMargin = UiKit.dp(this, 4);
             UiKit.VectorIconView ic = new UiKit.VectorIconView(this, icons[i], iconColors[i]);
             row.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 20), UiKit.dp(this, 20)));
             LinearLayout texts = new LinearLayout(this);
             texts.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams txLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             txLp.leftMargin = UiKit.dp(this, 10);
-            texts.addView(makeText(labels[i], 12f, UiKit.TEXT, true));
-            texts.addView(makeText(subs[i], 10f, UiKit.MUTED, false));
+            texts.addView(makeText(labels[i], 11.5f, UiKit.TEXT, true));
+            texts.addView(makeText(subs[i], 9.5f, UiKit.MUTED, false));
             row.addView(texts, txLp);
             if (selected) {
                 UiKit.VectorIconView chk = new UiKit.VectorIconView(this, "check", UiKit.ACCENT_LIGHT);
@@ -7378,47 +7404,55 @@ public final class MainActivity extends Activity {
                 @Override public void onClick(View v) {
                     modsSource = ids[idx];
                     updateModsPickerLabels();
-                    if (holder[0] != null) holder[0].dismiss();
+                    toggleModsPicker("source"); // closes
                     if (modsMode == MODS_BROWSE || modsMode == MODS_PACKS || modsMode == MODS_TEXTURES || modsMode == MODS_SHADERS) {
                         runModSearch(null);
                     }
                 }
             });
-            body.addView(row, rowLp);
+            modsPickerPanel.addView(row, rowLp);
         }
-        holder[0] = showMinevexDialog("Download source", "Choose where to search mods", body);
     }
 
-    private void showModsSortPicker() {
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, UiKit.dp(this, 8), 0, 0);
-        final android.app.Dialog[] holder = new android.app.Dialog[1];
+    private void buildSortPickerRows() {
         String[] ids = new String[] { "relevance", "downloads", "newest", "name" };
+        String[] icons = new String[] { "target", "download", "clock", "az" };
+        int[] colors = new int[] { 0xFFA78BFA, 0xFF6EE7B7, 0xFF7DD3FC, 0xFFFCD34D };
         for (int i = 0; i < ids.length; i++) {
             final int idx = i;
             boolean selected = ids[i].equals(modsSort);
-            TextView row = makeText(modsSortLabel(ids[i]), 12f, selected ? UiKit.ACCENT_SOFT : UiKit.TEXT, true);
-            row.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
-            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0xFF15151A,
-                    selected ? 0xFF8B5CF6 : 0x22FFFFFF, 11));
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(UiKit.rounded(this, selected ? 0x338B5CF6 : 0x0015151A,
+                    selected ? 0xFF8B5CF6 : 0x0022FFFF, 10));
+            row.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 9), UiKit.dp(this, 10), UiKit.dp(this, 9));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = UiKit.dp(this, 8);
+            rowLp.bottomMargin = UiKit.dp(this, 4);
+            UiKit.VectorIconView ic = new UiKit.VectorIconView(this, icons[i], colors[i]);
+            row.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
+            TextView lbl = makeText(modsSortLabel(ids[i]), 11.5f, selected ? UiKit.ACCENT_SOFT : UiKit.TEXT, true);
+            LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lblLp.leftMargin = UiKit.dp(this, 9);
+            row.addView(lbl, lblLp);
+            if (selected) {
+                UiKit.VectorIconView chk = new UiKit.VectorIconView(this, "check", UiKit.ACCENT_LIGHT);
+                row.addView(chk, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
+            }
             UiKit.attachSpringTouch(row);
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     modsSort = ids[idx];
                     updateModsPickerLabels();
-                    if (holder[0] != null) holder[0].dismiss();
+                    toggleModsPicker("sort"); // closes
                     if (modsMode == MODS_BROWSE || modsMode == MODS_PACKS || modsMode == MODS_TEXTURES || modsMode == MODS_SHADERS) {
                         runModSearch(null);
                     }
                 }
             });
-            body.addView(row, rowLp);
+            modsPickerPanel.addView(row, rowLp);
         }
-        holder[0] = showMinevexDialog("Sort results", "How should results be ordered?", body);
     }
 
     void runModSearch(String forcedQuery) {

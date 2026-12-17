@@ -448,7 +448,11 @@ pub async fn search_curseforge(query: &str, mc_version: &str, loader: &str, proj
                 slug: format!("cf:{}", id),
                 title: h["name"].as_str().unwrap_or("").into(),
                 description: h["summary"].as_str().unwrap_or("").into(),
-                icon_url: h["logo"]["thumbnailUrl"].as_str().map(|s| s.into()),
+                // Prefer the full-size logo: thumbnailUrl is often null/hotlink-blocked
+                // and renders as a broken image on the cards.
+                icon_url: h["logo"]["url"].as_str()
+                    .or(h["logo"]["thumbnailUrl"].as_str())
+                    .map(|s| s.into()),
                 downloads: h["downloadCount"].as_u64().unwrap_or(0),
                 categories: h["categories"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default(),
                 versions,

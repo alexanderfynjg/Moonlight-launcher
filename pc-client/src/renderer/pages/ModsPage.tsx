@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowDownWideNarrow, CheckCircle2, ChevronDown, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertTriangle, ArrowDownAZ, ArrowDownWideNarrow, CheckCircle2, ChevronDown, Clock3, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Target, Trash2, Upload, Video } from 'lucide-react'
 import type { InstalledMod, LaunchIssue, ModrinthHit, ProfileRecord } from '../../shared/types'
 import { isModrinthHitInstalled } from '../lib/modsMatching'
 import { cleanupStagedFile, formatBytes, mvx, stageBrowserFile } from '../services/client'
@@ -23,8 +24,45 @@ function GlassDropdown({
   onPick: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 0 })
+  const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // Portal + fixed positioning: the menu always paints above the cards below
+  // (backdrop-blur cards create their own stacking contexts, so a plain
+  // absolute menu gets covered no matter its z-index).
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const el = rootRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const menuH = 52 + options.length * 38
+      const below = r.bottom + 8
+      const top = below + menuH > window.innerHeight - 8 && r.top - 8 - menuH > 8 ? r.top - 8 - menuH : below
+      setPos({ top, left: r.left, width: r.width })
+    }
+    place()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return
+      setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, options.length])
+
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#71717A]">{label}</p>
       <button
         type="button"
@@ -37,25 +75,28 @@ function GlassDropdown({
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{valueLabel}</span>
         <ChevronDown size={14} className={`shrink-0 text-[#A1A1AA] transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && (
-        <>
-          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default bg-transparent" onClick={() => setOpen(false)} />
-          <div role="menu" className="animate-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#141417]/85 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
-            {options.map(o => (
-              <button
-                key={o.id}
-                type="button"
-                role="menuitem"
-                onClick={() => { onPick(o.id); setOpen(false) }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#E4E4E7] transition hover:bg-white/[0.08]"
-              >
-                {o.icon}
-                <span className="flex-1">{o.label}</span>
-                {valueLabel === o.label && <CheckCircle2 size={13} className="text-[#A78BFA]" />}
-              </button>
-            ))}
-          </div>
-        </>
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          className="animate-pop fixed z-[9999] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#141417]/95 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] backdrop-blur-2xl"
+        >
+          {options.map(o => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              onClick={() => { onPick(o.id); setOpen(false) }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#E4E4E7] transition hover:bg-white/[0.08]"
+            >
+              {o.icon}
+              <span className="flex-1">{o.label}</span>
+              {valueLabel === o.label && <CheckCircle2 size={13} className="text-[#A78BFA]" />}
+            </button>
+          ))}
+        </div>,
+        document.body,
       )}
     </div>
   )
@@ -484,10 +525,10 @@ export default function ModsPage({
     { id: 'curseforge', label: 'CurseForge', icon: <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" /> },
   ]
   const sortOptions = [
-    { id: 'relevance', label: 'Most relevant' },
-    { id: 'downloads', label: 'Most downloaded' },
-    { id: 'newest', label: 'Newest first' },
-    { id: 'name', label: 'Name A-Z' },
+    { id: 'relevance', label: 'Most relevant', icon: <Target size={14} className="text-[#A78BFA]" /> },
+    { id: 'downloads', label: 'Most downloaded', icon: <Download size={14} className="text-emerald-300" /> },
+    { id: 'newest', label: 'Newest first', icon: <Clock3 size={14} className="text-sky-300" /> },
+    { id: 'name', label: 'Name A-Z', icon: <ArrowDownAZ size={14} className="text-amber-300" /> },
   ]
 
   return (
@@ -771,11 +812,17 @@ export default function ModsPage({
               >
                 {/* Top: Icon + Name + Download Icon Count, Author underneath */}
                 <div className="flex items-start gap-3">
-                  {h.iconUrl ? (
-                    <img src={h.iconUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-white/[0.1] bg-[#09090B] object-cover" />
-                  ) : (
-                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#09090B] text-[#A1A1AA]"><Package size={18} /></div>
-                  )}
+                  <div className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/[0.1] bg-[#09090B] text-[#A1A1AA]">
+                    <Package size={18} />
+                    {h.iconUrl ? (
+                      <img
+                        src={h.iconUrl}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={e => { e.currentTarget.style.display = 'none' }}
+                      />
+                    ) : null}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="truncate text-sm font-bold text-white">{h.title}</h3>
@@ -1022,6 +1069,9 @@ export default function ModsPage({
             {source === 'curseforge'
               ? 'CurseForge modpacks install via Import Hub. Required dependencies are downloaded with the mod.'
               : 'Required dependencies download with the mod and are verified by SHA-1.'}
+          </p>
+          <p className="text-[10.5px] leading-relaxed text-[#71717A]">
+            Mod data and files come from Modrinth and CurseForge. Minevex is not affiliated with or endorsed by them.
           </p>
         </div>
         <div className="mvx-card p-4">

@@ -3713,6 +3713,40 @@ public final class UiKit {
                 c.drawCircle(ox + 12 * u, oy + 10.5f * u, 1.3f * u, paint);
                 c.drawCircle(ox + 16 * u, oy + 10.5f * u, 1.3f * u, paint);
                 paint.setStyle(Paint.Style.STROKE);
+            } else if ("target".equals(iconName)) {
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 8 * u, paint);
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 4.2f * u, paint);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 1.6f * u, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else if ("clock".equals(iconName)) {
+                c.drawCircle(ox + 12 * u, oy + 12 * u, 8.4f * u, paint);
+                path.reset();
+                path.moveTo(ox + 12 * u, oy + 7 * u);
+                path.lineTo(ox + 12 * u, oy + 12 * u);
+                path.lineTo(ox + 15.5f * u, oy + 14 * u);
+                c.drawPath(path, paint);
+            } else if ("az".equals(iconName)) {
+                // A over Z: sort-by-name mark.
+                path.reset();
+                path.moveTo(ox + 5 * u, oy + 10 * u);
+                path.lineTo(ox + 8 * u, oy + 3.5f * u);
+                path.lineTo(ox + 11 * u, oy + 10 * u);
+                path.moveTo(ox + 6.2f * u, oy + 7.4f * u);
+                path.lineTo(ox + 9.8f * u, oy + 7.4f * u);
+                c.drawPath(path, paint);
+                path.reset();
+                path.moveTo(ox + 5 * u, oy + 14 * u);
+                path.lineTo(ox + 11 * u, oy + 14 * u);
+                path.lineTo(ox + 5 * u, oy + 20.5f * u);
+                path.lineTo(ox + 11 * u, oy + 20.5f * u);
+                c.drawPath(path, paint);
+                c.drawLine(ox + 15.5f * u, oy + 4 * u, ox + 15.5f * u, oy + 19 * u, paint);
+                path.reset();
+                path.moveTo(ox + 13 * u, oy + 16.5f * u);
+                path.lineTo(ox + 15.5f * u, oy + 19.5f * u);
+                path.lineTo(ox + 18 * u, oy + 16.5f * u);
+                c.drawPath(path, paint);
             } else if ("modrinth".equals(iconName) || "curseforge".equals(iconName)) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor("modrinth".equals(iconName) ? 0xFF1BD96A : 0xFFF16436);
