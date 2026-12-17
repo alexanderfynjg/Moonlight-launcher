@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.102-beta"><img src="https://img.shields.io/badge/Windows-v1.0.102--beta-8B5CF6?style=flat-square" alt="Windows v1.0.102-beta" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.181-beta"><img src="https://img.shields.io/badge/Android-v2.2.181--beta-22C55E?style=flat-square" alt="Android v2.2.181-beta" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.182-beta"><img src="https://img.shields.io/badge/Android-v2.2.182--beta-22C55E?style=flat-square" alt="Android v2.2.182-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/tAKNvErDND"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.102-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 8.7 MB | `0bf8ba8966fe053985922c2e1d090b0ef76a7792b8190fabbfad48d3a8560d3d` |
-| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.181-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 56 MB | `46d8c7455ad9e6c5ee3f97000cd4424bd23e0b623f8cacc7aa5f03badd2243b2` |
+| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.102-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 0 MB | `` |
+| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.182-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 56 MB | `d954996c7050a434caf28e1e3666dfec3422dfd55fba01e70fad1017aa8d43ea` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 

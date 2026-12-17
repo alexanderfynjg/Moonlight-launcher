@@ -511,9 +511,9 @@ public final class ControlEditor {
         out.add(make("key_d", "D", 68, 44, 44, Gravity.START | Gravity.BOTTOM, 108, 58));
         if (spec == null || spec.showSprintSneak) {
             Def spr = make("key_sprint", "SPR", 341, 38, 30, Gravity.START | Gravity.BOTTOM, 12, 112);
-            spr.toggleable = true; out.add(spr);
+            spr.toggleable = false; out.add(spr);
             Def snk = make("key_sneak", "SNK", 340, 38, 30, Gravity.START | Gravity.BOTTOM, 112, 112);
-            snk.toggleable = true; snk.inMenu = true; out.add(snk);
+            snk.toggleable = false; snk.inMenu = true; out.add(snk);
         }
         // Top-left utility keys (ESC, CHAT+Keyboard, RSHIFT for Minevex 26.3 Menu — visible in both game & menus!)
         Def esc = make("key_esc_263", "ESC", 256, 40, 30, Gravity.START | Gravity.TOP, 12, 14);
@@ -545,9 +545,9 @@ public final class ControlEditor {
         out.add(make("key_d", "D", 68, 42, 42, Gravity.START | Gravity.BOTTOM, 104, 56));
         if (spec == null || spec.showSprintSneak) {
             Def spr = make("key_sprint", "SPR", 341, 36, 30, Gravity.START | Gravity.BOTTOM, 12, 108);
-            spr.toggleable = true; out.add(spr);
+            spr.toggleable = false; out.add(spr);
             Def snk = make("key_sneak", "SNK", 340, 36, 30, Gravity.START | Gravity.BOTTOM, 110, 108);
-            snk.toggleable = true; snk.inMenu = true; out.add(snk);
+            snk.toggleable = false; snk.inMenu = true; out.add(snk);
         }
         out.add(make("key_jump", "JUMP", 32, 46, 46, Gravity.END | Gravity.BOTTOM, 14, 56));
         Def pri = make("key_pri", "PRI", 0, 46, 46, Gravity.END | Gravity.BOTTOM, 66, 106);
@@ -1613,7 +1613,9 @@ public final class ControlEditor {
             swipeActivePointers.put(pointerId, true);
         }
         if (d.toggleable) {
-            if (d.swipeable) lastSwipeToggleDef.put(pointerId, d);
+            // Duplicate-DOWN guard: the same finger must never flip a toggle twice.
+            if (lastSwipeToggleDef.get(pointerId) == d) return;
+            lastSwipeToggleDef.put(pointerId, d);
             boolean cur = Boolean.TRUE.equals(toggleState.get(d.id));
             boolean next = !cur;
             toggleState.put(d.id, next);
@@ -2019,6 +2021,23 @@ public final class ControlEditor {
             if (prev > 0) sendCode(c, false); // reset click / re-press between switches
             if (countHold) keyHoldCounts.put(c, prev + 1);
             sendCode(c, true);
+            // Pulse the click (up after 55ms) instead of holding the mouse button
+            // down for the whole sequence. A held LMB/RMB is a *charge* attack /
+            // charged use in modern Minecraft (e.g. a spear jab with Lunge only
+            // triggers on a tap, not while held), so a held macro mouse step
+            // silently does nothing for spear/wind-charge combos. A short pulse
+            // still registers exactly one click per step for attack/place steps.
+            final int pulseToken = macroSeqToken;
+            final int pulseCode = c;
+            macroHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (pulseToken != macroSeqToken) return; // superseded / released-all
+                    int cur = keyHoldCounts.get(pulseCode, 0);
+                    if (cur <= 1) keyHoldCounts.delete(pulseCode);
+                    else keyHoldCounts.put(pulseCode, cur - 1);
+                    sendCode(pulseCode, false);
+                }
+            }, 55L);
         } else {
             int prev = keyHoldCounts.get(c, 0);
             keyHoldCounts.put(c, prev + 1);
@@ -3057,8 +3076,8 @@ public final class ControlEditor {
                 { "key_a", "A", 65, -1, 44, 44, Gravity.START | Gravity.BOTTOM, 12f, 58f, false, false, false },
                 { "key_s", "S", 83, -1, 44, 44, Gravity.START | Gravity.BOTTOM, 60f, 58f, false, false, false },
                 { "key_d", "D", 68, -1, 44, 44, Gravity.START | Gravity.BOTTOM, 108f, 58f, false, false, false },
-                { "key_sprint", "SPR", 341, -1, 38, 30, Gravity.START | Gravity.BOTTOM, 12f, 112f, true, false, false },
-                { "key_sneak", "SNK", 340, -1, 38, 30, Gravity.START | Gravity.BOTTOM, 112f, 112f, true, false, true },
+                { "key_sprint", "SPR", 341, -1, 38, 30, Gravity.START | Gravity.BOTTOM, 12f, 112f, false, false, false },
+                { "key_sneak", "SNK", 340, -1, 38, 30, Gravity.START | Gravity.BOTTOM, 112f, 112f, false, false, true },
                 { "key_esc_263", "ESC", 256, -1, 40, 30, Gravity.START | Gravity.TOP, 12f, 14f, false, false, true },
                 { "key_chat_263", "CHAT", 84, SPECIAL_KEY_KEYBOARD, 44, 30, Gravity.START | Gravity.TOP, 12f, 50f, false, false, true },
                 { "key_rshift_263", "MODS", 344, -1, 44, 30, Gravity.START | Gravity.TOP, 12f, 86f, false, false, true },
@@ -3098,8 +3117,8 @@ public final class ControlEditor {
                 { "key_a", "A", 65, 42, 42, Gravity.START | Gravity.BOTTOM, 12f, 56f, false, false, false },
                 { "key_s", "S", 83, 42, 42, Gravity.START | Gravity.BOTTOM, 58f, 56f, false, false, false },
                 { "key_d", "D", 68, 42, 42, Gravity.START | Gravity.BOTTOM, 104f, 56f, false, false, false },
-                { "key_sprint", "SPR", 341, 36, 30, Gravity.START | Gravity.BOTTOM, 12f, 108f, true, false, false },
-                { "key_sneak", "SNK", 340, 36, 30, Gravity.START | Gravity.BOTTOM, 110f, 108f, true, false, true },
+                { "key_sprint", "SPR", 341, 36, 30, Gravity.START | Gravity.BOTTOM, 12f, 108f, false, false, false },
+                { "key_sneak", "SNK", 340, 36, 30, Gravity.START | Gravity.BOTTOM, 110f, 108f, false, false, true },
                 { "key_jump", "JUMP", 32, 46, 46, Gravity.END | Gravity.BOTTOM, 14f, 56f, false, false, false },
                 { "key_pri", "PRI", 0, 46, 46, Gravity.END | Gravity.BOTTOM, 66f, 106f, false, true, true },
                 { "key_sec", "SEC", 1, 46, 46, Gravity.END | Gravity.BOTTOM, 14f, 108f, false, true, true },
@@ -3822,7 +3841,18 @@ public final class ControlEditor {
         if (raw == null || raw.length() < 3) return;
         try {
             JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) defs.add(Def.fromJson(arr.getJSONObject(i)));
+            for (int i = 0; i < arr.length(); i++) {
+                Def d = Def.fromJson(arr.getJSONObject(i));
+                // Sneak/sprint must stay momentary: they share the key with Minecraft's
+                // own ToggleKeyMapping, and a launcher-side hold-toggle desyncs from
+                // it (press flips in MC, our UP is swallowed, next tap only turns our
+                // visual off). Momentary hold works with MC toggle ON and OFF.
+                if (d.toggleable && ("key_sneak".equals(d.id) || "key_sprint".equals(d.id)
+                        || "SNK".equals(d.name) || "SPR".equals(d.name) || "SNEAK".equals(d.name) || "SPRINT".equals(d.name))) {
+                    d.toggleable = false;
+                }
+                defs.add(d);
+            }
         } catch (Exception e) {
             defs.clear();
         }

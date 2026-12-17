@@ -156,6 +156,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     // Input mode flags shared with the launcher process. Touch OFF means mouse/keyboard only.
     private volatile boolean touchScreenEnabled = true;
+    /** 0 = both, 1 = hotbar taps only, 2 = hit/place gestures only. */
+    private volatile int touchGestureMode = 0;
     private volatile boolean gyroEnabled = false;
     private volatile float gyroSensitivity = 1.0f;
     private volatile boolean gyroInverted = false;
@@ -268,6 +270,22 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (duplicate) {
             LauncherLog.append(this, "GAME", "Duplicate GameActivity onCreate ignored");
+            // A second PLAY tap while the previous session is still alive must land
+            // on the actual game, not bounce silently back to the launcher. If the
+            // owner activity is still usable, bring its task to the front; if it is
+            // finishing (clean exit shutdown in progress), say so instead of a
+            // silent bounce that looks like a stuck launching screen on retry.
+            GameActivity existing = activeActivityRef != null ? activeActivityRef.get() : null;
+            if (existing != null && existing != this && !existing.isDestroyed() && !existing.isFinishing()) {
+                try {
+                    android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                    if (am != null) am.moveTaskToFront(existing.getTaskId(), 0);
+                } catch (Throwable ignored) {}
+            } else {
+                try {
+                    android.widget.Toast.makeText(this, "Game is closing, tap Play again in a moment", android.widget.Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {}
+            }
             finish();
             return;
         }
@@ -285,10 +303,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         LauncherLog.appendGame(this, "STAGE", "before configureFullscreen");
         configureFullscreen();
-        // Minevex sustained-performance mode: keeps CPU/GPU clocks boosted during long
-        // sessions instead of letting Android throttle down after a few minutes.
+        // Sustained performance is opt-in via the Best Startup preset only: it
+        // keeps clocks boosted for smoothness even though the device heats up
+        // faster (the preset trade-off the player asked for). Every other
+        // preset leaves DVFS to the system, which avoids worse mid-session
+        // thermal-throttle drops on Mali devices. The panel refresh votes
+        // below are untouched in all modes (no 60 Hz cap regression).
         try {
-            if (Build.VERSION.SDK_INT >= 24 && getWindow() != null) {
+            if (spec != null && "best".equals(spec.preset) && Build.VERSION.SDK_INT >= 24 && getWindow() != null) {
                 getWindow().setSustainedPerformanceMode(true);
             }
         } catch (Throwable ignored) {}
@@ -1103,8 +1125,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     Thread killer = new Thread(new Runnable() {
                         @Override public void run() {
                             try {
-                                Thread.sleep(1200L);
-                                if (jt != null) jt.join(4000L);
+                                Thread.sleep(250L);
+                                if (jt != null) jt.join(2000L);
                             } catch (Throwable ignored) {}
                             android.os.Process.killProcess(android.os.Process.myPid());
                         }
@@ -1121,6 +1143,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** Re-reads shared input flags so launcher setting changes apply on return. */
     private void reloadInputModeFlags() {
         touchScreenEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
+        int gm = CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, 0);
+        touchGestureMode = (gm >= 0 && gm <= 2) ? gm : 0;
         mouseSpeedPct = Math.max(1, Math.min(600, CrossProcessFlags.getInt(this, CrossProcessFlags.KEY_MOUSE_SPEED, 100)));
         CallbackBridge.setInputBlocked(!touchScreenEnabled);
         gyroEnabled = CrossProcessFlags.getBoolean(this, CrossProcessFlags.KEY_GYRO_SUPPORT, false);
@@ -1475,29 +1499,22 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 detectedMaxRefreshRateHz = Math.max(60f, disp.getRefreshRate());
                 return;
             }
-            // Match the largest physical pixel area (orientation-independent so portrait->landscape cold boot never fails)
-            long maxArea = 0L;
-            for (int i = 0; i < modes.length; i++) {
-                long area = (long) modes[i].getPhysicalWidth() * (long) modes[i].getPhysicalHeight();
-                if (area > maxArea) maxArea = area;
-            }
-            // Some panels expose their 90/120/144Hz mode at a slightly smaller resolution.
-            // Accept modes within 90% of the largest area, then prefer the highest refresh rate.
-            long areaFloor = Math.max(1L, maxArea * 9L / 10L);
+            // Zalith-style: highest refresh mode at the SAME resolution as the
+            // active mode. Picking a different-resolution mode (even slightly
+            // smaller) forces a panel mode switch + surface resize on apply,
+            // which shows up as hitches while playing.
             Display.Mode best = null;
-            long bestArea = 0L;
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < modes.length; i++) {
                 Display.Mode m = modes[i];
                 if (i > 0) sb.append(", ");
                 sb.append(m.getPhysicalWidth()).append('x').append(m.getPhysicalHeight())
                   .append('@').append(Math.round(m.getRefreshRate())).append("Hz(id=").append(m.getModeId()).append(')');
-                long area = (long) m.getPhysicalWidth() * (long) m.getPhysicalHeight();
-                if (area >= areaFloor) {
-                    if (best == null || m.getRefreshRate() > best.getRefreshRate()
-                            || (m.getRefreshRate() == best.getRefreshRate() && area > bestArea)) {
+                if (active != null
+                        && m.getPhysicalWidth() == active.getPhysicalWidth()
+                        && m.getPhysicalHeight() == active.getPhysicalHeight()) {
+                    if (best == null || m.getRefreshRate() > best.getRefreshRate()) {
                         best = m;
-                        bestArea = area;
                     }
                 }
             }
@@ -1547,6 +1564,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * Passing 0f on Android 12-15 adaptive displays lets OEMs (e.g. Infinix XOS) drop the panel to 60Hz;
      * voting for the real detected refresh rate with CHANGE_FRAME_RATE_ALWAYS keeps the panel at 90/120Hz+.
      */
+    private Surface lastVotedSurface;
+    private View lastVotedView;
+    private float lastVotedHz = 0f;
+
     private void applySurfaceHighRefreshRate(Surface surf, View view) {
         float targetHz = Math.max(60f, detectedMaxRefreshRateHz);
         // Also force the window display-mode vote here: this path runs on every surface
@@ -1566,6 +1587,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 }
             }
         } catch (Throwable ignored) {}
+        // Dedupe: this runs on every surfaceCreated/Changed/focus. Re-voting the
+        // same surface+view at the same rate only forces SurfaceFlinger to
+        // re-evaluate the mode (visible hitch + log spam), so vote once per
+        // distinct (surface, view, Hz) triple.
+        if (surf == lastVotedSurface && view == lastVotedView && Math.abs(targetHz - lastVotedHz) < 0.5f) {
+            return;
+        }
+        lastVotedSurface = surf;
+        lastVotedView = view;
+        lastVotedHz = targetHz;
         String surfaceResult = "skipped";
         if (surf != null && surf.isValid() && Build.VERSION.SDK_INT >= 30) {
             try {
@@ -2584,7 +2615,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     // -Djna.boot.library.path=${natives_directory}, which points JNA at the launcher's old 6.1.6
                     // libjnidispatch.so ("incompatible JNA native library", oshi/narrator fail). Drop it so JNA
                     // unpacks its own matching native into jna.tmpdir.
-                    if (spec.jreHome != null && spec.jreHome.contains("jre25")
+                    if (spec.jreHome != null && (spec.jreHome.contains("jre21") || spec.jreHome.contains("jre25"))
                             && (t.startsWith("-Djna.boot.library.path=") || t.startsWith("-Djna.nosys="))) {
                         continue;
                     }
@@ -2965,7 +2996,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private int hitTestHotbarSlot(float screenX, float screenY) {
-        if (!touchScreenEnabled) return -1;
+        if (!touchScreenEnabled || touchGestureMode == 2) return -1;
         int overlaySlot = hitTestVisibleHotbarOverlay(screenX, screenY);
         if (overlaySlot >= 0) return overlaySlot;
         // 2. Even if on-screen 1-9 bar is hidden, tapping directly on Minecraft's rendered bottom-center hotbar
@@ -3150,19 +3181,36 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private UiKit.VectorIconView sheetHeaderChevron;
 
     void toggleTouchSupportLive() {
-        touchScreenEnabled = !touchScreenEnabled;
-        CrossProcessFlags.setBoolean(this, CrossProcessFlags.KEY_TOUCH_SUPPORT, touchScreenEnabled);
-        CallbackBridge.setInputBlocked(!touchScreenEnabled);
         if (!touchScreenEnabled) {
-            handleSurfacePointerCancel();
-            passthroughLookPointerId = -1;
-            if (editor != null) editor.releaseAllHeldKeys();
+            // Turning touch back on always starts from the combined mode.
+            touchScreenEnabled = true;
+            touchGestureMode = 0;
+            CrossProcessFlags.setBoolean(this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
+            CrossProcessFlags.setInt(this, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, 0);
+            CallbackBridge.setInputBlocked(false);
+            updateVirtualMouseVisibility();
+            refreshGameSettingsSheet();
+            Toast.makeText(this, "Touch both on: hotbar taps and hit/place gestures", Toast.LENGTH_SHORT).show();
+            return;
         }
+        // Cycle the gesture scope: both -> hotbar only -> hit/place only -> both.
+        // Master on/off still lives in the launcher Settings toggle.
+        touchGestureMode = (touchGestureMode + 1) % 3;
+        CrossProcessFlags.setInt(this, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, touchGestureMode);
+        String msg;
+        if (touchGestureMode == 1) msg = "Hotbar only: slot taps on, hit/place taps off";
+        else if (touchGestureMode == 2) msg = "Hit & Place only: attack/place taps on, hotbar taps off";
+        else msg = "Touch both on: hotbar taps and hit/place gestures";
         updateVirtualMouseVisibility();
         refreshGameSettingsSheet();
-        Toast.makeText(this, touchScreenEnabled
-                ? "Touch ON (Hotbar & Gestures Active)"
-                : "Touch OFF (Mouse Only)", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    String touchModeLabel() {
+        if (!touchScreenEnabled) return "Touch Off";
+        if (touchGestureMode == 1) return "Hotbar only";
+        if (touchGestureMode == 2) return "Hit & Place";
+        return "Touch: Both";
     }
 
     private void buildGameSettingsSheet() {
@@ -3400,7 +3448,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             });
         makeQuickIconTile(gridRow2, "log", "Live Log", logVis, false, "Live Log",
             new SheetActionClickListener(this, new ToggleLogClickListener(this)));
-        makeQuickIconTile(gridRow2, "grid", touchScreenEnabled ? "Touch On" : "Touch Off", !touchScreenEnabled, true, "Disable Gestures / Touch Support",
+        makeQuickIconTile(gridRow2, "grid", touchModeLabel(), touchGestureMode != 0 || !touchScreenEnabled, true, "Hotbar / Hit & Place gesture mode",
             new View.OnClickListener() {
                 @Override public void onClick(View v) { toggleTouchSupportLive(); }
             });
@@ -4375,7 +4423,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         boolean useVirtualMouse = !grabbing && virtualMouseEnabled;
         if (activePointerId != -1) {
             // A camera finger is already moving: allow a second free tap to attack/click only when Touch Gestures are ON.
-            if (grabbing && touchScreenEnabled) {
+            if (grabbing && touchScreenEnabled && touchGestureMode != 1) {
                 cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
                 CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, true);
                 scheduleMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, 55);
@@ -4499,7 +4547,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     directTouchPressedDown = false;
                 }
             }
-        } else if (!movedSignificantly && touchScreenEnabled) {
+        } else if (!movedSignificantly && touchScreenEnabled && touchGestureMode != 1) {
             long held = System.currentTimeMillis() - downTimeMs;
             int btn = held > 260 ? LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT : LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT;
             cancelPendingMouseRelease(btn);

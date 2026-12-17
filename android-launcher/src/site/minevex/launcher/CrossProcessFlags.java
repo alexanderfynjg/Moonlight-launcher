@@ -40,6 +40,8 @@ public final class CrossProcessFlags {
     public static final String KEY_MOUSE_SPEED = "mouse_speed";
     public static final String KEY_FULLSCREEN = "fullscreen_enabled";
     public static final String KEY_TOUCH_SUPPORT = "touch_support";
+    /** 0 = hotbar taps + hit/place gestures, 1 = hotbar only, 2 = hit/place only. */
+    public static final String KEY_TOUCH_GESTURE_MODE = "touch_gesture_mode";
     public static final String KEY_GYRO_SUPPORT = "gyro_support";
     public static final String KEY_GYRO_SENSITIVITY = "gyro_sensitivity";
     public static final String KEY_GYRO_INVERT = "gyro_invert";

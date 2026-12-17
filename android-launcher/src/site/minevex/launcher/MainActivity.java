@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
     private TextView homeDockProfileName;
     private TextView homeDockProfileMeta;
     private LinearLayout homeProfilesStrip;
-    private final TextView[] presetTabs = new TextView[4];
+    private final TextView[] presetTabs = new TextView[5];
     private TextView homeProgressText;
     private ProgressBar homeProgressBar;
     private LinearLayout homePlayBtn;
@@ -1884,9 +1884,9 @@ public final class MainActivity extends Activity {
         presetBar.setBackground(UiKit.rounded(this, UiKit.BG_SURFACE, UiKit.BORDER, 9));
         int pPad = UiKit.dp(this, 3);
         presetBar.setPadding(pPad, pPad, pPad, pPad);
-        String[] presetLabels = new String[] { "4GB Boost", "Low-End", "Balanced", "PvP" };
-        String[] presetKeys = new String[] { "ultra-low", "low-end", "balanced", "competitive" };
-        for (int i = 0; i < 4; i++) {
+        String[] presetLabels = new String[] { "4GB Boost", "Low-End", "Balanced", "PvP", "Best" };
+        String[] presetKeys = new String[] { "ultra-low", "low-end", "balanced", "competitive", "best" };
+        for (int i = 0; i < 5; i++) {
             TextView seg = makeText(presetLabels[i], 10f, UiKit.MUTED, true);
             seg.setGravity(Gravity.CENTER);
             seg.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 5), UiKit.dp(this, 10), UiKit.dp(this, 5));
@@ -2704,8 +2704,8 @@ public final class MainActivity extends Activity {
             }
         }
 
-        String[] keys = new String[] { "ultra-low", "low-end", "balanced", "competitive" };
-        for (int i = 0; i < 4; i++) {
+        String[] keys = new String[] { "ultra-low", "low-end", "balanced", "competitive", "best" };
+        for (int i = 0; i < 5; i++) {
             if (presetTabs[i] != null) {
                 boolean sel = keys[i].equals(p.preset);
                 UiKit.applySegmentStyle(presetTabs[i], sel);
@@ -2717,12 +2717,22 @@ public final class MainActivity extends Activity {
         if ("ultra-low".equals(p)) return "4GB Boost";
         if ("low-end".equals(p)) return "Low-End";
         if ("competitive".equals(p)) return "Competitive";
+        if ("best".equals(p)) return "Best Startup";
         return "Balanced";
     }
 
     void applyPreset(String presetKey) {
         LauncherStore.Profile p = store.getActiveProfile();
         p.preset = presetKey;
+        if ("best".equals(presetKey)) {
+            int[] tuning = store.applyBestStartupTuning();
+            store.setJvmArgs(LauncherStore.JVM_UNIVERSAL);
+            store.upsertProfile(p);
+            MinecraftEngine.writeOptimizedOptionsTxt(store.getProfileDir(p), presetKey);
+            refreshHomeState();
+            toast("Best Startup for this device: " + tuning[0] + " MB heap, " + tuning[1] + "% render scale");
+            return;
+        }
         if ("ultra-low".equals(presetKey)) {
             store.setRenderScalePct(75);
             store.setJvmArgs(LauncherStore.JVM_LOW_END + " -XX:SoftRefLRUPolicyMSPerMB=0 -XX:MaxGCPauseMillis=25");

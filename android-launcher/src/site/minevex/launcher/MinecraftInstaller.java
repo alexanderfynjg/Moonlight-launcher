@@ -86,6 +86,7 @@ public final class MinecraftInstaller {
         public String accessToken = "0";
         public String userType = "legacy";
         public int heapMb;
+        public String preset = "balanced";
         public String jvmFlags;
         public String versionJvmArgs = "";
         public String serverAddress;
@@ -117,6 +118,7 @@ public final class MinecraftInstaller {
             o.put("accessToken", accessToken != null ? accessToken : "0");
             o.put("userType", userType != null ? userType : "legacy");
             o.put("heapMb", heapMb);
+            o.put("preset", preset != null ? preset : "balanced");
             o.put("jvmFlags", jvmFlags);
             o.put("versionJvmArgs", versionJvmArgs != null ? versionJvmArgs : "");
             o.put("serverAddress", serverAddress != null ? serverAddress : "");
@@ -151,6 +153,7 @@ public final class MinecraftInstaller {
             s.accessToken = o.optString("accessToken", "0");
             s.userType = o.optString("userType", "legacy");
             s.heapMb = o.optInt("heapMb", 1536);
+            s.preset = o.optString("preset", "balanced");
             s.jvmFlags = o.optString("jvmFlags", LauncherStore.JVM_UNIVERSAL);
             s.versionJvmArgs = o.optString("versionJvmArgs", "");
             s.serverAddress = o.optString("serverAddress", "");
@@ -2226,6 +2229,7 @@ public final class MinecraftInstaller {
         spec.userType = "microsoft".equals(activeAcc.type) ? "msa"
                 : ("elyby".equals(activeAcc.type) ? "mojang" : "legacy");
         spec.heapMb = store.resolveLaunchHeapMb();
+        spec.preset = profile.preset != null ? profile.preset : "balanced";
         spec.jvmFlags = store.getJvmArgs();
         spec.serverAddress = serverAddress != null ? serverAddress : "";
         spec.hudOpacityPct = store.getHudOpacityPct();

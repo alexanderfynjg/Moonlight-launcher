@@ -480,10 +480,11 @@ public final class MinecraftEngine {
             if (f.exists() && f.length() > 80 && preset.equals(applied)) return;
             boolean isUltraLow = "ultra-low".equals(preset);
             boolean isLow = isUltraLow || "low-end".equals(preset);
-            String renderDist = isUltraLow ? "4" : (isLow ? "5" : ("competitive".equals(preset) ? "7" : "8"));
+            boolean isBest = "best".equals(preset);
+            String renderDist = isUltraLow ? "4" : (isLow ? "5" : (isBest ? "6" : ("competitive".equals(preset) ? "7" : "8")));
             String simDist = isUltraLow ? "5" : (isLow ? "5" : "5"); // MC 1.21.1+ minimum simulation distance is 5
             String particles = isLow ? "2" : "1";
-            String entityDist = isUltraLow ? "0.45" : (isLow ? "0.5" : "0.65");
+            String entityDist = isUltraLow ? "0.45" : (isLow || isBest ? "0.5" : "0.65");
             String content = f.exists() ? new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : "";
             // Use current Minecraft 1.21+ keys and preserve every other user option.
             content = upsertOption(content, "renderDistance", renderDist);

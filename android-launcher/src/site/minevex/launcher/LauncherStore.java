@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.181";
+    public static final String APP_VERSION = "2.2.182";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -882,6 +882,47 @@ public final class LauncherStore {
 
     public int getRenderScalePct() { return prefs.getInt("render_scale_v4", 80); }
     public void setRenderScalePct(int pct) { prefs.edit().putInt("render_scale_v4", Math.max(40, Math.min(100, pct))).commit(); persistStateToDisk(); }
+
+    /**
+     * Best Startup tuning for THIS device, modeled on Zalith Launcher 2:
+     * percentage-based render scale picked by GPU/RAM tier (ZL2's
+     * resolutionRatio approach), heap sized from total RAM with low RAM
+     * usage first. A short-side pixel cap stops QHD panels on weak GPUs
+     * from being asked to draw close to native resolution anyway.
+     * Returns {heapMb, renderScalePct} actually applied.
+     */
+    public int[] applyBestStartupTuning() {
+        HardwareInfo hw = getHardwareInfo();
+        long ram = hw != null ? hw.totalRamMb : 4096L;
+        boolean mali = false;
+        try { mali = ModPreflight.isMaliDevice(); } catch (Throwable ignored) {}
+        int heap;
+        if (ram <= 4800L) heap = 1536;
+        else if (ram <= 6800L) heap = 2048;
+        else if (ram <= 10240L) heap = 2560;
+        else heap = 3072;
+        if (hw != null && hw.maxSafeHeapMb > 0) heap = Math.min(heap, hw.maxSafeHeapMb);
+        int scale;
+        if (ram >= 12000L && !mali) scale = 100;
+        else if (ram >= 8000L && !mali) scale = 85;
+        else if (ram >= 8000L) scale = 70;
+        else if (mali) scale = 60;
+        else scale = 70;
+        int shortSide = 1080;
+        try {
+            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            shortSide = Math.max(480, Math.min(dm.widthPixels, dm.heightPixels));
+        } catch (Throwable ignored) {}
+        int capShort = ram >= 8000L ? 1080 : 900;
+        if (shortSide > capShort) {
+            int capped = Math.round(capShort * 100f / shortSide);
+            if (capped < scale) scale = capped;
+        }
+        scale = Math.max(40, Math.min(100, scale));
+        setHeapMb(heap);
+        setRenderScalePct(scale);
+        return new int[] { heap, scale };
+    }
 
     /**
      * TextureView mode is needed for screen recorders and TikTok Live to see the game.
