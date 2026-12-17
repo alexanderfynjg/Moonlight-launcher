@@ -217,6 +217,7 @@ public final class MainActivity extends Activity {
     private TextView modsSourceBtn;
     private TextView modsSortBtn;
     private UiKit.VectorIconView modsSourceIcon;
+    private UiKit.VectorIconView modsSortIcon;
     private LinearLayout modsPickerPanel;
     private String modsPickerOpen = "";
 
@@ -1762,64 +1763,58 @@ public final class MainActivity extends Activity {
 
         page.addView(toolbar, tbLp);
 
-        // Source + sort pickers (glass pills): Modrinth or CurseForge, and how
-        // results are ordered. Applies to Browse/Packs/Textures/Shaders.
+        // Source + sort pickers: a slim SIDE rail next to the list (like the PC
+        // right panel), not a row on top. The dropdown panel opens over the list.
         LinearLayout modsPickerRow = new LinearLayout(this);
-        modsPickerRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams pickerRowLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pickerRowLp.bottomMargin = UiKit.dp(this, 7);
+        modsPickerRow.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout sourceBtn = new LinearLayout(this);
-        sourceBtn.setOrientation(LinearLayout.HORIZONTAL);
-        sourceBtn.setGravity(Gravity.CENTER_VERTICAL);
+        sourceBtn.setOrientation(LinearLayout.VERTICAL);
+        sourceBtn.setGravity(Gravity.CENTER);
         sourceBtn.setBackground(UiKit.rounded(this, 0xE6141417, 0x17FFFFFF, 11));
-        sourceBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 10), UiKit.dp(this, 6));
+        sourceBtn.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 8), UiKit.dp(this, 4), UiKit.dp(this, 6));
         modsSourceIcon = new UiKit.VectorIconView(this, "modrinth", 0xFF1BD96A);
-        sourceBtn.addView(modsSourceIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
-        modsSourceBtn = makeText("Modrinth", 10f, UiKit.TEXT, true);
-        LinearLayout.LayoutParams ssbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ssbLp.leftMargin = UiKit.dp(this, 7);
+        sourceBtn.addView(modsSourceIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 17), UiKit.dp(this, 17)));
+        modsSourceBtn = makeText("Modrinth", 8.5f, UiKit.TEXT, true);
+        modsSourceBtn.setGravity(Gravity.CENTER);
+        modsSourceBtn.setSingleLine(true);
+        modsSourceBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ssbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ssbLp.topMargin = UiKit.dp(this, 4);
         sourceBtn.addView(modsSourceBtn, ssbLp);
-        UiKit.VectorIconView srcChev = new UiKit.VectorIconView(this, "chevron_down", UiKit.MUTED);
-        sourceBtn.addView(srcChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
         UiKit.attachSpringTouch(sourceBtn);
         sourceBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { toggleModsPicker("source"); }
         });
-        LinearLayout.LayoutParams sourceBtnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        sourceBtnLp.rightMargin = UiKit.dp(this, 6);
+        LinearLayout.LayoutParams sourceBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sourceBtnLp.bottomMargin = UiKit.dp(this, 6);
         modsPickerRow.addView(sourceBtn, sourceBtnLp);
 
         LinearLayout sortBtn = new LinearLayout(this);
-        sortBtn.setOrientation(LinearLayout.HORIZONTAL);
-        sortBtn.setGravity(Gravity.CENTER_VERTICAL);
+        sortBtn.setOrientation(LinearLayout.VERTICAL);
+        sortBtn.setGravity(Gravity.CENTER);
         sortBtn.setBackground(UiKit.rounded(this, 0xE6141417, 0x17FFFFFF, 11));
-        sortBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 10), UiKit.dp(this, 6));
-        UiKit.VectorIconView sortIc = new UiKit.VectorIconView(this, "sliders", UiKit.ACCENT_LIGHT);
-        sortBtn.addView(sortIc, new LinearLayout.LayoutParams(UiKit.dp(this, 14), UiKit.dp(this, 14)));
-        modsSortBtn = makeText("Most relevant", 10f, UiKit.TEXT, true);
-        LinearLayout.LayoutParams sortLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        sortLblLp.leftMargin = UiKit.dp(this, 7);
+        sortBtn.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 8), UiKit.dp(this, 4), UiKit.dp(this, 6));
+        modsSortIcon = new UiKit.VectorIconView(this, "sort_rel", UiKit.ACCENT_LIGHT);
+        sortBtn.addView(modsSortIcon, new LinearLayout.LayoutParams(UiKit.dp(this, 15), UiKit.dp(this, 15)));
+        modsSortBtn = makeText("Most relevant", 8.5f, UiKit.TEXT, true);
+        modsSortBtn.setGravity(Gravity.CENTER);
+        modsSortBtn.setSingleLine(true);
+        modsSortBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams sortLblLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sortLblLp.topMargin = UiKit.dp(this, 4);
         sortBtn.addView(modsSortBtn, sortLblLp);
-        UiKit.VectorIconView sortChev = new UiKit.VectorIconView(this, "chevron_down", UiKit.MUTED);
-        sortBtn.addView(sortChev, new LinearLayout.LayoutParams(UiKit.dp(this, 12), UiKit.dp(this, 12)));
         UiKit.attachSpringTouch(sortBtn);
         sortBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { toggleModsPicker("sort"); }
         });
-        modsPickerRow.addView(sortBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        page.addView(modsPickerRow, pickerRowLp);
+        modsPickerRow.addView(sortBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Inline dropdown panel (drops right below the pills like the PC menu,
-        // never a popup dialog). Rebuilt when a picker is opened.
+        // Inline dropdown panel: opens over the list from the right edge (no
+        // popup dialog). Rebuilt when a picker is opened.
         modsPickerPanel = new LinearLayout(this);
         modsPickerPanel.setOrientation(LinearLayout.VERTICAL);
         modsPickerPanel.setVisibility(View.GONE);
-        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        panelLp.bottomMargin = UiKit.dp(this, 7);
-        page.addView(modsPickerPanel, panelLp);
 
         // Detached legacy references kept non-null so existing callbacks never NPE
         LauncherStore.Profile apInit = store.getActiveProfile();
@@ -1853,7 +1848,26 @@ public final class MainActivity extends Activity {
         listCard.addView(modsScrollView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        page.addView(listCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // List on the left, slim picker rail on the right (PC-style side placement).
+        LinearLayout contentRow = new LinearLayout(this);
+        contentRow.setOrientation(LinearLayout.HORIZONTAL);
+        FrameLayout listWrap = new FrameLayout(this);
+        listWrap.addView(listCard, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
+            UiKit.dp(this, 214), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.TOP);
+        panelLp.topMargin = UiKit.dp(this, 4);
+        panelLp.rightMargin = UiKit.dp(this, 4);
+        listWrap.addView(modsPickerPanel, panelLp);
+        contentRow.addView(listWrap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout sideRail = new LinearLayout(this);
+        sideRail.setOrientation(LinearLayout.VERTICAL);
+        sideRail.setPadding(UiKit.dp(this, 6), 0, 0, 0);
+        sideRail.addView(modsPickerRow, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contentRow.addView(sideRail, new LinearLayout.LayoutParams(UiKit.dp(this, 92), ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(contentRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         return page;
     }
@@ -7345,6 +7359,13 @@ public final class MainActivity extends Activity {
             modsSourceIcon.setIconColor(cf ? 0xFFF16436 : 0xFF1BD96A);
         }
         if (modsSortBtn != null) modsSortBtn.setText(modsSortLabel(modsSort));
+        if (modsSortIcon != null) {
+            String[] icons = { "sort_rel", "sort_dl", "sort_new", "sort_az" };
+            int[] colors = { 0xFFA78BFA, 0xFF6EE7B7, 0xFF7DD3FC, 0xFFFCD34D };
+            int idx = "downloads".equals(modsSort) ? 1 : "newest".equals(modsSort) ? 2 : "name".equals(modsSort) ? 3 : 0;
+            modsSortIcon.setIcon(icons[idx]);
+            modsSortIcon.setIconColor(colors[idx]);
+        }
     }
 
     private void toggleModsPicker(String which) {
@@ -7416,7 +7437,7 @@ public final class MainActivity extends Activity {
 
     private void buildSortPickerRows() {
         String[] ids = new String[] { "relevance", "downloads", "newest", "name" };
-        String[] icons = new String[] { "target", "download", "clock", "az" };
+        String[] icons = new String[] { "sort_rel", "sort_dl", "sort_new", "sort_az" };
         int[] colors = new int[] { 0xFFA78BFA, 0xFF6EE7B7, 0xFF7DD3FC, 0xFFFCD34D };
         for (int i = 0; i < ids.length; i++) {
             final int idx = i;

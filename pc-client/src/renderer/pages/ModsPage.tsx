@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, ArrowDownAZ, ArrowDownWideNarrow, CheckCircle2, ChevronDown, Clock3, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Target, Trash2, Upload, Video } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, HardDrive, Package, RefreshCw, Search, Trash2, Upload, Video } from 'lucide-react'
 import type { InstalledMod, LaunchIssue, ModrinthHit, ProfileRecord } from '../../shared/types'
 import { isModrinthHitInstalled } from '../lib/modsMatching'
 import { cleanupStagedFile, formatBytes, mvx, stageBrowserFile } from '../services/client'
@@ -9,6 +9,63 @@ import curseforgeIcon from '../assets/curseforge.svg'
 
 type ModSource = 'modrinth' | 'curseforge'
 type ModSort = 'relevance' | 'downloads' | 'newest' | 'name'
+
+/**
+ * Minevex sort glyph family (own design, not stock icons):
+ * relevance = spark star, downloads = stacked chevrons, newest = hourglass,
+ * name = A over Z with a sort arrow.
+ */
+function SortGlyph({ kind, size = 14, className = '' }: { kind: ModSort; size?: number; className?: string }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className,
+  }
+  if (kind === 'relevance') {
+    return (
+      <svg {...common}>
+        <path d="M12 3.5l1.9 6.6 6.6 1.9-6.6 1.9-1.9 6.6-1.9-6.6L3.5 12l6.6-1.9z" />
+        <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      </svg>
+    )
+  }
+  if (kind === 'downloads') {
+    return (
+      <svg {...common}>
+        <path d="M12 3.5v7" />
+        <path d="M8.8 7.6L12 10.8l3.2-3.2" />
+        <path d="M7 13.5l5 3.4 5-3.4" />
+        <path d="M7 18l5 3 5-3" />
+      </svg>
+    )
+  }
+  if (kind === 'newest') {
+    return (
+      <svg {...common}>
+        <path d="M6.5 3.5h11" />
+        <path d="M6.5 20.5h11" />
+        <path d="M8 3.5c0 5 4 5.6 4 8.5s-4 3.5-4 8.5" />
+        <path d="M16 3.5c0 5-4 5.6-4 8.5s4 3.5 4 8.5" />
+      </svg>
+    )
+  }
+  return (
+    <svg {...common}>
+      <path d="M4.5 9.5l3-6 3 6" />
+      <path d="M5.6 7.2h3.8" />
+      <path d="M4.5 15h6l-6 5.5h6" />
+      <path d="M19 4.5v13" />
+      <path d="M16.6 15.2L19 17.8l2.4-2.6" />
+    </svg>
+  )
+}
 
 function GlassDropdown({
   label,
@@ -525,10 +582,10 @@ export default function ModsPage({
     { id: 'curseforge', label: 'CurseForge', icon: <img src={curseforgeIcon} alt="CurseForge" className="h-4 w-4" /> },
   ]
   const sortOptions = [
-    { id: 'relevance', label: 'Most relevant', icon: <Target size={14} className="text-[#A78BFA]" /> },
-    { id: 'downloads', label: 'Most downloaded', icon: <Download size={14} className="text-emerald-300" /> },
-    { id: 'newest', label: 'Newest first', icon: <Clock3 size={14} className="text-sky-300" /> },
-    { id: 'name', label: 'Name A-Z', icon: <ArrowDownAZ size={14} className="text-amber-300" /> },
+    { id: 'relevance', label: 'Most relevant', icon: <SortGlyph kind="relevance" className="text-[#A78BFA]" /> },
+    { id: 'downloads', label: 'Most downloaded', icon: <SortGlyph kind="downloads" className="text-emerald-300" /> },
+    { id: 'newest', label: 'Newest first', icon: <SortGlyph kind="newest" className="text-sky-300" /> },
+    { id: 'name', label: 'Name A-Z', icon: <SortGlyph kind="name" className="text-amber-300" /> },
   ]
 
   return (
@@ -574,7 +631,7 @@ export default function ModsPage({
           <GlassDropdown
             label="Sort by"
             valueLabel={sortLabel}
-            icon={<ArrowDownWideNarrow size={15} className="text-[#A78BFA]" />}
+            icon={<SortGlyph kind={sort} size={15} className="text-[#A78BFA]" />}
             options={sortOptions}
             onPick={id => setSort(id as ModSort)}
           />
@@ -1061,7 +1118,7 @@ export default function ModsPage({
           <GlassDropdown
             label="Sort by"
             valueLabel={sortLabel}
-            icon={<ArrowDownWideNarrow size={15} className="text-[#A78BFA]" />}
+            icon={<SortGlyph kind={sort} size={15} className="text-[#A78BFA]" />}
             options={sortOptions}
             onPick={id => setSort(id as ModSort)}
           />
