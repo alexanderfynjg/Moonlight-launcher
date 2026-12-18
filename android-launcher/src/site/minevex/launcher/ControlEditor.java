@@ -334,15 +334,35 @@ public final class ControlEditor {
     // never cancel each other's shared mouse button or trigger Minecraft's 200ms right-click hold delay.
     private final android.util.SparseIntArray keyHoldCounts = new android.util.SparseIntArray();
     private final int[] tmpLoc = new int[2];
-    // Attribute-swap macro state: steps are spaced 80ms apart (one per Minecraft tick+poll)
-    // because same-tick keybind batches can never interleave slot-switch and attack.
+    // Attribute-swap macro state: steps are spaced 55ms apart (just over one
+    // Minecraft tick+poll) because same-tick keybind batches can never
+    // interleave slot-switch and attack. 55ms keeps every step in its own
+    // tick while making swipe anchor/pearl sequences noticeably faster than
+    // the previous 80ms spacing (players reported having to slow swipes down).
     private final android.os.Handler macroHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private static final long MACRO_STEP_MS = 80L;
+    private static final long MACRO_STEP_MS = 55L;
     private int macroSeqToken = 0;
     private boolean macroSeqActive = false;
     private boolean macroReleaseDeferred = false;
     private String macroOwnerId = null;
     private int[] macroHeldCodes = new int[0];
+    private int[] macroStepCodes = new int[0];
+    private boolean[] macroStepHold = new boolean[0];
+    private int macroStepTotal = 0;
+    private int macroNextStep = 0;
+
+    /** Fires the previous sequence's not-yet-fired steps immediately, in order.
+     *  Called when a new macro starts (e.g. swiping from a pearl button to a
+     *  wind-charge button): cancelling the pending steps via token++ silently
+     *  ate the pearl throw, so only the wind charge ever fired on a swipe. */
+    private void flushPendingMacroSteps() {
+        if (!macroSeqActive && !macroReleaseDeferred) return;
+        for (int s = macroNextStep; s < macroStepTotal; s++) {
+            boolean last = (s == macroStepTotal - 1);
+            fireMacroStep(macroStepCodes[s], macroStepHold[s], last);
+            macroNextStep = s + 1;
+        }
+    }
 
     private String selectedId;
     private boolean editMode = false;
@@ -2071,6 +2091,9 @@ public final class ControlEditor {
     }
 
     private void startSequentialMacro(Def d, int[] raw) {
+        // Swiped here from a previous macro button: fire its remaining steps
+        // first (pearl throw) instead of cancelling them with the token bump.
+        flushPendingMacroSteps();
         // Clean slate if a previous sequence is still running (rapid re-press): cancel its
         // pending steps and UP whatever it already pressed so hold counts cannot leak.
         macroSeqToken++;
@@ -2111,17 +2134,24 @@ public final class ControlEditor {
             }
         }
         final int total = stepCount;
+        macroStepCodes = steps;
+        macroStepHold = countHold;
+        macroStepTotal = total;
+        macroNextStep = 0;
         for (int s = 0; s < total; s++) {
             final int code = steps[s];
             final boolean hold = countHold[s];
             final boolean last = s == total - 1;
+            final int stepIdx = s;
             if (s == 0) {
                 fireMacroStep(code, hold, last);
+                macroNextStep = 1;
             } else {
                 macroHandler.postDelayed(new Runnable() {
                     @Override public void run() {
                         if (token != macroSeqToken) return; // superseded / released-all
                         fireMacroStep(code, hold, last);
+                        if (macroStepTotal == total) macroNextStep = stepIdx + 1;
                     }
                 }, s * MACRO_STEP_MS);
             }
