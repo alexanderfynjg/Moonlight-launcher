@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.190";
+    public static final String APP_VERSION = "2.2.191";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -880,8 +880,17 @@ public final class LauncherStore {
         ed.commit();
     }
 
-    public int getRenderScalePct() { return prefs.getInt("render_scale_v4", 80); }
-    public void setRenderScalePct(int pct) { prefs.edit().putInt("render_scale_v4", Math.max(40, Math.min(100, pct))).commit(); persistStateToDisk(); }
+    public int getRenderScalePct() {
+        int pct = CrossProcessFlags.getInt(ctx, CrossProcessFlags.KEY_RENDER_SCALE_PCT,
+                prefs.getInt("render_scale_v4", 80));
+        return Math.max(40, Math.min(100, pct));
+    }
+    public void setRenderScalePct(int pct) {
+        int v = Math.max(40, Math.min(100, pct));
+        prefs.edit().putInt("render_scale_v4", v).commit();
+        CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_RENDER_SCALE_PCT, v);
+        persistStateToDisk();
+    }
 
     /**
      * Best Startup tuning for THIS device, modeled on Minevex:

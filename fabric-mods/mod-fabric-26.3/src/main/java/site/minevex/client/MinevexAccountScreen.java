@@ -48,6 +48,7 @@ public class MinevexAccountScreen extends Screen {
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Identifier STEVE_SKIN = Identifier.fromNamespaceAndPath("minecraft", "textures/entity/player/wide/steve.png");
     private static final Map<String, Identifier> HEAD_CACHE = new ConcurrentHashMap<>();
+    private static final java.util.Map<String, int[]> HEAD_SIZE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<String, Boolean> HEAD_LOADING = new ConcurrentHashMap<>();
 
     private final Screen parent;
@@ -382,6 +383,7 @@ public class MinevexAccountScreen extends Screen {
                                             Identifier id = Identifier.fromNamespaceAndPath("minevex-client", "dynamic/head_" + safeKey);
                                             mc.getTextureManager().register(id, new DynamicTexture(() -> "mvx_head_" + safeKey, head));
                                             HEAD_CACHE.put(key, id);
+                                            HEAD_SIZE.put(key, new int[] { head.getWidth(), head.getHeight() });
                                         } catch (Throwable ignored) {}
                                     });
                                     return;
@@ -407,6 +409,7 @@ public class MinevexAccountScreen extends Screen {
                                     Identifier id = Identifier.fromNamespaceAndPath("minevex-client", "dynamic/head_" + safeKey);
                                     mc.getTextureManager().register(id, new DynamicTexture(() -> "mvx_head_" + safeKey, img));
                                     HEAD_CACHE.put(key, id);
+                                    HEAD_SIZE.put(key, new int[] { img.getWidth(), img.getHeight() });
                                 } catch (Throwable ignored) {}
                             });
                         }
@@ -523,15 +526,15 @@ public class MinevexAccountScreen extends Screen {
         int tabY = cardY + 38;
         int tabW = (cardW - 40) / 3;
         this.addRenderableWidget(Button.builder(
-                Component.literal("profiles".equals(mode) ? "â€¢ Profiles" : "Profiles"),
+                Component.literal("profiles".equals(mode) ? "• Profiles" : "Profiles"),
                 b -> { mode = "profiles"; init(); }
         ).bounds(cardX + 16, tabY, tabW, 18).build());
         this.addRenderableWidget(Button.builder(
-                Component.literal("offline".equals(mode) ? "â€¢ + Offline" : "+ Offline"),
+                Component.literal("offline".equals(mode) ? "• + Offline" : "+ Offline"),
                 b -> { mode = "offline"; init(); }
         ).bounds(cardX + 20 + tabW, tabY, tabW, 18).build());
         this.addRenderableWidget(Button.builder(
-                Component.literal("elyby".equals(mode) ? "â€¢ Ely.by" : "Ely.by"),
+                Component.literal("elyby".equals(mode) ? "• Ely.by" : "Ely.by"),
                 b -> { mode = "elyby"; init(); }
         ).bounds(cardX + 24 + tabW * 2, tabY, tabW, 18).build());
 
@@ -644,7 +647,7 @@ public class MinevexAccountScreen extends Screen {
 
         MinevexUiDraw.drawGlassCard(ctx, cardX, cardY, cardW, cardH);
         ctx.text(this.font, "Switch Account", cardX + 16, cardY + 12, 0xFFFAFAFA, true);
-        ctx.text(this.font, "Current: " + cur + " Â· Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA, true);
+        ctx.text(this.font, "Current: " + cur + " · Offline / Microsoft / Ely.by", cardX + 16, cardY + 24, 0xFFA1A1AA, true);
 
         if ("profiles".equals(mode)) {
             int bodyY = cardY + 63;
@@ -666,7 +669,10 @@ public class MinevexAccountScreen extends Screen {
                 int hy = rowY + 5;
                 Identifier headTex = HEAD_CACHE.get(acc.username.toLowerCase());
                 if (headTex != null) {
-                    ctx.blit(RenderPipelines.GUI_TEXTURED, headTex, hx, hy, 0f, 0f, 22, 22, 18, 18);
+                    int[] hs = HEAD_SIZE.get(acc.username.toLowerCase());
+                    int hw = hs != null ? hs[0] : 16;
+                    int hh = hs != null ? hs[1] : 16;
+                    ctx.blit(RenderPipelines.GUI_TEXTURED, headTex, hx, hy, 0f, 0f, 22, 22, hw, hh, hw, hh);
                 } else {
                     ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 8f, 8f, 22, 22, 8, 8, 64, 64);
                     ctx.blit(RenderPipelines.GUI_TEXTURED, STEVE_SKIN, hx, hy, 40f, 8f, 22, 22, 8, 8, 64, 64);

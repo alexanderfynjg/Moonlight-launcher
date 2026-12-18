@@ -3181,6 +3181,119 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private TextView sheetChevronIconView;
     private UiKit.VectorIconView sheetHeaderChevron;
 
+    // Quick Controls side rail: 0 Home, 1 Display, 2 Controls, 3 Stats.
+    private int quickSection = 0;
+    private final java.util.List<View> quickRailItems = new java.util.ArrayList<View>();
+    private final java.util.List<UiKit.VectorIconView> quickRailIcons = new java.util.ArrayList<UiKit.VectorIconView>();
+    private final java.util.List<TextView> quickRailLabels = new java.util.ArrayList<TextView>();
+
+    /** Live resolution (render scale) change from Quick Controls: applies to the
+     *  running surface immediately and persists to the launcher setting, so the
+     *  launcher and in-game resolution stay in sync both ways. */
+    void applyRenderScaleLive(int pct) {
+        int clamped = Math.max(40, Math.min(100, pct));
+        if (spec != null) spec.renderScalePct = clamped;
+        CrossProcessFlags.setInt(this, CrossProcessFlags.KEY_RENDER_SCALE_PCT, clamped);
+        refreshSurfaceMetrics();
+    }
+
+    private LinearLayout makeQuickRail() {
+        LinearLayout rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setGravity(Gravity.CENTER_HORIZONTAL);
+        rail.setBackgroundColor(0xCC0A0A0E);
+        rail.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 12), UiKit.dp(this, 6), UiKit.dp(this, 12));
+
+        FrameLayout markBox = new FrameLayout(this);
+        GradientDrawable markBg = new GradientDrawable();
+        markBg.setColor(0xFF17171D);
+        markBg.setCornerRadius(UiKit.dp(this, 10));
+        markBg.setStroke(Math.max(1, UiKit.dp(this, 1)), 0x22FFFFFF);
+        markBox.setBackground(markBg);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.minevex_logo);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int markPad = UiKit.dp(this, 6);
+        mark.setPadding(markPad, markPad, markPad, markPad);
+        markBox.addView(mark, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 38));
+        mbLp.bottomMargin = UiKit.dp(this, 14);
+        rail.addView(markBox, mbLp);
+
+        makeRailItem(rail, "home", "Home", 0);
+        makeRailItem(rail, "monitor", "Display", 1);
+        makeRailItem(rail, "joystick", "Controls", 2);
+        makeRailItem(rail, "gauge", "Stats", 3);
+
+        rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        LinearLayout closeItem = new LinearLayout(this);
+        closeItem.setOrientation(LinearLayout.VERTICAL);
+        closeItem.setGravity(Gravity.CENTER_HORIZONTAL);
+        closeItem.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 8), UiKit.dp(this, 2), UiKit.dp(this, 8));
+        TextView closeLbl = UiKit.text(this, "\u00d7", 16f, 0xFFD4D4D8, true);
+        closeLbl.setGravity(Gravity.CENTER);
+        closeItem.addView(closeLbl, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView closeName = UiKit.text(this, "Close", 8f, 0xFFA1A1AA, true);
+        closeName.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams cnLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cnLp.topMargin = UiKit.dp(this, 3);
+        closeItem.addView(closeName, cnLp);
+        UiKit.attachSpringTouch(closeItem);
+        closeItem.setContentDescription("Close Quick Controls");
+        closeItem.setOnClickListener(new DismissGameSettingsClickListener(this));
+        LinearLayout.LayoutParams ciLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rail.addView(closeItem, ciLp);
+        return rail;
+    }
+
+    private void makeRailItem(LinearLayout rail, String iconName, String label, final int section) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 8), UiKit.dp(this, 2), UiKit.dp(this, 8));
+        UiKit.VectorIconView ic = new UiKit.VectorIconView(this, iconName, 0xFFD4D4D8);
+        item.addView(ic, new LinearLayout.LayoutParams(UiKit.dp(this, 19), UiKit.dp(this, 19)));
+        TextView lbl = UiKit.text(this, label, 8f, 0xFFA1A1AA, true);
+        lbl.setSingleLine(true);
+        lbl.setEllipsize(TextUtils.TruncateAt.END);
+        lbl.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.topMargin = UiKit.dp(this, 3);
+        item.addView(lbl, llp);
+        UiKit.attachSpringTouch(item);
+        item.setContentDescription(label);
+        item.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                quickSection = section;
+                refreshGameSettingsSheet();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = UiKit.dp(this, 6);
+        rail.addView(item, lp);
+        quickRailItems.add(item);
+        quickRailIcons.add(ic);
+        quickRailLabels.add(lbl);
+    }
+
+    private void styleQuickRail() {
+        for (int i = 0; i < quickRailItems.size(); i++) {
+            boolean sel = (i == quickSection);
+            quickRailItems.get(i).setBackground(sel
+                ? UiKit.rounded(this, 0xFF8B5CF6, 0x38FFFFFF, 12)
+                : UiKit.rounded(this, 0x00000000, 0x00000000, 12));
+            quickRailIcons.get(i).setIconColor(sel ? 0xFFFFFFFF : 0xFFD4D4D8);
+            quickRailLabels.get(i).setTextColor(sel ? 0xFFF5F3FF : 0xFFA1A1AA);
+        }
+    }
+
     void toggleTouchSupportLive() {
         if (!touchScreenEnabled) {
             // Turning touch back on always starts from the combined mode.
@@ -3216,7 +3329,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     private void buildGameSettingsSheet() {
         settingsScrim = new FrameLayout(this);
-        settingsScrim.setBackgroundColor(0x66060609);
+        settingsScrim.setBackgroundColor(0x2E060609);
         settingsScrim.setVisibility(View.GONE);
         settingsScrim.setOnClickListener(new DismissGameSettingsClickListener(this));
         overlayRoot.addView(settingsScrim, new FrameLayout.LayoutParams(
@@ -3224,8 +3337,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
         FrameLayout sheet = new FrameLayout(this);
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xF00D0D11);
-        cardBg.setCornerRadius(UiKit.dp(this, 18));
+        cardBg.setColor(0xBF0D0D11);
+        cardBg.setCornerRadii(new float[] {
+            UiKit.dp(this, 18), UiKit.dp(this, 18), 0, 0, 0, 0, UiKit.dp(this, 18), UiKit.dp(this, 18)
+        });
         cardBg.setStroke(Math.max(1, UiKit.dp(this, 1)), 0x24FFFFFF);
         sheet.setBackground(cardBg);
         sheet.setClipToOutline(true);
@@ -3247,7 +3362,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         sheet.addView(leftGlow, glowLp);
 
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+
+        // Left icon rail (picture-style): logo on top, icon+label sections,
+        // close at the bottom. The options column sits beside it.
+        card.addView(makeQuickRail(), new LinearLayout.LayoutParams(
+            UiKit.dp(this, 64), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout contentCol = new LinearLayout(this);
+        contentCol.setOrientation(LinearLayout.VERTICAL);
+        card.addView(contentCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         // Header: Matte obsidian V mark + "MINEVEX / Quick Controls" + circular > expand + x close
         LinearLayout head = new LinearLayout(this);
@@ -3284,29 +3408,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         headTitleLp.leftMargin = UiKit.dp(this, 10);
         head.addView(titles, headTitleLp);
 
-        FrameLayout expandCircle = new FrameLayout(this);
-        GradientDrawable circleBg = new GradientDrawable();
-        circleBg.setShape(GradientDrawable.OVAL);
-        circleBg.setColor(0xFF1A1A21);
-        circleBg.setStroke(Math.max(1, UiKit.dp(this, 1)), 0x22FFFFFF);
-        expandCircle.setBackground(circleBg);
-        sheetHeaderChevron = new UiKit.VectorIconView(this,
-            mouseScaleExpanded ? "chevron_down" : "chevron_right", 0xFFE4E4E7);
-        int chevPad = UiKit.dp(this, 6);
-        sheetHeaderChevron.setPadding(chevPad, chevPad, chevPad, chevPad);
-        expandCircle.addView(sheetHeaderChevron, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        UiKit.attachSpringTouch(expandCircle);
-        expandCircle.setContentDescription("More settings");
-        expandCircle.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                mouseScaleExpanded = !mouseScaleExpanded;
-                refreshGameSettingsSheet();
-            }
-        });
-        LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(UiKit.dp(this, 28), UiKit.dp(this, 28));
-        expLp.rightMargin = UiKit.dp(this, 6);
-        head.addView(expandCircle, expLp);
+        // (The section rail replaces the old expand chevron.)
 
         FrameLayout closeCircle = new FrameLayout(this);
         GradientDrawable closeBg = new GradientDrawable();
@@ -3323,7 +3425,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         closeCircle.setOnClickListener(new DismissGameSettingsClickListener(this));
         head.addView(closeCircle, new LinearLayout.LayoutParams(UiKit.dp(this, 28), UiKit.dp(this, 28)));
 
-        card.addView(head, new LinearLayout.LayoutParams(
+        contentCol.addView(head, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView scroller = new ScrollView(this);
@@ -3334,15 +3436,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         settingsBody.setPadding(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), 0);
         scroller.addView(settingsBody, new ScrollView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(scroller, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contentCol.addView(scroller, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         sheet.addView(card, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = Math.min(UiKit.dp(this, 316), (int) (dm.widthPixels * 0.82f));
-        overlayRoot.addView(sheet, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        int width = Math.min(UiKit.dp(this, 340), (int) (dm.widthPixels * 0.88f));
+        overlayRoot.addView(sheet, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT));
         sheet.setVisibility(View.GONE);
         settingsSheet = sheet;
     }
@@ -3389,12 +3491,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void refreshGameSettingsSheet() {
         if (settingsBody == null) return;
         settingsBody.removeAllViews();
+        styleQuickRail();
         settingsHudToggleRow = null;
         if (sheetHeaderChevron != null) {
             sheetHeaderChevron.setIcon(mouseScaleExpanded ? "chevron_down" : "chevron_right");
             sheetHeaderChevron.setIconColor(mouseScaleExpanded ? 0xFFC4B5FD : 0xFFE4E4E7);
         }
 
+        if (quickSection == 0) {
         // Row 1: Edit Keys | Mouse | Joystick | Keyboard
         LinearLayout gridRow1 = new LinearLayout(this);
         gridRow1.setOrientation(LinearLayout.HORIZONTAL);
@@ -3454,9 +3558,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 @Override public void onClick(View v) {
                     if (!touchScreenEnabled) {
                         toggleTouchSupportLive();
-                        touchModeExpanded = true;
+                        quickSection = 2;
                     } else {
-                        touchModeExpanded = !touchModeExpanded;
+                        quickSection = 2;
                     }
                     refreshGameSettingsSheet();
                 }
@@ -3464,10 +3568,42 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         settingsBody.addView(gridRow2, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // Display section: live Resolution (render scale). Changing it here
+        // applies to the running surface immediately and persists to the
+        // launcher setting (see applyRenderScaleLive), so launcher and
+        // in-game resolution always stay in sync.
+        if (quickSection == 1) {
+            LinearLayout resBox = new LinearLayout(this);
+            resBox.setOrientation(LinearLayout.VERTICAL);
+            resBox.setBackground(UiKit.rounded(this, 0xFF15151B, 0x1AFFFFFF, 11));
+            resBox.setPadding(UiKit.dp(this, 11), UiKit.dp(this, 9), UiKit.dp(this, 11), UiKit.dp(this, 9));
+            int curScale = spec != null ? Math.max(40, Math.min(100, spec.renderScalePct)) : 80;
+            final TextView resLbl = UiKit.text(this, "Resolution · " + curScale + "%", UiKit.TEXT_CAPTION_SP, 0xFFE4E4E7, true);
+            resBox.addView(resLbl);
+            SeekBar resBar = new SeekBar(this);
+            resBar.setMax(60); // 40% .. 100%
+            resBar.setProgress(curScale - 40);
+            if (Build.VERSION.SDK_INT >= 21) {
+                resBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF8B5CF6));
+                resBar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            }
+            resBar.setOnSeekBarChangeListener(new ResolutionSeekListener(this, resLbl));
+            resBox.addView(resBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView resHint = UiKit.text(this, "Lower is smoother but blurrier. Saved to the launcher automatically.", 9f, UiKit.MUTED, false);
+            LinearLayout.LayoutParams rhLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rhLp.topMargin = UiKit.dp(this, 2);
+            resBox.addView(resHint, rhLp);
+            LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            resLp.topMargin = UiKit.dp(this, 8);
+            settingsBody.addView(resBox, resLp);
+        }
+
         // Touch gesture options (expanded from the Touch tile): Both / Hotbar
         // only / Hit & Place only / Off. Off is a real option here because the
         // launcher Settings toggle is out of reach mid-game for mouse players.
-        if (touchModeExpanded) {
+        if (quickSection == 2) {
             TextView gestureLbl = UiKit.text(this, "Touch gestures", 9.5f, 0xFFA1A1AA, true);
             LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3568,9 +3704,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             pillLp.topMargin = UiKit.dp(this, 10);
             settingsBody.addView(layoutPill, pillLp);
         }
+        }
 
-        // Expanded Drawer (>): Live Mouse Speed (1..600%), Cursor Size, Touch status & Quick Keys
-        if (mouseScaleExpanded) {
+        // Controls section drawer: Live Mouse Speed (1..600%), Cursor Size, Quick Keys
+        if (quickSection == 2) {
             LinearLayout msBox = new LinearLayout(this);
             msBox.setOrientation(LinearLayout.VERTICAL);
             msBox.setBackground(UiKit.rounded(this, 0xFF15151B, 0x1AFFFFFF, 11));
@@ -3631,6 +3768,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String renderer = spec != null && spec.renderer != null && spec.renderer.length() > 0 ? spec.renderer : "auto";
             sheetInfo(renderer + " · Scale " + (spec != null ? spec.renderScalePct : 75) + "% · Touch: "
                 + (touchScreenEnabled ? "ON" : "OFF (Buttons+Mouse)"));
+        }
+
+        if (quickSection == 3) {
+            sheetSection("Status");
+            String renderer2 = spec != null && spec.renderer != null && spec.renderer.length() > 0 ? spec.renderer : "auto";
+            sheetInfo(renderer2 + " · Scale " + (spec != null ? spec.renderScalePct : 75) + "% · Touch: "
+                + (touchScreenEnabled ? "ON" : "OFF (Buttons+Mouse)"));
+            LinearLayout logRow = new LinearLayout(this);
+            logRow.setOrientation(LinearLayout.HORIZONTAL);
+            makeQuickIconTile(logRow, "log", "Live Log", logOverlay != null && logOverlay.getVisibility() == View.VISIBLE, true, "Live Log",
+                new SheetActionClickListener(this, new ToggleLogClickListener(this)));
+            LinearLayout.LayoutParams lrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lrLp.topMargin = UiKit.dp(this, 8);
+            settingsBody.addView(logRow, lrLp);
         }
     }
 
@@ -4770,6 +4922,28 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             int v = Math.max(1, Math.min(600, 1 + s.getProgress()));
             act.mouseSpeedPct = v;
             CrossProcessFlags.setInt(act, CrossProcessFlags.KEY_MOUSE_SPEED, v);
+        }
+    }
+
+    /** Live Resolution (render scale 40%..100%) slider: applies immediately
+     *  to the running surface and persists to the launcher setting. */
+    private static final class ResolutionSeekListener implements SeekBar.OnSeekBarChangeListener {
+        private final GameActivity act;
+        private final TextView labelView;
+        ResolutionSeekListener(GameActivity act, TextView labelView) {
+            this.act = act;
+            this.labelView = labelView;
+        }
+        @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+            int v = Math.max(40, Math.min(100, 40 + p));
+            if (labelView != null) labelView.setText("Resolution \u00b7 " + v + "%");
+            if (fromUser) act.applyRenderScaleLive(v);
+        }
+        @Override public void onStartTrackingTouch(SeekBar s) {}
+        @Override public void onStopTrackingTouch(SeekBar s) {
+            int v = Math.max(40, Math.min(100, 40 + s.getProgress()));
+            if (labelView != null) labelView.setText("Resolution \u00b7 " + v + "%");
+            act.applyRenderScaleLive(v);
         }
     }
 

@@ -400,7 +400,7 @@ public final class MinevexUiDraw {
         int s = Math.max(2, Math.min(4, pxScale));
         double t = (System.currentTimeMillis() % 60000L) / 1000.0;
         int bob = (int) Math.round(Math.sin(t * 2.2) * 1.4);
-        float normYaw = (((yawDeg - 14.0f) % 360.0f) + 540.0f) % 360.0f - 180.0f;
+        float normYaw = (((yawDeg) % 360.0f) + 540.0f) % 360.0f - 180.0f;
         boolean showBack = Math.abs(normYaw) > 90.0f;
         double rad = Math.toRadians(normYaw);
         double cosY = Math.cos(rad);
@@ -484,12 +484,14 @@ public final class MinevexUiDraw {
                     drawSkinBox3D(ctx, skinTex, cx, legY, s, cosY, sinY, 2.0, 0.0, 4, legH, 4,
                             20, 52, 20, 36, 28, 52, 28, 36, 24, 52, 24, 36, 16, 52, 16, 36, false);
                 } else {
-                    if (capeTex != null && showBack && capeW >= 2) {
-                        drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, true);
-                    }
                     drawSkinBox3D(ctx, skinTex, cx, bodyY, s, cosY, sinY, 0.0, 0.0, 8, bodyH, 4,
                             20, 20, 20, 36, 32, 20, 32, 36, 28, 20, 28, 36, 16, 20, 16, 36, false);
                 }
+            }
+            if (capeTex != null && showBack && capeW >= 2) {
+                // From behind, the cape is the nearest surface: draw it over
+                // the torso back (drawing it first buried it inside the body).
+                drawWavingCape(ctx, capeTex, capeLeft, bodyY + 1, capeW, capeH, t, s, true);
             }
             drawSkinBox3D(ctx, skinTex, cx, headY, s, cosY, sinY, 0.0, 0.0, 8, headH, 8,
                     8, 8, 40, 8, 24, 8, 56, 8, 16, 8, 48, 8, 0, 8, 32, 8, true);
@@ -572,17 +574,41 @@ public final class MinevexUiDraw {
 
 private static void drawSkinRect(GuiGraphicsExtractor ctx, Identifier tex, int x, int y, int w, int h, int u, int v, int rw, int rh) {
         if (w <= 0 || h <= 0) return;
-        ctx.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, (float) u, (float) v, w, h, rw, rh, 64, 64);
+        int texW = 64;
+        int texH = 64;
+        try {
+            if (tex != null && tex.equals(MinevexSkinAndCosmetics.getLoadedSkinTextureId())) {
+                texW = Math.max(16, MinevexSkinAndCosmetics.getLoadedSkinTexW());
+                texH = Math.max(16, MinevexSkinAndCosmetics.getLoadedSkinTexH());
+            }
+        } catch (Throwable ignored) {}
+        ctx.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, (float) u, (float) v, w, h, rw, rh, texW, texH);
     }
 
     private static void drawWavingCape(GuiGraphicsExtractor ctx, Identifier capeTex, int x, int y, int w, int h, double t, int s, boolean fullBack) {
         if (w <= 0 || h <= 0) return;
-        // Single crisp unbroken quad (no horizontal strip stair-stepping across the cape emblem)
-        ctx.blit(RenderPipelines.GUI_TEXTURED, capeTex, x, y, 2.0f, 2.0f, w, h, 20, 32, 128, 64);
-        if (!fullBack) {
-            ctx.fill(x, y, x + w, y + h, 0x26000000);
-        } else {
-            ctx.fillGradient(x, y + (h * 2) / 3, x + w, y + h, 0x00000000, 0x28000000);
+        // Four horizontal bands flaring outward toward the hem (like a real
+        // cape swinging back): the lower bands extend past the torso sides,
+        // so the cape stays visible beside the legs from the front instead
+        // of vanishing behind the body. Texture v-slices keep the emblem
+        // unbroken (each band maps its own 8px strip of the 32px region).
+        int bands = 4;
+        int bandH = Math.max(1, h / bands);
+        for (int b = 0; b < bands; b++) {
+            int by = y + b * bandH;
+            int bh = (b == bands - 1) ? (y + h - by) : bandH;
+            if (bh <= 0) continue;
+            int flare = (w * b) / 12;
+            int sway = (int) Math.round(Math.sin(t * 2.4 + b * 0.9) * s * 0.35 * b / 3.0);
+            int bx = x - flare + sway;
+            int bw = w + flare * 2;
+            ctx.blit(RenderPipelines.GUI_TEXTURED, capeTex, bx, by, 2.0f, 2.0f + b * 8, bw, bh, 20, 8, 128, 64);
+            if (!fullBack) {
+                ctx.fill(bx, by, bx + bw, by + bh, 0x26000000);
+            } else {
+                int shadeA = (0x28 * b * b) / 9;
+                ctx.fill(bx, by, bx + bw, by + bh, shadeA << 24);
+            }
         }
     }
 

@@ -38,6 +38,8 @@ public final class CrossProcessFlags {
     public static final String KEY_CURSOR_SIZE = "cursor_size";
     public static final String KEY_CAPTURE_SURFACE = "capture_surface";
     public static final String KEY_MOUSE_SPEED = "mouse_speed";
+    /** Game render scale percent (40-100), shared so in-game changes persist to the launcher. */
+    public static final String KEY_RENDER_SCALE_PCT = "render_scale_pct";
     public static final String KEY_FULLSCREEN = "fullscreen_enabled";
     public static final String KEY_TOUCH_SUPPORT = "touch_support";
     /** 0 = hotbar taps + hit/place gestures, 1 = hotbar only, 2 = hit/place only. */

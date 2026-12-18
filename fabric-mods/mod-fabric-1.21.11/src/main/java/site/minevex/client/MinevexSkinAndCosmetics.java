@@ -44,6 +44,12 @@ public final class MinevexSkinAndCosmetics {
     private static volatile AssetInfo.TextureAsset loadedSkinAsset = null;
     private static volatile Boolean loadedSkinSlim = null;
     private static volatile Identifier loadedSkinTextureId = null;
+    private static volatile int loadedSkinTexW = 64;
+    private static volatile int loadedSkinTexH = 64;
+
+    public static Identifier getLoadedSkinTextureId() { return loadedSkinTextureId; }
+    public static int getLoadedSkinTexW() { return loadedSkinTexW; }
+    public static int getLoadedSkinTexH() { return loadedSkinTexH; }
     private static volatile long profileSkinModified = Long.MIN_VALUE;
     private static volatile String profileSkinName = "";
     private static volatile String profileSkinAccount = "";
@@ -375,6 +381,8 @@ public final class MinevexSkinAndCosmetics {
                 NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "minevex_skin_" + label, img);
                 mc.getTextureManager().registerTexture(id, tex);
                 loadedSkinTextureId = id;
+                loadedSkinTexW = Math.max(16, img.getWidth());
+                loadedSkinTexH = Math.max(16, img.getHeight());
                 loadedSkinAsset = new AssetInfo.TextureAssetInfo(id, id);
                 loadedSkinSlim = slim;
                 activeSkinName = target;
