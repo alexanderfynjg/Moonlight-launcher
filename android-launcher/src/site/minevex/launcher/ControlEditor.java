@@ -357,6 +357,10 @@ public final class ControlEditor {
      *  ate the pearl throw, so only the wind charge ever fired on a swipe. */
     private void flushPendingMacroSteps() {
         if (!macroSeqActive && !macroReleaseDeferred) return;
+        if (macroNextStep < macroStepTotal) {
+            LauncherLog.append(act, "MODSYNC", "macro flush owner=" + macroOwnerId
+                    + " remaining=" + (macroStepTotal - macroNextStep));
+        }
         for (int s = macroNextStep; s < macroStepTotal; s++) {
             boolean last = (s == macroStepTotal - 1);
             fireMacroStep(macroStepCodes[s], macroStepHold[s], last);
@@ -2043,6 +2047,7 @@ public final class ControlEditor {
     }
 
     private void fireMacroStep(int c, boolean countHold, boolean isLast) {
+        LauncherLog.append(act, "MODSYNC", "macro step owner=" + macroOwnerId + " code=" + c + " last=" + isLast);
         if (c <= 4) {
             int prev = keyHoldCounts.get(c, 0);
             if (prev > 0) sendCode(c, false); // reset click / re-press between switches
@@ -2058,7 +2063,10 @@ public final class ControlEditor {
             final int pulseCode = c;
             macroHandler.postDelayed(new Runnable() {
                 @Override public void run() {
-                    if (pulseToken != macroSeqToken) return; // superseded / released-all
+                    if (pulseToken != macroSeqToken) {
+                        LauncherLog.append(act, "MODSYNC", "macro pulse-up cancelled code=" + pulseCode);
+                        return; // superseded / released-all
+                    }
                     int cur = keyHoldCounts.get(pulseCode, 0);
                     if (cur <= 1) keyHoldCounts.delete(pulseCode);
                     else keyHoldCounts.put(pulseCode, cur - 1);
@@ -2135,6 +2143,7 @@ public final class ControlEditor {
             }
         }
         final int total = stepCount;
+        LauncherLog.append(act, "MODSYNC", "macro start owner=" + d.id + " steps=" + java.util.Arrays.toString(steps));
         macroStepCodes = steps;
         macroStepHold = countHold;
         macroStepTotal = total;
