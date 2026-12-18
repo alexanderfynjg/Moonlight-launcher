@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.194";
+    public static final String APP_VERSION = "2.2.195";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -778,9 +778,21 @@ public final class LauncherStore {
      *  currently reports as available. The saved heap preference is never changed here.
      *  Both the user's selected value and this device's maxSafeHeapMb are respected. */
     public int resolveLaunchHeapMb() {
+        return resolveLaunchHeapMbForModCount(0);
+    }
+
+    public int resolveLaunchHeapMbForModCount(int jarCount) {
         int selected = getHeapMb();
         HardwareInfo hw = getHardwareInfo();
         int budget = Math.min(selected, hw.maxSafeHeapMb);
+        if (jarCount >= 80) {
+            // Large-modpack heap floor: 80+ jars spend minutes GC-bound during
+            // mixin application on small-RAM devices (observed 300s+ boots
+            // that look like a stuck black screen). The available-memory cap
+            // below still applies unchanged, so this can never exceed the
+            // device-safe budget.
+            budget = Math.max(budget, Math.min(1792, hw.maxSafeHeapMb));
+        }
         ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) {
             LauncherLog.append(ctx, "HEAP", "launch heap selected=" + selected + "MB avail=unknown"

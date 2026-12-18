@@ -293,25 +293,52 @@ public final class ModpackInstaller {
         File parent = dest.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
         File tmp = new File(dest.getAbsolutePath() + ".tmp");
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(45000);
-        conn.setRequestProperty("User-Agent", "Minevex-Launcher-Android/" + LauncherStore.APP_VERSION);
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
-        InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
-        FileOutputStream out = new FileOutputStream(tmp);
-        byte[] buf = new byte[32768];
-        int n;
-        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        out.flush();
-        out.close();
-        in.close();
-        conn.disconnect();
-        if (dest.exists()) dest.delete();
-        if (!tmp.renameTo(dest)) {
-            throw new Exception("Could not finalize file " + dest.getName());
+        // Retry transient network failures (connect timeout / connection abort
+        // on mobile data killed whole modpack installs in one attempt).
+        // Integrity is unchanged: callers still verify SHA-1 after download.
+        Exception lastErr = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+                try { Thread.sleep(1000L * attempt); }
+                catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw ie; }
+                try { tmp.delete(); } catch (Throwable ignored) {}
+            }
+            HttpURLConnection conn = null;
+            InputStream in = null;
+            FileOutputStream out = null;
+            try {
+                conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(45000);
+                conn.setRequestProperty("User-Agent", "Minevex-Launcher-Android/" + LauncherStore.APP_VERSION);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                in = new BufferedInputStream(conn.getInputStream(), 32768);
+                out = new FileOutputStream(tmp);
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                out.flush();
+                out.close();
+                out = null;
+                in.close();
+                in = null;
+                conn.disconnect();
+                conn = null;
+                if (dest.exists()) dest.delete();
+                if (!tmp.renameTo(dest)) {
+                    throw new Exception("Could not finalize file " + dest.getName());
+                }
+                return;
+            } catch (Exception e) {
+                lastErr = e;
+                try { if (out != null) out.close(); } catch (Throwable ignored) {}
+                try { if (in != null) in.close(); } catch (Throwable ignored) {}
+                try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {}
+                try { tmp.delete(); } catch (Throwable ignored) {}
+            }
         }
+        throw lastErr != null ? lastErr : new Exception("Download failed: " + dest.getName());
     }
 
     private static final class PackFileSpec {

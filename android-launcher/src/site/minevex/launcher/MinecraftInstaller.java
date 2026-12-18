@@ -2267,7 +2267,16 @@ public final class MinecraftInstaller {
         spec.accessToken = hasToken ? activeAcc.accessToken : "0";
         spec.userType = "microsoft".equals(activeAcc.type) ? "msa"
                 : ("elyby".equals(activeAcc.type) ? "mojang" : "legacy");
-        spec.heapMb = store.resolveLaunchHeapMb();
+        int modJarCount = 0;
+        try {
+            File[] mf = new File(profileDir, "mods").listFiles();
+            if (mf != null) {
+                for (File f : mf) {
+                    if (f.isFile() && f.getName().toLowerCase(Locale.US).endsWith(".jar")) modJarCount++;
+                }
+            }
+        } catch (Throwable ignored) {}
+        spec.heapMb = store.resolveLaunchHeapMbForModCount(modJarCount);
         spec.preset = profile.preset != null ? profile.preset : "balanced";
         spec.jvmFlags = store.getJvmArgs();
         spec.serverAddress = serverAddress != null ? serverAddress : "";
