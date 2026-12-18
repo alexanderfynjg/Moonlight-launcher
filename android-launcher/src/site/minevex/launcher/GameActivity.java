@@ -3567,6 +3567,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             });
         settingsBody.addView(gridRow2, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         // Display section: live Resolution (render scale). Changing it here
         // applies to the running surface immediately and persists to the
@@ -3663,7 +3664,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
 
         // Bottom Layout Selector Pill ("Layout: <name> ▾")
-        if (editor != null) {
+        if (quickSection == 0 && editor != null) {
             LinearLayout layoutPill = new LinearLayout(this);
             layoutPill.setOrientation(LinearLayout.HORIZONTAL);
             layoutPill.setGravity(Gravity.CENTER_VERTICAL);
@@ -3703,7 +3704,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             pillLp.topMargin = UiKit.dp(this, 10);
             settingsBody.addView(layoutPill, pillLp);
-        }
         }
 
         // Controls section drawer: Live Mouse Speed (1..600%), Cursor Size, Quick Keys
