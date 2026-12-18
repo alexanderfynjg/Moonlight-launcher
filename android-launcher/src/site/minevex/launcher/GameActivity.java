@@ -4626,6 +4626,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     if (hbSlot >= 0) selectHotbarSlot(hbSlot);
                     continue;
                 }
+                // Replay batched historical points in order: fast swipes are
+                // coalesced by Android into fewer MOVE events, and checking
+                // only the latest point lets the finger jump clean over small
+                // swipeable buttons (pearl -> wind-charge silently skipped
+                // buttons). Camera/passthrough below still use latest only.
+                int hist = ev.getHistorySize();
+                for (int hi = 0; hi < hist; hi++) {
+                    editor.pointerMoveOnControl(p, ev.getHistoricalX(i, hi) + rootLoc[0], ev.getHistoricalY(i, hi) + rootLoc[1]);
+                }
                 editor.pointerMoveOnControl(p, sx, sy);
                 if (p == passthroughLookPointerId) {
                     float dx = sx - ptLastX;

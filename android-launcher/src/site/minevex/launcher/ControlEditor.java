@@ -1750,6 +1750,7 @@ public final class ControlEditor {
         if (current != null) {
             activePointerDefs.remove(pointerId);
             releaseControlForPointer(pointerId, current);
+            LauncherLog.append(act, "SIGNAL", "swipe " + current.id + " -> " + target.id);
         }
         pressControlForPointer(pointerId, target);
     }

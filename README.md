@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.113"><img src="https://img.shields.io/badge/Windows-v1.0.113--beta-8B5CF6?style=flat-square" alt="Windows v1.0.113-beta" /></a>
-    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.197"><img src="https://img.shields.io/badge/Android-v2.2.197--beta-22C55E?style=flat-square" alt="Android v2.2.197-beta" /></a>
+    <a href="https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.198"><img src="https://img.shields.io/badge/Android-v2.2.198--beta-22C55E?style=flat-square" alt="Android v2.2.198-beta" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" /></a>
     <a href="https://minevex.site/client/download"><img src="https://img.shields.io/badge/Website-minevex.site-18181B?style=flat-square" alt="Website" /></a>
     <a href="https://discord.gg/tAKNvErDND"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square" alt="Discord" /></a>
@@ -63,8 +63,8 @@ Official signed builds are published on both [GitHub Releases](https://github.co
 
 | Platform | Version | Artifact | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.113-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 8.76 MB | `d5394c595480a4108923d5daba12fbfd089862e7a1a7ea06d7fe125a0fa37977` |
-| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.197-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 0 MB | `` |
+| Windows 10/11 (x64) | `v1.0.94` | [Minevex-Client-1.0.113-Setup.exe](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/pc-v1.0.94) | 0 MB | `` |
+| Android 7.0-16 (ARM64) | `v2.2.163` | [Minevex-Launcher-2.2.198-Android.apk](https://github.com/kervvsacer-eng/minevex-launcher/releases/tag/mobile-v2.2.163) | 56.04 MB | `567b2154d0f893c9f9e3ccd452215314a6132edef02803d5ca303281bfb88c59` |
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and [SECURITY.md](SECURITY.md) for checksum verification instructions.
 
