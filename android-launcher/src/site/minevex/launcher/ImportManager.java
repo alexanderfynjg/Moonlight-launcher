@@ -70,6 +70,7 @@ public final class ImportManager {
     /** Imports a user's own downloaded Fabric/Java mod (.jar) directly into the active profile's mods/ folder. */
     public static ImportedFileResult importModJar(Context ctx, LauncherStore store, Uri uri) throws Exception {
         String rawName = resolveDisplayName(ctx, uri, "custom-mod.jar");
+        LauncherLog.append(ctx, "IMPORT", "modJar start file=" + rawName);
         if (!rawName.toLowerCase().endsWith(".jar")) {
             throw new Exception("Only .jar files can be imported as mods (selected: " + rawName + ").");
         }
@@ -91,6 +92,7 @@ public final class ImportManager {
 
         ModsZipImportResult res = new ModsZipImportResult();
         res.archiveName = rawName;
+        LauncherLog.append(ctx, "IMPORT", "modsZip start file=" + rawName);
 
         InputStream rawIn = null;
         ZipInputStream zis = null;
@@ -181,6 +183,7 @@ public final class ImportManager {
     /** Imports a schematic (.litematic, .schem, .schematic, .nbt) or a .zip bundle of schematics into schematics/. */
     public static SchematicImportResult importSchematicFile(Context ctx, LauncherStore store, Uri uri, boolean alsoWorldEdit) throws Exception {
         String rawName = resolveDisplayName(ctx, uri, "build.litematic");
+        LauncherLog.append(ctx, "IMPORT", "schematic start file=" + rawName);
         String lower = rawName.toLowerCase(Locale.US);
         LauncherStore.Profile prof = store.getActiveProfile();
         File profDir = store.getProfileDir(prof);
@@ -289,6 +292,7 @@ public final class ImportManager {
     /** Imports a user's own downloaded Texture Pack / Resource Pack (.zip) into the active profile's resourcepacks/ folder. */
     public static ImportedFileResult importResourcePackZip(Context ctx, LauncherStore store, Uri uri) throws Exception {
         String rawName = resolveDisplayName(ctx, uri, "texture-pack.zip");
+        LauncherLog.append(ctx, "IMPORT", "resourcePack start file=" + rawName);
         if (!rawName.toLowerCase().endsWith(".zip")) {
             throw new Exception("Only .zip files can be imported as Texture Packs (selected: " + rawName + ").");
         }
@@ -314,6 +318,7 @@ public final class ImportManager {
     /** Imports a user's own downloaded Shader Pack (.zip, e.g. Iris/OptiFine) into the active profile's shaderpacks/ folder. */
     public static ImportedFileResult importShaderPackZip(Context ctx, LauncherStore store, Uri uri) throws Exception {
         String rawName = resolveDisplayName(ctx, uri, "shader-pack.zip");
+        LauncherLog.append(ctx, "IMPORT", "shaderPack start file=" + rawName);
         if (!rawName.toLowerCase().endsWith(".zip")) {
             throw new Exception("Only .zip files can be imported as Shaders (selected: " + rawName + ").");
         }
@@ -433,6 +438,7 @@ public final class ImportManager {
     /** Imports a .zip file only, auto-extracts it into a new Minevex profile, and activates it. */
     public static ProfileImportResult importProfileZip(Context ctx, LauncherStore store, Uri uri) throws Exception {
         String displayName = resolveDisplayName(ctx, uri, "ImportedProfile.zip");
+        LauncherLog.append(ctx, "IMPORT", "profileZip start file=" + displayName);
         if (!displayName.toLowerCase().endsWith(".zip")) {
             throw new Exception("Only .zip files are supported for Profile Upload (selected: " + displayName + ").");
         }
@@ -594,6 +600,7 @@ public final class ImportManager {
     /** Imports touch controls (.json) from Minevex, Minevex Launcher, MojoLauncher, or Minevex (v1 & v2). */
     public static ControlsImportResult importControlsJson(Context ctx, Uri uri) throws Exception {
         String raw = readUriString(ctx, uri);
+        LauncherLog.append(ctx, "IMPORT", "controlsJson start bytes=" + (raw != null ? raw.length() : 0));
         if (raw == null) throw new Exception("Selected JSON file is empty.");
         // Strip UTF-8 BOM if present (common in Telegram/Discord/Android file exports)
         if (raw.length() > 0 && raw.charAt(0) == '\uFEFF') raw = raw.substring(1);
@@ -1517,6 +1524,7 @@ public final class ImportManager {
 
         String displayName = resolveDisplayName(ctx, uri, "ImportedWorld.zip");
         if (displayName == null || displayName.trim().length() == 0) displayName = "ImportedWorld.zip";
+        LauncherLog.append(ctx, "IMPORT", "worldZip start file=" + displayName);
         String lower = displayName.toLowerCase();
         if (!lower.endsWith(".zip") && !lower.endsWith(".mcworld")) {
             throw new Exception("Select a Minecraft world archive (.zip or .mcworld).");
@@ -1701,6 +1709,7 @@ public final class ImportManager {
             if (MOD_IMPORTER_SPECS[i][0].equals(importerId)) { spec = MOD_IMPORTER_SPECS[i]; break; }
         }
         if (spec == null) throw new Exception("Unknown mod importer: " + importerId);
+        LauncherLog.append(ctx, "IMPORT", "modAsset start importer=" + importerId);
 
         LauncherStore.Profile active = store.getActiveProfile();
         File profileDir = store.getProfileDir(active);

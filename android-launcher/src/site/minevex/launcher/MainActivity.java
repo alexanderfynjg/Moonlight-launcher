@@ -5989,6 +5989,10 @@ public final class MainActivity extends Activity {
         // Tagged with the owning username so the mod only applies it to that account.
         SkinViewer3DView.writeProfileSkinMeta(this, store.getProfileDir(store.getActiveProfile()),
                 store.getUsername(), skinName, customPngPath);
+        LauncherLog.append(this, "SKINSYNC", "profile=" + store.getActiveProfile().name
+                + " user=" + store.getUsername()
+                + " skinName=" + (skinName == null ? "" : skinName)
+                + " customPng=" + (customPngPath == null ? "none" : "yes"));
     }
 
     void showMessageDialog(String title, String message) {
@@ -6029,6 +6033,7 @@ public final class MainActivity extends Activity {
             return;
         }
         runtimeInstalling = true;
+        LauncherLog.append(this, "SIGNAL", "runtime install start java=" + major);
         refreshRuntimeStatusText();
         if (setRuntimeAction != null) {
             setRuntimeAction.setText("Installing...");
@@ -7377,9 +7382,13 @@ public final class MainActivity extends Activity {
 
     void toggleModFile(File f) {
         pendingModsScrollY = modsScrollView != null ? modsScrollView.getScrollY() : -1;
-        if (engine.toggleInstalledMod(f)) loadInstalledModsList();
-        else {
+        if (engine.toggleInstalledMod(f)) {
+            LauncherLog.append(this, "MODSYNC", "toggle " + f.getName()
+                    + " -> " + (f.getName().endsWith(".disabled") ? "enabled" : "disabled"));
+            loadInstalledModsList();
+        } else {
             pendingModsScrollY = -1;
+            LauncherLog.append(this, "MODSYNC", "toggle FAILED " + f.getName());
             toast("Could not toggle mod file");
         }
     }
@@ -7387,10 +7396,12 @@ public final class MainActivity extends Activity {
     void deleteModFile(File f, String name) {
         pendingModsScrollY = modsScrollView != null ? modsScrollView.getScrollY() : -1;
         if (engine.deleteInstalledMod(f)) {
+            LauncherLog.append(this, "MODSYNC", "deleted " + name + " (" + f.getName() + ")");
             toast("Removed " + name);
             loadInstalledModsList();
         } else {
             pendingModsScrollY = -1;
+            LauncherLog.append(this, "MODSYNC", "delete FAILED " + name);
             toast("Could not delete mod");
         }
     }
@@ -8363,6 +8374,33 @@ public final class MainActivity extends Activity {
             } else {
                 String all = bootDbg.toString();
                 int keepFrom = Math.max(0, all.length() - 4000);
+                int nl = all.indexOf('\n', keepFrom);
+                report.append(nl >= 0 && nl < all.length() - 1 ? all.substring(nl + 1) : all);
+            }
+        }
+        // Launcher events: signals + mod sync/install + heap/update/skin lines
+        // extracted up front, so future bug reports show what the launcher did
+        // (sync results, toggles, imports, update checks, signals) without
+        // digging through the raw launcher log.
+        {
+            StringBuilder events = new StringBuilder();
+            int eventCount = 0;
+            for (String ln : launcherLog.split("\n")) {
+                if (ln.contains("[SIGNAL]") || ln.contains("[MODSYNC]") || ln.contains("[MOD_DEPS]")
+                        || ln.contains("[MOD_SAFETY]") || ln.contains("[HEAP]") || ln.contains("[UPDATE]")
+                        || ln.contains("[SKINSYNC]") || ln.contains("[INSTALL]") || ln.contains("[SETTINGS]")
+                        || ln.contains("[PROFILE]") || ln.contains("[ACCOUNT]") || ln.contains("[IMPORT]")
+                        || ln.contains("[DOWNLOAD]")) {
+                    events.append(ln).append("\n");
+                    eventCount++;
+                }
+            }
+            report.append("\n--- Launcher Events (signals & mods sync) ---\n");
+            if (eventCount == 0) {
+                report.append("(No launcher events yet. Toggle/install a mod or launch the game once, then reopen.)\n");
+            } else {
+                String all = events.toString();
+                int keepFrom = Math.max(0, all.length() - 5000);
                 int nl = all.indexOf('\n', keepFrom);
                 report.append(nl >= 0 && nl < all.length() - 1 ? all.substring(nl + 1) : all);
             }

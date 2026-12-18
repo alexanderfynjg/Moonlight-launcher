@@ -6,7 +6,7 @@
 - **Added (Multi-Select Import):** pick any number of mods/texture packs/shaders/schematics at once; each imports in turn with one summary.
 - Includes the v1.0.94 fixes: Dynamic FPS config-writing removal with cleanup, Vexo AI via Rust backend, per-kind tab hooking, Discord top bar, More FPS badge.
 
-## Android Beta - v2.2.196-beta (2026-12-15)
+## Android Beta - v2.2.197-beta (2026-12-15)
 - **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and kind are now independent - switching to Textures/Shaders from Installed shows that kind's installed section (scroll resets to its top) instead of jumping to Modrinth search or staying on the mods list.
 - **Improved (Empty Kind States):** when a kind folder has nothing installed (e.g. no shader packs), Installed shows a centered folder icon with "This folder doesn't have any ... yet" instead of a blank list.
 - **Added (Multi-Select Import):** pick any number of mods, texture packs, shader packs, schematics or mod zips at once; all selected files import in one pass.

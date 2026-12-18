@@ -2319,6 +2319,8 @@ public final class MinecraftInstaller {
                 + " main=" + mainClass + " heap=" + spec.heapMb + " cpBytes=" + cp.length()
                 + " jvmArgs=" + versionJvm.toString().trim()
                 + " user=" + spec.username + " type=" + spec.userType
+                + " preset=" + spec.preset + " scale=" + spec.renderScalePct + "%"
+                + " server=" + (spec.serverAddress == null || spec.serverAddress.isEmpty() ? "-" : spec.serverAddress)
                 + " gameDir=" + spec.gameDir);
         emit(cb, 100, "Launching Minecraft " + profile.mcVersion + "...");
         return spec;
@@ -3215,8 +3217,10 @@ public final class MinecraftInstaller {
         pool.awaitTermination(30, TimeUnit.MINUTES);
 
         if (failed.get() > 0 && failed.get() > Math.max(5, total / 10)) {
+            LauncherLog.append(null, "DOWNLOAD", label + " batch FAILED " + failed.get() + "/" + total + " files");
             throw new Exception(label + " download had " + failed.get() + " network errors. Check internet and retry.");
         }
+        LauncherLog.append(null, "DOWNLOAD", label + " batch ok files=" + total + " failed=" + failed.get());
     }
 
     private static void emit(InstallProgress cb, int pct, String stage) {

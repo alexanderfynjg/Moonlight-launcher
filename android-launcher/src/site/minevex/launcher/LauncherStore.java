@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class LauncherStore {
-    public static final String APP_VERSION = "2.2.196";
+    public static final String APP_VERSION = "2.2.197";
     private static final String PREFS = "minevex_launcher_v1";
     private static final String STATE_FILE = "minevex_launcher_state.json";
     private static final String STATE_BAK = "minevex_launcher_state.json.bak";
@@ -639,6 +639,7 @@ public final class LauncherStore {
         }
         prefs.edit().putString("accounts_v2", arr.toString()).commit();
         persistStateToDisk();
+        LauncherLog.append(ctx, "ACCOUNT", "accounts saved count=" + list.size());
     }
 
     public Account getActiveAccount() {
@@ -655,6 +656,7 @@ public final class LauncherStore {
         Account a = getActiveAccount();
         prefs.edit().putString("username", a.username).commit();
         persistStateToDisk();
+        LauncherLog.append(ctx, "ACCOUNT", "active account -> " + a.username + " (" + a.type + ")");
         // Skin sync fix: re-write the profile skin meta for the NEW account, otherwise
         // the previous account's uploaded PNG / skin-name keeps applying in-game.
         try {
@@ -763,14 +765,21 @@ public final class LauncherStore {
     public void setHeapMb(int mb) {
         HardwareInfo hw = getHardwareInfo();
         int clamped = Math.max(512, Math.min(hw.maxSafeHeapMb, mb));
+        int old = prefs.getInt("heap_mb", 1024);
         prefs.edit().putInt("heap_mb", clamped).commit();
         persistStateToDisk();
+        if (clamped != old) LauncherLog.append(ctx, "SETTINGS", "heap " + old + "MB -> " + clamped + "MB");
     }
 
     public String getJvmArgs() { return prefs.getString("jvm_args", JVM_UNIVERSAL); }
     public void setJvmArgs(String flags) {
-        prefs.edit().putString("jvm_args", flags != null ? flags.trim() : JVM_UNIVERSAL).commit();
+        String next = flags != null ? flags.trim() : JVM_UNIVERSAL;
+        String old = prefs.getString("jvm_args", JVM_UNIVERSAL);
+        prefs.edit().putString("jvm_args", next).commit();
         persistStateToDisk();
+        if (!next.equals(old)) {
+            LauncherLog.append(ctx, "SETTINGS", "jvmArgs changed len=" + old.length() + "->" + next.length());
+        }
     }
     public String getFullStartupCommand() { return "-Xmx" + getHeapMb() + "M -Xms256M " + getJvmArgs(); }
 
@@ -898,10 +907,12 @@ public final class LauncherStore {
         return Math.max(40, Math.min(100, pct));
     }
     public void setRenderScalePct(int pct) {
+        int old = getRenderScalePct();
         int v = Math.max(40, Math.min(100, pct));
         prefs.edit().putInt("render_scale_v4", v).commit();
         CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_RENDER_SCALE_PCT, v);
         persistStateToDisk();
+        if (v != old) LauncherLog.append(ctx, "SETTINGS", "renderScale " + old + "% -> " + v + "%");
     }
 
     /**
@@ -1001,6 +1012,7 @@ public final class LauncherStore {
         prefs.edit().putString("renderer_mode", value).commit();
         CrossProcessFlags.setString(ctx, CrossProcessFlags.KEY_RENDERER_MODE, value);
         persistStateToDisk();
+        LauncherLog.append(ctx, "SETTINGS", "renderer mode=" + value);
     }
 
     // Input mode flags live in CrossProcessFlags because GameActivity runs in :game and
@@ -1012,10 +1024,12 @@ public final class LauncherStore {
         return Math.max(1, Math.min(600, pct));
     }
     public void setMouseSpeedPct(int pct) {
+        int old = getMouseSpeedPct();
         int v = Math.max(1, Math.min(600, pct));
         prefs.edit().putInt("mouse_speed", v).commit();
         CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_MOUSE_SPEED, v);
         persistStateToDisk();
+        if (v != old) LauncherLog.append(ctx, "SETTINGS", "mouseSpeed " + old + "% -> " + v + "%");
     }
 
     /** Immersive fullscreen, default ON. OFF shows the status and navigation bars. */
@@ -1027,6 +1041,7 @@ public final class LauncherStore {
         prefs.edit().putBoolean("fullscreen_enabled", v).commit();
         CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_FULLSCREEN, v);
         persistStateToDisk();
+        LauncherLog.append(ctx, "SETTINGS", "fullscreen=" + v);
     }
 
     /** AI pet fox overlay. Default OFF — users opt in from Settings. */
@@ -1046,6 +1061,7 @@ public final class LauncherStore {
     public void setTouchSupportEnabled(boolean v) {
         CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_TOUCH_SUPPORT, v);
         persistStateToDisk();
+        LauncherLog.append(ctx, "SETTINGS", "touchSupport=" + v);
     }
 
     /** 0 = both, 1 = hotbar taps only, 2 = hit/place gestures only. */
@@ -1054,8 +1070,11 @@ public final class LauncherStore {
         return (m >= 0 && m <= 2) ? m : 0;
     }
     public void setTouchGestureMode(int mode) {
-        CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, (mode >= 0 && mode <= 2) ? mode : 0);
+        int old = getTouchGestureMode();
+        int clamped = (mode >= 0 && mode <= 2) ? mode : 0;
+        CrossProcessFlags.setInt(ctx, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, clamped);
         persistStateToDisk();
+        if (clamped != old) LauncherLog.append(ctx, "SETTINGS", "touchGestureMode " + old + " -> " + clamped);
     }
 
     public boolean isGyroSupportEnabled() {
@@ -1107,6 +1126,7 @@ public final class LauncherStore {
     }
     public void setSafeMode(boolean v) {
         CrossProcessFlags.setBoolean(ctx, CrossProcessFlags.KEY_SAFE_MODE, v);
+        LauncherLog.append(ctx, "SIGNAL", "safeMode=" + v);
     }
 
     public String getSkippedVersion() { return prefs.getString("skipped_version", ""); }
@@ -1171,6 +1191,8 @@ public final class LauncherStore {
     public void setActiveProfile(String id) {
         prefs.edit().putString("active_profile", id).commit();
         persistStateToDisk();
+        Profile p = getActiveProfile();
+        LauncherLog.append(ctx, "PROFILE", "active profile -> " + p.name + " mc=" + p.mcVersion + " loader=" + p.loader + " preset=" + p.preset);
     }
 
     public void upsertProfile(Profile updated) {
@@ -1185,5 +1207,7 @@ public final class LauncherStore {
         }
         if (!replaced) list.add(0, updated);
         saveProfiles(list);
+        LauncherLog.append(ctx, "PROFILE", (replaced ? "updated " : "created ") + updated.name
+                + " mc=" + updated.mcVersion + " loader=" + updated.loader + " preset=" + updated.preset);
     }
 }

@@ -1294,6 +1294,7 @@ public final class MinecraftEngine {
         @Override
         public void run() {
             try {
+                LauncherLog.append(store.getContext(), "MODSYNC", "install start slug=" + slug + " mc=" + profile.mcVersion);
                 main.post(new ProgressEvent(cb, 20, "Resolving " + slug + " + required dependencies for MC " + profile.mcVersion + "..."));
                 File profileDir = store.getProfileDir(profile);
                 MinecraftInstaller.unrecordDeletedMod(profileDir, slug);
@@ -1304,6 +1305,7 @@ public final class MinecraftEngine {
                     String cfFile = installCurseforgeSingle(store, profile, parseCfSlug(slug), modsDir, true,
                             new java.util.HashSet<Long>(), cfInstalled, cb, main, 0);
                     if (cfFile == null) {
+                        LauncherLog.append(store.getContext(), "MODSYNC", "install cf already-present slug=" + slug);
                         main.post(new ProgressEvent(cb, 100, slug + " is already installed"));
                         main.post(new DoneEvent(cb, true, slug + " is already installed."));
                         return;
@@ -1313,6 +1315,7 @@ public final class MinecraftEngine {
                     String cfMsg = depCount > 0
                             ? "Installed " + cfFile + " + " + depCount + " required " + (depCount == 1 ? "dependency" : "dependencies")
                             : "Installed " + cfFile;
+                    LauncherLog.append(store.getContext(), "MODSYNC", "installed cf:" + slug + " files=" + cfInstalled);
                     main.post(new ProgressEvent(cb, 100, cfMsg));
                     main.post(new DoneEvent(cb, true, cfMsg));
                     return;
@@ -1325,9 +1328,11 @@ public final class MinecraftEngine {
                         "&loaders=" + URLEncoder.encode("[\"fabric\"]", "UTF-8");
                     JSONArray vers = new JSONArray(httpGetString(url));
                     if (vers.length() == 0) {
+                        LauncherLog.append(store.getContext(), "MODSYNC", "install FAILED no-build slug=" + slug + " mc=" + profile.mcVersion);
                         main.post(new DoneEvent(cb, false, "No Fabric " + profile.mcVersion + " build found for " + slug));
                         return;
                     }
+                    LauncherLog.append(store.getContext(), "MODSYNC", "install already-up-to-date slug=" + slug);
                     main.post(new ProgressEvent(cb, 100, slug + " is already up to date"));
                     main.post(new DoneEvent(cb, true, slug + " and its dependencies are already installed."));
                     return;
@@ -1339,9 +1344,11 @@ public final class MinecraftEngine {
                 String msg = depCount > 0
                     ? "Installed " + rootFile + " + " + depCount + " required " + (depCount == 1 ? "dependency" : "dependencies")
                     : "Installed " + rootFile;
+                LauncherLog.append(store.getContext(), "MODSYNC", "installed slug=" + slug + " files=" + installed);
                 main.post(new ProgressEvent(cb, 100, msg));
                 main.post(new DoneEvent(cb, true, msg));
             } catch (Exception e) {
+                LauncherLog.append(store.getContext(), "MODSYNC", "install FAILED slug=" + slug + " err=" + e.getMessage());
                 main.post(new DoneEvent(cb, false, "Mod install failed: " + e.getMessage()));
             }
         }
@@ -1563,7 +1570,9 @@ public final class MinecraftEngine {
         }
         @Override public void run() {
             try {
+                LauncherLog.append(store.getContext(), "MODSYNC", "stack sync start profile=" + profile.name + " mc=" + profile.mcVersion);
                 MinecraftInstaller.syncMinevexOptimizationStack(store, profile, new SyncProgressBridge(cb, main));
+                LauncherLog.append(store.getContext(), "MODSYNC", "stack sync done profile=" + profile.name);
                 main.post(new DoneEvent(cb, true, "Minevex Client and optimization stack are ready."));
             } catch (Exception e) {
                 main.post(new DoneEvent(cb, false, e.getMessage() != null ? e.getMessage() : "Sync failed."));
@@ -1601,8 +1610,10 @@ public final class MinecraftEngine {
                         }
                     }
                 }
+                LauncherLog.append(null, "UPDATE", "check ok latest=" + p.latestVersion + " available=" + p.updateAvailable + " current=" + LauncherStore.APP_VERSION);
                 main.post(new UpdatePost(cb, p, null));
             } catch (Exception e) {
+                LauncherLog.append(null, "UPDATE", "check FAILED err=" + e.getMessage());
                 main.post(new UpdatePost(cb, null, "Could not connect to minevex.site"));
             }
         }

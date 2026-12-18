@@ -3166,11 +3166,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         settingsSheet.setVisibility(View.VISIBLE);
         settingsScrim.bringToFront();
         settingsSheet.bringToFront();
+        LauncherLog.append(this, "SIGNAL", "quick controls opened");
         syncHardwarePointerCapture();
         updateVirtualMouseVisibility();
     }
 
     void hideGameSettingsSheet() {
+        LauncherLog.append(this, "SIGNAL", "quick controls closed");
         styleFloatingLogoButton(false);
         if (settingsScrim != null) settingsScrim.setVisibility(View.GONE);
         if (settingsSheet != null) settingsSheet.setVisibility(View.GONE);
@@ -3194,6 +3196,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int clamped = Math.max(40, Math.min(100, pct));
         if (spec != null) spec.renderScalePct = clamped;
         CrossProcessFlags.setInt(this, CrossProcessFlags.KEY_RENDER_SCALE_PCT, clamped);
+        LauncherLog.append(this, "SIGNAL", "render scale -> " + clamped + "%");
         refreshSurfaceMetrics();
     }
 
@@ -3638,6 +3641,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                             touchScreenEnabled = false;
                             CrossProcessFlags.setBoolean(GameActivity.this, CrossProcessFlags.KEY_TOUCH_SUPPORT, false);
                             CallbackBridge.setInputBlocked(true);
+                            LauncherLog.append(GameActivity.this, "SIGNAL", "touch gestures OFF");
                             handleSurfacePointerCancel();
                             passthroughLookPointerId = -1;
                             if (editor != null) editor.releaseAllHeldKeys();
@@ -3647,6 +3651,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                             touchGestureMode = mode;
                             CrossProcessFlags.setBoolean(GameActivity.this, CrossProcessFlags.KEY_TOUCH_SUPPORT, true);
                             CrossProcessFlags.setInt(GameActivity.this, CrossProcessFlags.KEY_TOUCH_GESTURE_MODE, mode);
+                            LauncherLog.append(GameActivity.this, "SIGNAL", "touch gesture mode=" + mode);
                             CallbackBridge.setInputBlocked(false);
                             Toast.makeText(GameActivity.this,
                                     mode == 1 ? "Hotbar only: hit/place taps off"
@@ -5642,6 +5647,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 // A zero code without a first frame is still a failed launch. Keep the
                 // activity open so the player can dismiss the dialog and retry from PLAY.
                 CrossProcessFlags.setBoolean(act, CrossProcessFlags.KEY_SAFE_MODE, true);
+                LauncherLog.append(act, "SIGNAL", "safe mode enabled (retry)");
                 GameActivity.releaseInstanceOwnership();
                 act.timerActive = false;
                 act.logOverlay.setVisibility(View.VISIBLE);
@@ -5651,6 +5657,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     act.buildExitFailureMessage(code));
             } else {
                 CrossProcessFlags.setBoolean(act, CrossProcessFlags.KEY_SAFE_MODE, false);
+                LauncherLog.append(act, "SIGNAL", "safe mode cleared");
                 act.finish();
             }
         }
