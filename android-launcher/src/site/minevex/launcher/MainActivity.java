@@ -8816,6 +8816,15 @@ public final class MainActivity extends Activity {
         return tv;
     }
 
+    private void openSkinSite(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(i);
+        } catch (Throwable e) {
+            toast("No browser available");
+        }
+    }
+
     /** Approved Clean 3D Skin Editor Modal: sunlit 3D stage (NO Window/Walk/Cape/Drag clutter, Use Skin stays open!) + Name-on-top skin preview box cards. */
     private void showSkinStudioDialog(final TextView labelTarget) {
         final String curUser = store.getUsername();
@@ -8825,7 +8834,10 @@ public final class MainActivity extends Activity {
         };
         final String[] curated = new String[] {
             "ClownPierce", "Marlowww", "Wemmbu", "FlameFrags", "ItzRealMe", "Technoblade",
-            "Dream", "fruitberries", "Minemanner", "Calvin", "TapL", "Purpled"
+            "Dream", "fruitberries", "Minemanner", "Calvin", "TapL", "Purpled",
+            "GeorgeNotFound", "TommyInnit", "MumboJumbo", "Grian", "Docm77", "EthosLab",
+            "SmallishBeans", "LDShadowLady", "CaptainSparklez", "Rendog", "ImpulseSV",
+            "GoodTimesWithScar", "Xisumavoid", "Skizzleman", "iJevin", "ZedaphPlays", "Notch"
         };
 
         LinearLayout root = new LinearLayout(this);
@@ -9048,6 +9060,62 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % cols != cols - 1) cardLp.rightMargin = UiKit.dp(this, 8);
             curRow.addView(card, cardLp);
+        }
+        // More skins online (external sites; previews stay via MC Heads/Minotar)
+        {
+            TextView sitesTitle = makeText("More skins online", 10f, UiKit.MUTED, true);
+            LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            stLp.topMargin = UiKit.dp(this, 10);
+            stLp.bottomMargin = UiKit.dp(this, 6);
+            gridCol.addView(sitesTitle, stLp);
+
+            final String[][] sites = new String[][] {
+                { "MCHeads", "https://mc-heads.net/" },
+                { "Minotar", "https://minotar.net/" },
+                { "Crafatar", "https://crafatar.com/" },
+                { "NameMC", "" },
+                { "Crafty.GG", "https://crafty.gg/" },
+                { "NovaSkin", "https://novaskin.me/" },
+            };
+            LinearLayout sitesRow = null;
+            for (int si = 0; si < sites.length; si++) {
+                if (si % 3 == 0) {
+                    sitesRow = new LinearLayout(this);
+                    sitesRow.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout.LayoutParams srLp2 = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    srLp2.bottomMargin = UiKit.dp(this, 6);
+                    gridCol.addView(sitesRow, srLp2);
+                }
+                final String siteLabel = sites[si][0];
+                final String siteUrl = sites[si][1];
+                TextView siteBtn = makeText(siteLabel, 10f, UiKit.TEXT, true);
+                siteBtn.setGravity(Gravity.CENTER);
+                siteBtn.setSingleLine(true);
+                siteBtn.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 7), UiKit.dp(this, 6), UiKit.dp(this, 7));
+                siteBtn.setBackground(UiKit.rounded(this, 0x16FFFFFF, 0x24FFFFFF, 9));
+                UiKit.attachSpringTouch(siteBtn);
+                siteBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String url = siteUrl;
+                        if (url.isEmpty()) {
+                            try { url = "https://namemc.com/search?q=" + java.net.URLEncoder.encode(selectedSkin[0], "UTF-8"); }
+                            catch (Throwable ignored) { url = "https://namemc.com/"; }
+                        }
+                        openSkinSite(url);
+                    }
+                });
+                LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (si % 3 != 2) sbLp.rightMargin = UiKit.dp(this, 6);
+                sitesRow.addView(siteBtn, sbLp);
+            }
+
+            TextView attrib = makeText("Skin previews by MC Heads. External sites open in your browser; skins belong to their creators. Not affiliated with Mojang/Microsoft or the linked sites.", 8.5f, UiKit.DIM, false);
+            LinearLayout.LayoutParams atLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            atLp.topMargin = UiKit.dp(this, 2);
+            gridCol.addView(attrib, atLp);
         }
         refreshCardBorders.run();
 

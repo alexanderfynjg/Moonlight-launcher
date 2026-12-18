@@ -914,10 +914,15 @@ public final class SkinViewer3DView extends View {
         String key = x + "," + y + "," + w + "," + h;
         Bitmap cached = faceCache.get(key);
         if (cached != null) return cached;
-        int sx = Math.max(0, Math.min(src.getWidth() - 1, x));
-        int sy = Math.max(0, Math.min(src.getHeight() - 1, y));
-        int sw = Math.max(1, Math.min(w, src.getWidth() - sx));
-        int sh = Math.max(1, Math.min(h, src.getHeight() - sy));
+        // HD skins (128x128 etc.) store the same 64-wide layout at 2x: scale
+        // the 64-space crop rect into bitmap pixels, otherwise every face
+        // samples the top-left quadrant and the box looks broken.
+        float kx = src.getWidth() / 64f;
+        float ky = src.getHeight() >= 64 ? src.getHeight() / 64f : 1f;
+        int sx = Math.max(0, Math.min(src.getWidth() - 1, Math.round(x * kx)));
+        int sy = Math.max(0, Math.min(src.getHeight() - 1, Math.round(y * ky)));
+        int sw = Math.max(1, Math.min(Math.round(w * kx), src.getWidth() - sx));
+        int sh = Math.max(1, Math.min(Math.round(h * ky), src.getHeight() - sy));
         Bitmap out = Bitmap.createBitmap(src, sx, sy, sw, sh);
         faceCache.put(key, out);
         return out;

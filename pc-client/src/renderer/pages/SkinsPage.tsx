@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Check, Search, Upload } from 'lucide-react'
 import type { AccountRecord, ProfileRecord } from '../../shared/types'
 import { cleanupStagedFile, mvx, notifySkinUpdated, stageBrowserFile, STEVE_FALLBACK_SVG } from '../services/client'
-import SkinViewer3D from '../components/SkinViewer3D'
+import SkinViewer3D, { normalizeSkinPreviewDataUrl } from '../components/SkinViewer3D'
 import minevexHeroBg from '../assets/minevex-hero-bg.jpg'
 
 const STORAGE_KEY = 'minevex_custom_skins_v1'
@@ -30,6 +30,22 @@ const CURATED_SKINS: BrowseSkinItem[] = [
   { name: 'Punz', mcUser: 'Punz' },
   { name: 'Notch', mcUser: 'Notch' },
   { name: 'Steve', mcUser: 'MHF_Steve' },
+  { name: 'GeorgeNotFound', mcUser: 'GeorgeNotFound' },
+  { name: 'TommyInnit', mcUser: 'TommyInnit' },
+  { name: 'MumboJumbo', mcUser: 'MumboJumbo' },
+  { name: 'Grian', mcUser: 'Grian' },
+  { name: 'Docm77', mcUser: 'Docm77' },
+  { name: 'EthosLab', mcUser: 'EthosLab' },
+  { name: 'SmallishBeans', mcUser: 'SmallishBeans' },
+  { name: 'LDShadowLady', mcUser: 'LDShadowLady' },
+  { name: 'CaptainSparklez', mcUser: 'CaptainSparklez' },
+  { name: 'Rendog', mcUser: 'Rendog' },
+  { name: 'ImpulseSV', mcUser: 'ImpulseSV' },
+  { name: 'GoodTimesWithScar', mcUser: 'GoodTimesWithScar' },
+  { name: 'Xisumavoid', mcUser: 'Xisumavoid' },
+  { name: 'Skizzleman', mcUser: 'Skizzleman' },
+  { name: 'iJevin', mcUser: 'iJevin' },
+  { name: 'ZedaphPlays', mcUser: 'ZedaphPlays' },
 ]
 
 function loadJsonMap(key: string): Record<string, string> {
@@ -117,12 +133,7 @@ export default function SkinsPage({
     setApplying(true)
     let stagedPath: string | null = null
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Failed to read PNG')))
-        reader.onerror = () => reject(new Error('Failed to read PNG'))
-        reader.readAsDataURL(file)
-      })
+      const dataUrl = await normalizeSkinPreviewDataUrl(file)
       stagedPath = await stageBrowserFile(file)
       await mvx().profiles.saveSkin(activeProfile.id, '', stagedPath)
       const skins = loadJsonMap(STORAGE_KEY)
@@ -294,6 +305,32 @@ export default function SkinsPage({
             )
           })}
         </div>
+
+        {/* More skins online: external skin sites (links only, previews via MC Heads/Minotar) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71717A]">More skins online</span>
+          {[
+            { label: 'MCHeads', url: 'https://mc-heads.net/' },
+            { label: 'Minotar', url: 'https://minotar.net/' },
+            { label: 'Crafatar', url: 'https://crafatar.com/' },
+            { label: 'NameMC', url: `https://namemc.com/search?q=${encodeURIComponent(previewUser)}` },
+            { label: 'Crafty.GG', url: 'https://crafty.gg/' },
+            { label: 'NovaSkin', url: 'https://novaskin.me/' },
+            { label: 'The Skindex', url: 'https://www.minecraftskins.com/' },
+          ].map(site => (
+            <button
+              key={site.label}
+              type="button"
+              onClick={() => void mvx().window.openExternal(site.url)}
+              className="rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1 text-[10.5px] font-semibold text-[#D4D4D8] transition hover:border-white/35 hover:text-white"
+            >
+              {site.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] leading-relaxed text-[#71717A]">
+          Skin previews are rendered by MC Heads and Minotar from Mojang skin data. The linked sites open in your browser; skins belong to their creators. Not affiliated with Mojang, Microsoft, or the linked sites.
+        </p>
       </section>
     </div>
   )

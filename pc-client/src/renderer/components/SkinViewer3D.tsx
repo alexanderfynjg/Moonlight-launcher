@@ -115,6 +115,41 @@ function buildMinevexCapeDataUrl(style: CapeStyle): string | null {
   return c.toDataURL('image/png')
 }
 
+/**
+ * Normalizes an uploaded skin PNG to the standard 64x64 (or keeps a valid
+ * 64x32 legacy) layout for the 3D preview. Oversized/HD uploads otherwise
+ * distort the model (skinview3d maps UVs on the 64-wide layout). The original
+ * file bytes are still what gets staged/saved for in-game use.
+ */
+export async function normalizeSkinPreviewDataUrl(file: File): Promise<string> {
+  const raw = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read the PNG file.'))
+    reader.onerror = () => reject(new Error('Could not read the PNG file.'))
+    reader.readAsDataURL(file)
+  })
+  if (typeof document === 'undefined') return raw
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const im = new Image()
+      im.onload = () => resolve(im)
+      im.onerror = () => reject(new Error('Could not decode the PNG file.'))
+      im.src = raw
+    })
+    if (img.width === 64 && (img.height === 64 || img.height === 32)) return raw
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const g = c.getContext('2d')
+    if (!g) return raw
+    g.imageSmoothingEnabled = false
+    g.drawImage(img, 0, 0, 64, 64)
+    return c.toDataURL('image/png')
+  } catch {
+    return raw
+  }
+}
+
 export default function SkinViewer3D({
   username,
   profileId,
@@ -329,9 +364,9 @@ export default function SkinViewer3D({
 
     const activeSkinUser = (previewSkinName || skinName || username || 'Steve').trim()
     const primarySrc = previewSkinUrl || (previewSkinName ? `https://mc-heads.net/skin/${encodeURIComponent(previewSkinName)}` : customSkin) || `https://mc-heads.net/skin/${encodeURIComponent(activeSkinUser)}`
-    viewer.loadSkin(primarySrc).catch(() => {
-      void viewer.loadSkin(`https://minotar.net/skin/${encodeURIComponent(activeSkinUser)}`).catch(() => {
-        void viewer.loadSkin('https://mc-heads.net/skin/Steve').catch(() => {})
+    viewer.loadSkin(primarySrc, { model: 'auto-detect' }).catch(() => {
+      void viewer.loadSkin(`https://minotar.net/skin/${encodeURIComponent(activeSkinUser)}`, { model: 'auto-detect' }).catch(() => {
+        void viewer.loadSkin('https://mc-heads.net/skin/Steve', { model: 'auto-detect' }).catch(() => {})
       })
     })
 
@@ -407,12 +442,7 @@ export default function SkinViewer3D({
 
     let stagedPath: string | null = null
     try {
-      const preview = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read the PNG file.'))
-        reader.onerror = () => reject(new Error('Could not read the PNG file.'))
-        reader.readAsDataURL(file)
-      })
+      const preview = await normalizeSkinPreviewDataUrl(file)
       stagedPath = await stageBrowserFile(file)
       await mvx().profiles.saveSkin(profileId, skinName, stagedPath)
 

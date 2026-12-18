@@ -1,6 +1,6 @@
 ﻿# Minevex Launcher Changelog
 
-## Windows PC Beta - v1.0.109-beta (2026-12-15)
+## Windows PC Beta - v1.0.110-beta (2026-12-15)
 - **Fixed (Mods Tabs Hook):** Browse/Installed (mode) and Mods/Packs/Textures/Shaders (kind) are now independent axes - switching kind keeps your mode, so Installed then Shaders shows installed shaders instead of jumping to Modrinth browse; searching in Installed live-filters locally.
 - **Improved (Installed Icons):** installed cards show the real mod icon extracted from inside the jar (fabric.mod.json icon path, falling back to a matched Modrinth icon) instead of letter tiles, like Browse.
 - **Added (Multi-Select Import):** pick any number of mods/texture packs/shaders/schematics at once; each imports in turn with one summary.
