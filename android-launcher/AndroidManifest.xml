@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.minevex.launcher"
-    android:versionCode="423"
-    android:versionName="2.2.193">
+    android:versionCode="424"
+    android:versionName="2.2.194">
 
     <uses-sdk
         android:minSdkVersion="24"
