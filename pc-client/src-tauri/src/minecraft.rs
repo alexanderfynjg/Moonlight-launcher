@@ -1836,6 +1836,7 @@ pub async fn launch_minecraft(
 ) -> Result<(), String> {
     // A new launch clears any stop request left over from the previous run.
     state.stop_requested.store(false, Ordering::SeqCst);
+    state.push_log(&app, &format!("[SIGNAL] launch start profile={} mc={} loader={} preset={} ram={}MB server={}", profile.name, profile.mc_version, profile.mod_loader, profile.optimization_preset, profile.ram_mb, server_address.as_deref().unwrap_or("-")));
     let root = PathBuf::from(&mc_root);
     let game_dir = PathBuf::from(&profile.game_dir);
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;

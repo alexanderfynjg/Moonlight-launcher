@@ -60,8 +60,11 @@ fn accounts_add_offline(db: State<AppDb>, username: String) -> Result<AccountRec
 }
 
 #[tauri::command]
-fn accounts_set_active(db: State<AppDb>, id: String) -> Result<(), String> {
-    db.set_kv("active_account_id", &id)
+fn accounts_set_active(app: AppHandle, db: State<AppDb>, id: String) -> Result<(), String> {
+    db.set_kv("active_account_id", &id)?;
+    let name = db.list_accounts().into_iter().find(|a| a.id == id).map(|a| a.username).unwrap_or_default();
+    push_event_log(&app, &format!("[ACCOUNT] active account -> {}", name));
+    Ok(())
 }
 
 #[tauri::command]
@@ -80,13 +83,14 @@ fn profiles_list(db: State<AppDb>) -> Value {
 }
 
 #[tauri::command]
-fn profiles_save(db: State<AppDb>, profile: ProfileRecord) -> Result<ProfileRecord, String> {
+fn profiles_save(app: AppHandle, db: State<AppDb>, profile: ProfileRecord) -> Result<ProfileRecord, String> {
     db.upsert_profile(&profile)?;
+    push_event_log(&app, &format!("[PROFILE] saved {} mc={} loader={} preset={} ram={}MB", profile.name, profile.mc_version, profile.mod_loader, profile.optimization_preset, profile.ram_mb));
     Ok(profile)
 }
 
 #[tauri::command]
-fn profiles_create(db: State<AppDb>, name: String, mc_version: String, mod_loader: String, kind: String) -> Result<ProfileRecord, String> {
+fn profiles_create(app: AppHandle, db: State<AppDb>, name: String, mc_version: String, mod_loader: String, kind: String) -> Result<ProfileRecord, String> {
     let settings = db.get_settings();
     let id = format!("prof-{}", Utc::now().timestamp_millis());
     let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
@@ -113,6 +117,7 @@ fn profiles_create(db: State<AppDb>, name: String, mc_version: String, mod_loade
     };
     db.upsert_profile(&p)?;
     db.set_kv("active_profile_id", &p.id)?;
+    push_event_log(&app, &format!("[PROFILE] created {} mc={} loader={}", p.name, p.mc_version, p.mod_loader));
     if p.mod_loader == "fabric" {
         let _ = minecraft::deploy_minevex_core_mod(&p);
         let p_clone = p.clone();
@@ -478,16 +483,35 @@ async fn mods_search_sorted(query: String, mc_version: String, loader: String, p
     mods::search_modrinth_sorted(&query, &mc_version, &loader, &project_type, offset.unwrap_or(0), sort.as_deref().unwrap_or("")).await
 }
 
+/// Structured launcher-event logging for the Console + Debug Report events
+/// section: mirrors the mobile [SIGNAL]/[MODSYNC]/... tags so bug reports
+/// show installs, toggles, imports, updates and settings changes up front.
+fn push_event_log(app: &AppHandle, msg: &str) {
+    use tauri::Manager as _;
+    if let Some(st) = app.try_state::<std::sync::Arc<crate::minecraft::LauncherState>>() {
+        st.push_log(app, msg);
+    } else {
+        use tauri::Emitter as _;
+        let _ = app.emit("launcher:log", format!("[{}] {}", Utc::now().format("%H:%M:%S"), msg));
+    }
+}
+
 #[tauri::command]
 async fn mods_search_curseforge(query: String, mc_version: String, loader: String, project_type: String, offset: Option<u32>, sort: Option<String>) -> Result<Vec<ModrinthHit>, String> {
     mods::search_curseforge(&query, &mc_version, &loader, &project_type, offset.unwrap_or(0), sort.as_deref().unwrap_or("")).await
 }
 
 #[tauri::command]
-async fn mods_install(db: State<'_, AppDb>, profile_id: String, slug: String, kind: Option<String>) -> Result<Value, String> {
+async fn mods_install(app: AppHandle, db: State<'_, AppDb>, profile_id: String, slug: String, kind: Option<String>) -> Result<Value, String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
+    push_event_log(&app, &format!("[MODSYNC] install start slug={} kind={} profile={}", slug, kind.as_deref().unwrap_or("mod"), p.name));
     ensure_java_for_profile(&p)?;
-    let (installed, skipped) = mods::install_modrinth(&p, &slug, kind.as_deref().unwrap_or("mod")).await?;
+    let result = mods::install_modrinth(&p, &slug, kind.as_deref().unwrap_or("mod")).await;
+    match &result {
+        Ok((installed, skipped)) => push_event_log(&app, &format!("[MODSYNC] installed slug={} files={:?} skipped={:?}", slug, installed, skipped)),
+        Err(e) => push_event_log(&app, &format!("[MODSYNC] install FAILED slug={} err={}", slug, e)),
+    }
+    let (installed, skipped) = result?;
     Ok(json!({ "installed": installed, "skipped": skipped }))
 }
 
@@ -529,6 +553,7 @@ async fn mods_list_installed(db: State<'_, AppDb>, profile_id: String, kind: Opt
 
 #[tauri::command]
 fn mods_upload_file(
+    app: AppHandle,
     db: State<AppDb>,
     profile_id: String,
     path: String,
@@ -538,27 +563,44 @@ fn mods_upload_file(
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
     // `bytes` is a Tauri v2 fallback: a webview <input type="file"> exposes the
     // file contents but no absolute path, so the renderer passes both.
-    mods::upload_content(&p, &path, kind.as_deref().unwrap_or("mod"), bytes.as_deref())
+    let result = mods::upload_content(&p, &path, kind.as_deref().unwrap_or("mod"), bytes.as_deref());
+    match &result {
+        Ok(name) => push_event_log(&app, &format!("[IMPORT] uploaded {} -> profile {}", name, p.name)),
+        Err(e) => push_event_log(&app, &format!("[IMPORT] upload FAILED {} err={}", path, e)),
+    }
+    result
 }
 
 #[tauri::command]
-fn mods_toggle(db: State<AppDb>, profile_id: String, file_name: String, kind: Option<String>) -> Result<(), String> {
+fn mods_toggle(app: AppHandle, db: State<AppDb>, profile_id: String, file_name: String, kind: Option<String>) -> Result<(), String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
-    mods::toggle_content(&p, &file_name, kind.as_deref().unwrap_or("mod"))
+    let result = mods::toggle_content(&p, &file_name, kind.as_deref().unwrap_or("mod"));
+    match &result {
+        Ok(_) => push_event_log(&app, &format!("[MODSYNC] toggled {} -> {}", file_name, if file_name.ends_with(".disabled") { "enabled" } else { "disabled" })),
+        Err(e) => push_event_log(&app, &format!("[MODSYNC] toggle FAILED {} err={}", file_name, e)),
+    }
+    result
 }
 
 #[tauri::command]
-async fn mods_deploy_minevex_pack(db: State<'_, AppDb>, profile_id: String) -> Result<Value, String> {
+async fn mods_deploy_minevex_pack(app: AppHandle, db: State<'_, AppDb>, profile_id: String) -> Result<Value, String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
+    push_event_log(&app, &format!("[MODSYNC] pack sync start profile={}", p.name));
     let (installed, skipped) = minecraft::deploy_minevex_mod_pack(&p, true).await;
+    push_event_log(&app, &format!("[MODSYNC] pack sync done profile={} installed={:?} skipped={:?}", p.name, installed, skipped));
     Ok(json!({ "installed": installed, "skipped": skipped }))
 }
 
 #[tauri::command]
-async fn mods_install_modpack(db: State<'_, AppDb>, slug: String, title: String) -> Result<Value, String> {
+async fn mods_install_modpack(app: AppHandle, db: State<'_, AppDb>, slug: String, title: String) -> Result<Value, String> {
     let settings = db.get_settings();
-    let (pack_name, mc_version, game_dir, mods_installed, overrides_extracted) =
-        mods::install_modrinth_modpack(&settings.minecraft_root_dir, &slug, &title).await?;
+    push_event_log(&app, &format!("[MODSYNC] modpack install start slug={} title={}", slug, title));
+    let pack_result = mods::install_modrinth_modpack(&settings.minecraft_root_dir, &slug, &title).await;
+    match &pack_result {
+        Ok((pack_name, mc_version, _, mods_installed, overrides_extracted)) => push_event_log(&app, &format!("[MODSYNC] modpack installed {} mc={} mods={} overrides={}", pack_name, mc_version, mods_installed, overrides_extracted)),
+        Err(e) => push_event_log(&app, &format!("[MODSYNC] modpack install FAILED slug={} err={}", slug, e)),
+    }
+    let (pack_name, mc_version, game_dir, mods_installed, overrides_extracted) = pack_result?;
     let id = format!("pack-{}", Utc::now().timestamp_millis());
     let profile = ProfileRecord {
         id: id.clone(),
@@ -591,15 +633,21 @@ async fn mods_install_modpack(db: State<'_, AppDb>, slug: String, title: String)
 }
 
 #[tauri::command]
-fn mods_remove(db: State<AppDb>, profile_id: String, file_name: String, kind: Option<String>) -> Result<(), String> {
+fn mods_remove(app: AppHandle, db: State<AppDb>, profile_id: String, file_name: String, kind: Option<String>) -> Result<(), String> {
     let p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
-    mods::remove_content(&p, &file_name, kind.as_deref().unwrap_or("mod"))
+    let result = mods::remove_content(&p, &file_name, kind.as_deref().unwrap_or("mod"));
+    match &result {
+        Ok(_) => push_event_log(&app, &format!("[MODSYNC] removed {} from profile {}", file_name, p.name)),
+        Err(e) => push_event_log(&app, &format!("[MODSYNC] remove FAILED {} err={}", file_name, e)),
+    }
+    result
 }
 
 #[tauri::command]
-async fn opt_apply_preset(db: State<'_, AppDb>, profile_id: String, preset_id: String, install_mods: bool) -> Result<Value, String> {
+async fn opt_apply_preset(app: AppHandle, db: State<'_, AppDb>, profile_id: String, preset_id: String, install_mods: bool) -> Result<Value, String> {
     let mut p = db.list_profiles().into_iter().find(|x| x.id == profile_id).ok_or("Profile not found")?;
     let applied = minecraft::apply_options_preset(&p, &preset_id)?;
+    push_event_log(&app, &format!("[SETTINGS] preset applied profile={} preset={} keys={}", p.name, preset_id, applied));
     p.optimization_preset = preset_id.clone();
     // Previously the preset only changed visuals. Apply a sensible RAM target too so a
     // low-end profile actually runs with a smaller heap instead of keeping 4-8GB.

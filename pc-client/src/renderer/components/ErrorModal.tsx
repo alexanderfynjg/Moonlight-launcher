@@ -153,6 +153,9 @@ export default function ErrorModal({
 
   const diag = classifyError(error.message, error.logs)
   const tail = error.logs.slice(-80)
+  const eventLines = error.logs
+    .filter(l => /\[SIGNAL\]|\[MODSYNC\]|\[UPDATE\]|\[SETTINGS\]|\[PROFILE\]|\[ACCOUNT\]|\[IMPORT\]|\[DOWNLOAD\]|\[SKINSYNC\]/.test(l))
+    .slice(-60)
   const fullReport = [
     `Minevex Client Error Diagnostics`,
     `Context: ${error.context}`,
@@ -162,6 +165,7 @@ export default function ErrorModal({
     ...(diag.mod ? [`Mod: ${diag.mod}`] : []),
     ...(diag.missingClass ? [`Missing Class: ${diag.missingClass}`] : []),
     ...(diag.exception ? [`Exception: ${diag.exception}`] : []),
+    ...(eventLines.length > 0 ? ['', '--- Launcher Events (signals & mods sync) ---', ...eventLines] : []),
     '',
     '--- Recent Console Tail (Up to 80 Lines) ---',
     ...tail,

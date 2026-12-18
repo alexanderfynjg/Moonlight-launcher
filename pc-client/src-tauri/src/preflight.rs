@@ -279,6 +279,24 @@ pub fn build_debug_report(profile: &ProfileRecord, launcher_logs: &[String], app
         out.push_str(&format!("[{}] {}: {}\n", i.severity, i.title, i.message));
     }
 
+    // Launcher events: tagged signal/sync/settings lines extracted up front
+    // (mirrors the mobile Debug Center), so future bug reports show what the
+    // launcher did without digging through the raw launcher log below.
+    {
+        let tags = ["[SIGNAL]", "[MODSYNC]", "[UPDATE]", "[SETTINGS]", "[PROFILE]", "[ACCOUNT]", "[IMPORT]", "[DOWNLOAD]", "[SKINSYNC]"];
+        let events: Vec<&String> = launcher_logs.iter().filter(|l| tags.iter().any(|t| l.contains(t))).collect();
+        out.push_str("\n== Launcher Events (signals & mods sync) ==\n");
+        if events.is_empty() {
+            out.push_str("(No launcher events yet. Toggle/install a mod or launch the game once, then reopen.)\n");
+        } else {
+            let start = events.len().saturating_sub(60);
+            for l in &events[start..] {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+    }
+
     out.push_str("\n== Mods ==\n");
     if let Ok(rd) = fs::read_dir(game_dir.join("mods")) {
         let mut names: Vec<String> = rd

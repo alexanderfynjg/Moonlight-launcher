@@ -14,7 +14,7 @@ use flate2::read::GzDecoder;
 use futures_util::StreamExt;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager as _};
 
 use crate::db::{self, AppDb};
 use crate::downloads::DownloadTracker;
@@ -401,6 +401,9 @@ pub async fn check_updates(app: AppHandle, updater: Arc<UpdaterState>) -> Update
             let mut failed = updater.get();
             failed.status = "error".into();
             failed.error = Some(format!("Update server returned HTTP {}", r.status().as_u16()));
+            if let Some(st) = app.try_state::<std::sync::Arc<crate::minecraft::LauncherState>>() {
+                st.push_log(&app, &format!("[UPDATE] check FAILED http={}", r.status().as_u16()));
+            }
             failed.checked_at = Some(Utc::now().to_rfc3339());
             updater.set(&app, failed.clone());
             return failed;
@@ -409,6 +412,9 @@ pub async fn check_updates(app: AppHandle, updater: Arc<UpdaterState>) -> Update
             let mut failed = updater.get();
             failed.status = "error".into();
             failed.error = Some("Could not reach minevex.site to check for updates.".into());
+            if let Some(st) = app.try_state::<std::sync::Arc<crate::minecraft::LauncherState>>() {
+                st.push_log(&app, "[UPDATE] check FAILED network unreachable");
+            }
             failed.checked_at = Some(Utc::now().to_rfc3339());
             updater.set(&app, failed.clone());
             return failed;
@@ -476,6 +482,9 @@ pub async fn check_updates(app: AppHandle, updater: Arc<UpdaterState>) -> Update
         error: None,
     };
 
+    if let Some(st) = app.try_state::<std::sync::Arc<crate::minecraft::LauncherState>>() {
+        st.push_log(&app, &format!("[UPDATE] check ok current={} latest={} available={}", CURRENT_VERSION, next.latest_version.as_deref().unwrap_or("-"), has_newer));
+    }
     updater.set(&app, next.clone());
     next
 }
