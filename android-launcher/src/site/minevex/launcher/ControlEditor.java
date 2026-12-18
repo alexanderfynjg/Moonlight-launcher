@@ -2053,26 +2053,35 @@ public final class ControlEditor {
             if (prev > 0) sendCode(c, false); // reset click / re-press between switches
             if (countHold) keyHoldCounts.put(c, prev + 1);
             sendCode(c, true);
-            // Pulse the click (up after 55ms) instead of holding the mouse button
-            // down for the whole sequence. A held LMB/RMB is a *charge* attack /
-            // charged use in modern Minecraft (e.g. a spear jab with Lunge only
-            // triggers on a tap, not while held), so a held macro mouse step
-            // silently does nothing for spear/wind-charge combos. A short pulse
-            // still registers exactly one click per step for attack/place steps.
-            final int pulseToken = macroSeqToken;
-            final int pulseCode = c;
-            macroHandler.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (pulseToken != macroSeqToken) {
-                        LauncherLog.append(act, "MODSYNC", "macro pulse-up cancelled code=" + pulseCode);
-                        return; // superseded / released-all
+            // LEFT steps pulse (up after 55ms): a held LMB is a *charge* attack
+            // in modern Minecraft (e.g. a spear jab with Lunge only triggers on
+            // a tap, not while held). RIGHT/MIDDLE steps instead HOLD the button
+            // down: vanilla use is poll-based per tick
+            // (keyUse.isDown() && rightClickDelay == 0), so a held right-click
+            // throws the pearl on the next poll and the follow-up wind charge
+            // lands as soon as the 4-tick rightClickDelay expires while still
+            // held - exactly like holding RMB on PC. A 55ms pulse can fall
+            // entirely inside that delay window and be swallowed. The only
+            // RIGHT pulse case is when the finger already left (deferred /
+            // swipe-flushed step): then UP is scheduled 55ms after DOWN so the
+            // click still spans a game poll instead of collapsing into the
+            // same millisecond (the pearl-catch swipe bug).
+            if (c == 0 || macroReleaseDeferred) {
+                final int pulseCode = c;
+                macroHandler.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        // Hold-count guarded so a stale pulse can never release
+                        // a newer press of the same button.
+                        int cur = keyHoldCounts.get(pulseCode, 0);
+                        if (cur <= 1) {
+                            keyHoldCounts.delete(pulseCode);
+                            sendCode(pulseCode, false);
+                        } else {
+                            keyHoldCounts.put(pulseCode, cur - 1);
+                        }
                     }
-                    int cur = keyHoldCounts.get(pulseCode, 0);
-                    if (cur <= 1) keyHoldCounts.delete(pulseCode);
-                    else keyHoldCounts.put(pulseCode, cur - 1);
-                    sendCode(pulseCode, false);
-                }
-            }, 55L);
+                }, 55L);
+            }
         } else {
             int prev = keyHoldCounts.get(c, 0);
             keyHoldCounts.put(c, prev + 1);
@@ -2093,8 +2102,23 @@ public final class ControlEditor {
                 macroOwnerId = null;
                 int[] held = macroHeldCodes;
                 macroHeldCodes = new int[0];
-                for (int h : held) if (h <= 4) releaseHeldCode(h);
+                // Mouse steps are NOT released here: releasing them now would
+                // collapse DOWN+UP into one millisecond on a swipe flush and
+                // the game poll would swallow the click. LEFT already has its
+                // scheduled pulse-up (see fireMacroStep). RIGHT/MIDDLE get a
+                // delayed release instead: if their step fired while the finger
+                // was still down (no pulse scheduled), this lands the UP 55ms
+                // after sequence end (across a poll, no leak); if a pulse is
+                // already scheduled it harmlessly decrements to an empty count.
                 for (int h : held) if (h > 4) releaseHeldCode(h);
+                for (int h : held) {
+                    if (h == 1 || h == 2) {
+                        final int codeH = h;
+                        macroHandler.postDelayed(new Runnable() {
+                            @Override public void run() { releaseHeldCode(codeH); }
+                        }, 55L);
+                    }
+                }
             }
         }
     }
