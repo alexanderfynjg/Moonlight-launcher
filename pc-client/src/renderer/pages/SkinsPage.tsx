@@ -263,10 +263,7 @@ export default function SkinsPage({
               <button
                 key={item.mcUser}
                 type="button"
-                onClick={() => {
-                  setPreviewDataUrl(null)
-                  setPreviewUser(item.mcUser)
-                }}
+                onClick={() => { void handleApplyUsername(item.mcUser) }}
                 className={`group flex flex-col items-center justify-between overflow-hidden rounded-2xl p-2.5 text-left transition ${
                   isSelected
                     ? 'border-[1.5px] border-[#8B5CF6]/75 bg-[#8B5CF6]/14'

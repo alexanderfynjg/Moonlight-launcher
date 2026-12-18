@@ -9053,6 +9053,15 @@ public final class MainActivity extends Activity {
                     searchInput.setText(skinUser);
                     useSkinLabel.setText("Use Skin");
                     studio3d.previewRemoteUsername(skinUser);
+                    // One-tap gallery: clicking a card applies it right away
+                    // (the stage preview stays live), no extra Use tap needed.
+                    SkinViewer3DView.setSavedSkinName(MainActivity.this, curUser, skinUser);
+                    if (labelTarget != null) labelTarget.setText(skinUser);
+                    if (homeSkin3d != null) homeSkin3d.reloadSkin();
+                    if (homeAccountHead != null) engine.loadSkinHead(curUser, homeAccountHead);
+                    if (homeHeroAvatar != null) engine.loadSkinHead(curUser, homeHeroAvatar);
+                    syncCustomSkinMetaToProfile(skinUser, null);
+                    useSkinLabel.setText("Applied");
                     refreshCardBorders.run();
                 }
             });

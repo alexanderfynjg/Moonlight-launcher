@@ -52,9 +52,9 @@ public final class SkinViewer3DView extends View {
     private final Bitmap[] capeInnerTextures = new Bitmap[4];
 
     private String currentUsername = "";
-    private float yaw = -0.52f;    // -0.52 rad (-30 deg) = facing FORWARD at a clean 3/4 side angle!
+    private float yaw = 0.12f;    // 0.12 rad = near-front rest angle (matches setFrontView)
     private float pitch = 0.06f;   // subtle room floor perspective
-    private float restYaw = -0.52f;
+    private float restYaw = 0.12f;
     private float restPitch = 0.06f;
     private boolean springBackToWindow = false;
     private boolean showRoomFloorShadow = false;
@@ -109,7 +109,7 @@ public final class SkinViewer3DView extends View {
         this.springBackToWindow = enabled;
         this.showRoomFloorShadow = enabled;
         if (enabled) {
-            this.restYaw = -0.52f;
+            this.restYaw = 0.12f;
             this.restPitch = 0.06f;
             this.yaw = restYaw;
             this.pitch = restPitch;

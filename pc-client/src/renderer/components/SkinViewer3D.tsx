@@ -273,6 +273,7 @@ export default function SkinViewer3D({
       height,
     })
     viewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
+    viewer.setSize(width, height)
     viewer.fov = 38
     viewer.zoom = zoom
     viewer.autoRotate = autoRotate
@@ -487,7 +488,8 @@ export default function SkinViewer3D({
         ) : (
           <canvas
             ref={canvasRef}
-            className="relative z-10 cursor-grab active:cursor-grabbing drop-shadow-[0_22px_28px_rgba(0,0,0,0.8)]"
+            style={{ width, height, aspectRatio: `${width} / ${height}` }}
+            className="relative z-10 shrink-0 cursor-grab active:cursor-grabbing drop-shadow-[0_22px_28px_rgba(0,0,0,0.8)]"
           />
         )}
       </div>
