@@ -1764,6 +1764,12 @@ public final class ControlEditor {
 
     /** Failsafe: forces every non-toggled held button & D-pad to release so a key can never stay stuck running. */
     public void releaseAllHeldKeys() {
+        // A sequential macro whose finger already lifted (release deferred)
+        // must finish: cancelling its token here killed mid-sequence steps on
+        // every quick tap, forcing players to long-press anchor/macro buttons
+        // for the full sequence to land. The macro releases its own held
+        // codes when the last step fires (see fireMacroStep).
+        if (macroSeqActive && macroReleaseDeferred) return;
         macroSeqToken++;
         macroSeqActive = false;
         macroReleaseDeferred = false;

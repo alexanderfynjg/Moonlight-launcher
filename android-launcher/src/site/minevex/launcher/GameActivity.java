@@ -4280,6 +4280,41 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private Runnable directTouchLongPressTask = null;
     private Runnable pendingLeftReleaseTask = null;
     private Runnable pendingRightReleaseTask = null;
+    // Grabbing-mode tap-to-interact: a second finger mirrors the primary one
+    // (quick tap = RIGHT use/place, hold past 260ms = sustained LEFT break)
+    // instead of always pulsing LEFT. Sustained break keeps LEFT down while
+    // the finger is held still, so blocks actually break (previously only a
+    // 55ms pulse fired on release, which never breaks anything).
+    private int secondTapPointerId = -1;
+    private Runnable secondBreakTask = null;
+    private boolean secondBreakHeld = false;
+    private Runnable breakHoldTask = null;
+    private boolean touchBreakHeld = false;
+
+    private void cancelSecondBreakTask() {
+        if (secondBreakTask != null) {
+            mainHandler.removeCallbacks(secondBreakTask);
+            secondBreakTask = null;
+        }
+    }
+
+    /** Releases the second-finger tap: sustained LEFT up, or a quick RIGHT pulse. */
+    private void finishSecondTap(int pid) {
+        if (pid != secondTapPointerId) return;
+        secondTapPointerId = -1;
+        cancelSecondBreakTask();
+        if (secondBreakHeld) {
+            secondBreakHeld = false;
+            cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
+            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, false);
+            return;
+        }
+        if (touchScreenEnabled && touchGestureMode != 1 && CallbackBridge.isGrabbing()) {
+            cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT);
+            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT, true);
+            scheduleMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT, 55);
+        }
+    }
 
     private void cancelPendingMouseRelease(int btn) {
         if (btn == LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT && pendingLeftReleaseTask != null) {
@@ -4346,6 +4381,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (directTouchLongPressTask != null) {
             mainHandler.removeCallbacks(directTouchLongPressTask);
             directTouchLongPressTask = null;
+        }
+        if (breakHoldTask != null) {
+            mainHandler.removeCallbacks(breakHoldTask);
+            breakHoldTask = null;
         }
     }
 
@@ -4450,6 +4489,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             return true;
         }
         if (action == MotionEvent.ACTION_POINTER_UP) {
+            finishSecondTap(pid);
             if (pid == hotbarPointerId) {
                 releaseHotbarSlot();
             }
@@ -4463,6 +4503,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             return true;
         }
         if (action == MotionEvent.ACTION_UP) {
+            finishSecondTap(pid);
             releaseHotbarSlot();
             editor.pointerUpOnControl(pid);
             // Failsafe: last finger lifted off screen -> guarantee zero stuck keys!
@@ -4493,11 +4534,26 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         boolean grabbing = CallbackBridge.isGrabbing();
         boolean useVirtualMouse = !grabbing && virtualMouseEnabled;
         if (activePointerId != -1) {
-            // A camera finger is already moving: allow a second free tap to attack/click only when Touch Gestures are ON.
-            if (grabbing && touchScreenEnabled && touchGestureMode != 1) {
-                cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
-                CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, true);
-                scheduleMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, 55);
+            // A camera finger is already down: track this second finger like a
+            // primary tap (quick = RIGHT use/place e.g. anchor, hold = sustained
+            // LEFT break) instead of always pulsing LEFT on touchdown, which
+            // made right-click interactions (anchor charge/explode) impossible
+            // while aiming with the first finger.
+            if (grabbing && touchScreenEnabled && touchGestureMode != 1 && secondTapPointerId == -1) {
+                secondTapPointerId = pid;
+                final int downPid2 = pid;
+                secondBreakTask = new Runnable() {
+                    @Override public void run() {
+                        secondBreakTask = null;
+                        if (secondTapPointerId == downPid2 && CallbackBridge.isGrabbing()
+                                && touchScreenEnabled && touchGestureMode != 1) {
+                            cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
+                            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, true);
+                            secondBreakHeld = true;
+                        }
+                    }
+                };
+                mainHandler.postDelayed(secondBreakTask, 260);
             }
             return;
         }
@@ -4552,6 +4608,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 }
             };
             mainHandler.postDelayed(directTouchLongPressTask, 340);
+        } else {
+            // Grabbing (in-world): holding this finger still past the tap
+            // threshold starts a sustained LEFT break, released on finger-up.
+            // A quick tap never reaches the timer and stays a RIGHT pulse.
+            final int downPid = pid;
+            breakHoldTask = new Runnable() {
+                @Override public void run() {
+                    breakHoldTask = null;
+                    if (activePointerId == downPid && !movedSignificantly
+                            && CallbackBridge.isGrabbing()
+                            && touchScreenEnabled && touchGestureMode != 1) {
+                        cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
+                        CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, true);
+                        touchBreakHeld = true;
+                    }
+                }
+            };
+            mainHandler.postDelayed(breakHoldTask, 260);
         }
     }
 
@@ -4565,6 +4639,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (directTouchLongPressTask != null) {
                 mainHandler.removeCallbacks(directTouchLongPressTask);
                 directTouchLongPressTask = null;
+            }
+            if (breakHoldTask != null) {
+                // Camera drag started: this finger is looking around, not breaking.
+                mainHandler.removeCallbacks(breakHoldTask);
+                breakHoldTask = null;
             }
         }
         lastX = sx;
@@ -4618,18 +4697,37 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     directTouchPressedDown = false;
                 }
             }
+        } else if (grabbing && touchBreakHeld) {
+            // Sustained break was held down by the 260ms timer: release it now.
+            touchBreakHeld = false;
+            cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT);
+            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, false);
         } else if (!movedSignificantly && touchScreenEnabled && touchGestureMode != 1) {
+            // Quick tap: RIGHT use/place pulse (anchor charge/explode, place).
+            // A hold past 260ms is handled by the sustained-break timer above;
+            // if it was cancelled by camera movement there is no click at all.
             long held = System.currentTimeMillis() - downTimeMs;
-            int btn = held > 260 ? LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT : LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT;
-            cancelPendingMouseRelease(btn);
-            CallbackBridge.sendMouseButton(btn, true);
-            scheduleMouseRelease(btn, 55);
+            if (held <= 260) {
+                cancelPendingMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT);
+                CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT, true);
+                scheduleMouseRelease(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT, 55);
+            }
         }
         activePointerId = -1;
     }
 
     private void handleSurfacePointerCancel() {
         cancelDirectTouchTimers();
+        cancelSecondBreakTask();
+        if (secondBreakHeld) {
+            secondBreakHeld = false;
+            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, false);
+        }
+        secondTapPointerId = -1;
+        if (touchBreakHeld) {
+            touchBreakHeld = false;
+            CallbackBridge.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT, false);
+        }
         releasePendingMouseButtonsNow();
         if (activePointerId != -1) {
             if (directTouchPressedDown) {
