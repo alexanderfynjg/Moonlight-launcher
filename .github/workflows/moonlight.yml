@@ -1,0 +1,19 @@
+name: Make Moonlight
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  rebrand:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: minevex-launcher
+      - run: bash minevex-launcher/moonlight.sh minevex-launcher/moonlight.jar 1.21.11
+      - run: |
+          cd minevex-launcher
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor }}@users.noreply.github.com"
+          git add -A
+          git commit -m "Moonlight rebrand"
+          git push origin moonlight
